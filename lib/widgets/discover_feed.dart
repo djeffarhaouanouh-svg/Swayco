@@ -1476,7 +1476,8 @@ class _HeartButtonState extends State<_HeartButton>
             liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             key: ValueKey(liked),
             size: 24,
-            color: Colors.white,
+            // En clair, le cœur liké est rose : blanc, il ne se voyait guère.
+            color: liked && SC.light ? const Color(0xFFFF5C8A) : Colors.white,
           ),
         ),
       ),
