@@ -1284,6 +1284,7 @@ abstract final class AppStrings {
     'profile_views_chat': 'Envoyer un message',
     'feed_write_to': 'Écris à {name}…',
     'discover_like_label': 'J’aime',
+    'profile_views_count_label_one': 'Visite',
     'login_err_generic': 'Une erreur est survenue. Réessaie dans un instant.',
     'friend_limit_week': 'Tu as atteint ta limite de nouvelles personnes pour cette semaine. Passe à Pro pour en ajouter sans limite.',
     'login_check_inbox':
@@ -2611,6 +2612,7 @@ abstract final class AppStrings {
     'profile_views_chat': 'Send a message',
     'feed_write_to': 'Write to {name}…',
     'discover_like_label': 'Like',
+    'profile_views_count_label_one': 'Visit',
     'login_err_generic': 'Something went wrong. Please try again in a moment.',
     'friend_limit_week': 'You\'ve reached this week\'s limit for new connections. Go Pro to add more without limits.',
     'login_check_inbox': 'Check your inbox — we sent you a confirmation link.',
@@ -3990,6 +3992,7 @@ abstract final class AppStrings {
     'profile_views_chat': 'Enviar un mensaje',
     'feed_write_to': 'Escribe a {name}…',
     'discover_like_label': 'Me gusta',
+    'profile_views_count_label_one': 'Visita',
     'login_err_generic': 'Algo salió mal. Inténtalo de nuevo en un momento.',
     'friend_limit_week': 'Has alcanzado el límite de nuevas conexiones de esta semana. Pásate a Pro para añadir más sin límite.',
     'login_check_inbox':
@@ -5309,6 +5312,7 @@ abstract final class AppStrings {
     'profile_views_chat': 'Nachricht senden',
     'feed_write_to': 'Schreib an {name}…',
     'discover_like_label': 'Gefällt mir',
+    'profile_views_count_label_one': 'Aufruf',
     'login_err_generic': 'Etwas ist schiefgelaufen. Versuche es gleich noch einmal.',
     'friend_limit_week': 'Du hast das Limit für neue Kontakte in dieser Woche erreicht. Mit Pro kannst du unbegrenzt weitere hinzufügen.',
     'login_check_inbox':
@@ -6633,6 +6637,7 @@ abstract final class AppStrings {
     'profile_views_chat': 'Invia un messaggio',
     'feed_write_to': 'Scrivi a {name}…',
     'discover_like_label': 'Mi piace',
+    'profile_views_count_label_one': 'Visita',
     'login_err_generic': 'Qualcosa è andato storto. Riprova tra un attimo.',
     'friend_limit_week': 'Hai raggiunto il limite di nuove connessioni di questa settimana. Passa a Pro per aggiungerne senza limiti.',
     'login_check_inbox':
@@ -7957,6 +7962,7 @@ abstract final class AppStrings {
     'profile_views_chat': 'Enviar mensagem',
     'feed_write_to': 'Escreve a {name}…',
     'discover_like_label': 'Gosto',
+    'profile_views_count_label_one': 'Visita',
     'login_err_generic': 'Ocorreu um erro. Tenta de novo daqui a pouco.',
     'friend_limit_week': 'Atingiste o limite de novas ligações desta semana. Passa ao Pro para adicionar sem limites.',
     'login_check_inbox':
@@ -9239,6 +9245,7 @@ abstract final class AppStrings {
     'profile_views_chat': 'Enviar mensagem',
     'feed_write_to': 'Escreva para {name}…',
     'discover_like_label': 'Curtir',
+    'profile_views_count_label_one': 'Visita',
     'login_err_generic': 'Algo deu errado. Tente de novo em instantes.',
     'friend_limit_week': 'Você atingiu o limite de novas conexões desta semana. Assine o Pro para adicionar sem limites.',
     'login_check_inbox': 'Verifique sua caixa de entrada — enviamos um link de confirmação para você.',
@@ -10557,6 +10564,7 @@ abstract final class AppStrings {
     'profile_views_chat': 'Bericht sturen',
     'feed_write_to': 'Schrijf aan {name}…',
     'discover_like_label': 'Vind ik leuk',
+    'profile_views_count_label_one': 'Bezoek',
     'login_err_generic': 'Er ging iets mis. Probeer het zo meteen opnieuw.',
     'friend_limit_week': 'Je hebt de limiet voor nieuwe contacten van deze week bereikt. Ga naar Pro om onbeperkt toe te voegen.',
     'login_check_inbox':
@@ -11866,6 +11874,7 @@ abstract final class AppStrings {
     'profile_views_chat': 'إرسال رسالة',
     'feed_write_to': 'اكتب إلى {name}…',
     'discover_like_label': 'إعجاب',
+    'profile_views_count_label_one': 'زيارة',
     'login_err_generic': 'حدث خطأ ما. حاول مجددًا بعد قليل.',
     'friend_limit_week': 'وصلت إلى حد الأصدقاء الجدد لهذا الأسبوع. اشترك في Pro للإضافة دون حدود.',
     'login_check_inbox': 'تحقق من صندوق الوارد — أرسلنا لك رابط تأكيد.',
@@ -13187,6 +13196,7 @@ abstract final class AppStrings {
     'profile_views_chat': 'Написать',
     'feed_write_to': 'Напиши {name}…',
     'discover_like_label': 'Нравится',
+    'profile_views_count_label_one': 'Просмотр',
     'login_err_generic': 'Что-то пошло не так. Попробуй ещё раз чуть позже.',
     'friend_limit_week': 'Ты достиг недельного лимита новых знакомств. Оформи Pro, чтобы добавлять без ограничений.',
     'login_check_inbox':
@@ -14458,6 +14468,7 @@ abstract final class AppStrings {
     'profile_views_chat': '发消息',
     'feed_write_to': '给 {name} 发消息…',
     'discover_like_label': '喜欢',
+    'profile_views_count_label_one': '访问',
     'login_err_generic': '出了点问题，请稍后再试。',
     'friend_limit_week': '你已达到本周新增好友的上限。升级 Pro 即可不限数量添加。',
     'login_check_inbox': '请查收邮箱 — 我们已向你发送了一个确认链接。',
@@ -15733,6 +15744,7 @@ abstract final class AppStrings {
     'profile_views_chat': 'メッセージを送る',
     'feed_write_to': '{name}さんにメッセージ…',
     'discover_like_label': 'いいね',
+    'profile_views_count_label_one': '閲覧',
     'login_err_generic': '問題が発生しました。しばらくしてからもう一度お試しください。',
     'friend_limit_week': '今週の新しいつながりの上限に達しました。Proにすると無制限に追加できます。',
     'login_check_inbox': '受信トレイを確認してください — 確認リンクを送信しました。',
@@ -17003,6 +17015,7 @@ abstract final class AppStrings {
     'profile_views_chat': '메시지 보내기',
     'feed_write_to': '{name}님에게 메시지…',
     'discover_like_label': '좋아요',
+    'profile_views_count_label_one': '방문',
     'login_err_generic': '문제가 생겼어요. 잠시 후 다시 시도해 주세요.',
     'friend_limit_week': '이번 주 새 인연 추가 한도에 도달했어요. Pro로 업그레이드하면 제한 없이 추가할 수 있어요.',
     'login_check_inbox': '받은편지함을 확인하세요 — 확인 링크를 보내드렸어요.',

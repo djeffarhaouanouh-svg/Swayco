@@ -470,6 +470,11 @@ class _StatsCard extends StatelessWidget {
   final String deltaKey;
   final List<int> bars;
 
+  /// « 1 visite » ; en français « 0 visite » aussi.
+  bool get _singular =>
+      count == 1 ||
+      (count == 0 && AppStrings.currentBcp47.value.startsWith('fr'));
+
   @override
   Widget build(BuildContext context) {
     final light = SC.light;
@@ -500,7 +505,9 @@ class _StatsCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                _Overline(AppStrings.t('profile_views_count_label')),
+                _Overline(AppStrings.t(_singular
+                    ? 'profile_views_count_label_one'
+                    : 'profile_views_count_label')),
                 if (d != null) ...[
                   const SizedBox(height: 6),
                   Text(
