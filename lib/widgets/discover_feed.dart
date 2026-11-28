@@ -133,10 +133,15 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
   double _fromTop = _kTopPad;
   int _heldItem = 0;
 
-  Future<void> _openComposer(FeedEntry entry, int item) async {
+  /// La réponse à « puis-je écrire ? » de la personne en cours.
+  Future<bool> _allowed = Future.value(true);
+
+  /// Tout se fait dans le toucher lui-même : sur le web (iPhone surtout), le
+  /// clavier ne s'ouvre que si le champ prend la main pendant le geste. La
+  /// limite du jour est donc vérifiée après, et referme le champ au besoin.
+  void _openComposer(FeedEntry entry, int item) {
     final p = entry.profile;
     if (_writing != null) return;
-    if (!await widget.canWrite(p) || !mounted || _writing != null) return;
     HapticFeedback.selectionClick();
     final viewport = _viewportKey.currentContext?.findRenderObject();
     final card = _cardKeys[p.id]?.currentContext?.findRenderObject();
@@ -151,9 +156,12 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
       selection: TextSelection.collapsed(offset: text.length),
     );
     setState(() => _writing = entry);
+    _focus.requestFocus();
     widget.onComposing(true);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _writing != null) _focus.requestFocus();
+    final allowed = widget.canWrite(p);
+    _allowed = allowed;
+    allowed.then((ok) {
+      if (!ok && mounted && _writing?.profile.id == p.id) _closeComposer();
     });
   }
 
@@ -186,7 +194,7 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
     final text = _draft.text.trim();
     if (entry == null || text.isEmpty || _sending) return;
     setState(() => _sending = true);
-    final ok = await widget.onSend(entry.profile, text);
+    final ok = await _allowed && await widget.onSend(entry.profile, text);
     if (!mounted) return;
     setState(() => _sending = false);
     if (!ok || _writing?.profile.id != entry.profile.id) return;
@@ -459,14 +467,18 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
               height: 96,
               child: _Fade(top: false),
             ),
-            if (writing != null)
-              Positioned.fill(
-                child: PopScope(
-                  canPop: false,
-                  onPopInvokedWithResult: (_, _) => _closeComposer(),
+            // Toujours là, hors scène au repos : le champ doit exister au moment
+            // du toucher pour ouvrir le clavier.
+            Positioned.fill(
+              child: PopScope(
+                canPop: writing == null,
+                onPopInvokedWithResult: (_, _) => _closeComposer(),
+                child: Offstage(
+                  offstage: writing == null,
                   child: _composeLayer(writing, height),
                 ),
               ),
+            ),
           ],
         );
       },
@@ -475,16 +487,18 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
 
   /// Écrire : la carte rétrécit au-dessus du champ posé sur le clavier. Elle
   /// prend la place qui reste, donc rapetisse encore quand le message grandit.
-  Widget _composeLayer(FeedEntry entry, double cardHeight) {
-    final p = entry.profile;
-    final first = p.displayName.trim().split(RegExp(r'\s+')).first;
+  Widget _composeLayer(FeedEntry? entry, double cardHeight) {
+    final p = entry?.profile;
+    final first = p?.displayName.trim().split(RegExp(r'\s+')).first ?? '';
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _closeComposer,
       child: Column(
         children: [
           Expanded(
-            child: LayoutBuilder(
+            child: entry == null || p == null
+                ? const SizedBox.expand()
+                : LayoutBuilder(
               builder: (context, box) {
                 final room = math.max(0.0, box.maxHeight - 2 * _kTopPad);
                 final small = math.min(cardHeight, room);
@@ -637,6 +651,8 @@ class _FeedCard extends StatelessWidget {
             entry: entry,
             page: page,
             onPage: onPage,
+            // En écrivant, un toucher ne fait que fermer le clavier.
+            onSideTap: writing ? null : onTap,
             badges: !writing,
             overlay: Positioned(
               left: 16,
@@ -663,7 +679,12 @@ class _CardPhotos extends StatefulWidget {
     required this.onPage,
     required this.overlay,
     required this.badges,
+    this.onSideTap,
   });
+
+  /// Non nul : toucher un bord de la photo passe à la précédente / suivante
+  /// (jamais le profil), et le milieu appelle ceci (le profil).
+  final VoidCallback? onSideTap;
 
   final FeedEntry entry;
   final int page;
@@ -687,6 +708,25 @@ class _CardPhotosState extends State<_CardPhotos> {
     super.dispose();
   }
 
+  /// La part de la largeur, de chaque côté, qui change de photo.
+  static const double _side = 0.3;
+
+  /// Bord gauche : photo précédente ; bord droit : suivante (en plus du
+  /// glissement). Seul le milieu ouvre le profil.
+  void _tap(TapUpDetails d) {
+    final width = context.size?.width ?? 0;
+    final x = d.localPosition.dx;
+    final way = x < width * _side ? -1 : (x > width * (1 - _side) ? 1 : 0);
+    if (way == 0) {
+      widget.onSideTap!();
+      return;
+    }
+    final next = _index + way;
+    // Au bout, on reste sur la photo.
+    if (next < 0 || next >= widget.entry.photos.length) return;
+    _pages.jumpToPage(next);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = widget.entry.profile;
@@ -698,7 +738,10 @@ class _CardPhotosState extends State<_CardPhotos> {
         ? index
         : (index * 4 / (photos.length - 1)).round();
     final popular = p.isPro || p.isPlus;
-    return Stack(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapUp: widget.onSideTap == null ? null : _tap,
+      child: Stack(
       fit: StackFit.expand,
       children: [
         const ColoredBox(color: Color(0xFF26304F)),
@@ -800,6 +843,7 @@ class _CardPhotosState extends State<_CardPhotos> {
             ),
           ),
       ],
+      ),
     );
   }
 }

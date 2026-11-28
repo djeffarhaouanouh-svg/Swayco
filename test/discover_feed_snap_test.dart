@@ -306,6 +306,9 @@ void main() {
         matching: find.text('Message'));
 
     await tester.tap(message);
+    await tester.pump();
+    // Le champ a la main et le clavier est demandé, sans rien attendre.
+    expect(tester.testTextInput.isVisible, isTrue);
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
     expect(composing, [true]);
@@ -349,6 +352,69 @@ void main() {
     await tester.pumpAndSettle();
     expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+  });
+
+  testWidgets('toucher un bord change de photo, le milieu ouvre le profil',
+      (tester) async {
+    final (_, opened, _) = await pump(tester);
+    Finder dots(int i) => find.byKey(ValueKey('dots-p0-$i'));
+    // Au début, le bord gauche ne fait rien.
+    await tester.tapAt(const Offset(50, 200));
+    await tester.pumpAndSettle();
+    expect(dots(0), findsOneWidget);
+    expect(opened, isEmpty);
+    await tester.tapAt(const Offset(340, 200));
+    await tester.pumpAndSettle();
+    expect(dots(1), findsOneWidget);
+    // Au bout, le bord droit reste sur la photo.
+    await tester.tapAt(const Offset(340, 200));
+    await tester.pumpAndSettle();
+    expect(dots(1), findsOneWidget);
+    await tester.tapAt(const Offset(50, 200));
+    await tester.pumpAndSettle();
+    expect(dots(0), findsOneWidget);
+    expect(opened, isEmpty);
+    await tester.tapAt(const Offset(195, 200));
+    await tester.pump();
+    expect(opened, ['p0']);
+  });
+
+  testWidgets('avec une seule photo, un bord n’ouvre pas le profil',
+      (tester) async {
+    final opened = <String>[];
+    tester.view.physicalSize = view;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: DiscoverFeed(
+          controller: ScrollController(),
+          entries: [
+            (profile: _person(0), photos: ['https://x.test/0.jpg']),
+          ],
+          likedIds: const {},
+          onToggleLike: (_) {},
+          onOpenProfile: (p) => opened.add(p.id),
+          canWrite: (_) async => true,
+          onSend: (_, _) async => true,
+          onComposing: (_) {},
+          onSeen: (_) {},
+          onScrollMoved: (_, _) {},
+          nextAdGap: () => 100,
+          footer: const SizedBox(height: 300),
+          bottomSpace: bottom + 24,
+          maxCardHeight: 430,
+        ),
+      ),
+    ));
+    await tester.pump();
+    await tester.tapAt(const Offset(50, 200));
+    await tester.tapAt(const Offset(340, 200));
+    await tester.pump();
+    expect(opened, isEmpty);
+    await tester.tapAt(const Offset(195, 200));
+    await tester.pump();
+    expect(opened, ['p0']);
   });
 
   testWidgets('les photos défilent dans la carte', (tester) async {
