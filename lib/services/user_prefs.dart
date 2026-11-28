@@ -268,6 +268,20 @@ abstract final class UserPrefs {
     await p.remove(keyOnboardingTipsSeen);
     await p.remove(keyProfileTipSeen);
     await p.remove(keySwipeCoachSeen);
+    await p.remove(keyScrollCoachSeen);
+  }
+
+  static const String keyScrollCoachSeen = 'scroll_coach_seen';
+
+  /// Le coach « fais défiler » du fil Discover a-t-il déjà été montré ?
+  static Future<bool> isScrollCoachSeen() async {
+    final p = await SharedPreferences.getInstance();
+    return p.getBool(keyScrollCoachSeen) ?? false;
+  }
+
+  static Future<void> markScrollCoachSeen() async {
+    final p = await SharedPreferences.getInstance();
+    await p.setBool(keyScrollCoachSeen, true);
   }
 
   /// Whether the "glisse pour choisir" Discover coach has already played.

@@ -236,6 +236,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   /// "writing…" bubble shows while [_peerTyping].
   TypingSignal? _typing;
   bool _peerTyping = false;
+
+  /// Relie la bulle « écrit… » au haut de la barre d'écriture.
+  final LayerLink _composerLink = LayerLink();
   String _myId = '';
   String _myName = '';
   String _myLang = '';
@@ -871,67 +874,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     );
   }
 
-  /// Smart replies for the last peer message: fetched once per message,
-  /// dropped as soon as I (or nobody) spoke last.
-  List<String> _suggestions = const [];
-  String _suggestionsForId = '';
-
-  void _refreshSuggestions() {
-    // Pas de propositions dans un groupe : ce sont des phrases d'accroche à UNE
-    // personne (« Ton style est top, non ? »), qui n'ont pas de sens à plusieurs.
-    if (_isGroup) return;
-    if (_myLang.isEmpty) return;
-    // Conversation vide : des phrases d'accroche pour écrire le premier.
-    if (_messages.isEmpty) {
-      if (!_messagesLoaded || _suggestionsForId == '_opener') return;
-      _suggestionsForId = '_opener';
-      () async {
-        final out = await fetchReplySuggestions(
-          lang: _myLang,
-          history: const [],
-          name: _peer?.displayName ?? '',
-        );
-        if (!mounted || _suggestionsForId != '_opener') return;
-        setState(() => _suggestions = out);
-      }();
-      return;
-    }
-    final last = _messages.last;
-    if (last.senderId == _myId || last.id.isEmpty) {
-      if (_suggestions.isNotEmpty || _suggestionsForId.isNotEmpty) {
-        setState(() {
-          _suggestions = const [];
-          _suggestionsForId = '';
-        });
-      }
-      return;
-    }
-    // Photos and GIFs carry nothing to answer in words.
-    if (last.isImage || last.body.trim().isEmpty) return;
-    if (last.id == _suggestionsForId) return;
-    _suggestionsForId = last.id;
-    final start = _messages.length > 8 ? _messages.length - 8 : 0;
-    final history = [
-      for (final m in _messages.sublist(start))
-        if (m.body.trim().isNotEmpty && !m.isImage)
-          TranslationHistoryItem(
-            author: m.senderId == _myId ? 'me' : 'peer',
-            text: _displayBodyFor(m),
-          ),
-    ];
-    final forId = last.id;
-    () async {
-      final out = await fetchReplySuggestions(
-        lang: _myLang,
-        history: history,
-        name: _peer?.displayName ?? '',
-      );
-      // A newer message may have landed while the model was thinking.
-      if (!mounted || _suggestionsForId != forId) return;
-      setState(() => _suggestions = out);
-    }();
-  }
-
   /// Un vocal arrive SANS texte : le serveur le transcrit quelques secondes plus
   /// tard et écrit `body`. Tant qu'il en attend un (moins de 3 min), on relit le
   /// fil toutes les 4 s : sur mobile le temps réel est la seule voie, et il peut
@@ -1182,7 +1124,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       _matchedWithPeer = matchedWithPeer;
     });
     // Les messages ont pu arriver avant ma langue : les propositions suivent.
-    _refreshSuggestions();
 
     // Les traductions déjà obtenues, relues du disque AVANT que les messages
     // arrivent : sans ça, le fil s'affiche dans la langue de l'autre puis
@@ -1278,7 +1219,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
             _maybeFetchTranslation(m);
           }
         }
-        _refreshSuggestions();
         _armVoiceTextRefresh();
         WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
       },
@@ -1402,7 +1342,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
             _maybeFetchTranslation(m);
           }
         }
-        _refreshSuggestions();
         WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
       } catch (_) {
         // Swallow — the realtime sub is the primary path; polling errors
@@ -1441,7 +1380,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
           _maybeFetchTranslation(m);
         }
       }
-      _refreshSuggestions();
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     } catch (_) {
       // Silencieux : le flux temps réel reste le chemin principal.
@@ -2277,28 +2215,12 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                         onAccept: _acceptSpecial,
                         onRefuse: _refuseSpecial,
                       )
-                    : Column(
+                    // Sa hauteur réelle porte la bulle « écrit… ».
+                    : CompositedTransformTarget(
+                        link: _composerLink,
+                        child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          // Les propositions, juste au-dessus du champ : seulement
-                          // tant que je n'ai rien commencé à écrire.
-                          if (_suggestions.isNotEmpty)
-                            ValueListenableBuilder<TextEditingValue>(
-                              valueListenable: _inputCtrl,
-                              builder: (_, v, _) => v.text.trim().isEmpty
-                                  ? _SuggestionChips(
-                                      suggestions: _suggestions,
-                                      onPick: (s) {
-                                        _inputCtrl.value = TextEditingValue(
-                                          text: s,
-                                          selection: TextSelection.collapsed(
-                                            offset: s.length,
-                                          ),
-                                        );
-                                      },
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
                           _Composer(
                             controller: _inputCtrl,
                             sending: _sending,
@@ -2350,6 +2272,32 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                           ),
                         ],
                       ),
+                      ),
+              ),
+              // L'autre écrit : juste au-dessus du champ, à gauche.
+              Positioned(
+                left: 0,
+                top: 0,
+                child: CompositedTransformFollower(
+                  link: _composerLink,
+                  showWhenUnlinked: false,
+                  targetAnchor: Alignment.topLeft,
+                  followerAnchor: Alignment.bottomLeft,
+                  offset: const Offset(14, -8),
+                  child: IgnorePointer(
+                    child: AnimatedSwitcher(
+                      duration: Duration.zero,
+                      reverseDuration: const Duration(milliseconds: 160),
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: Alignment.bottomLeft,
+                        children: [...previous, ?current],
+                      ),
+                      child: _peerTyping
+                          ? const _TypingBubble()
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
               ),
               Positioned.fill(
                 child: IgnorePointer(
@@ -2504,8 +2452,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                 ),
               ),
             ),
-            if (_peerTyping)
-              const Positioned(left: 12, bottom: 0, child: _TypingBubble()),
           ],
         ),
       );
@@ -2592,27 +2538,14 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         12,
         topInset,
         12,
-        // +48 quand la rangée de propositions (44) est posée au-dessus du
-        // champ : sans ça les réactions rapides du dernier message viennent
-        // se coller contre elles.
+        // Quand l'autre écrit, la place de la bulle flottante reste libre.
         96 +
-            (_suggestions.isNotEmpty ? 48 : 0) +
+            (_peerTyping ? 50 : 0) +
             MediaQuery.paddingOf(context).bottom,
       ),
-      // The peer's "writing…" bubble is the newest row: index 0 of the
-      // reversed list, under their last message.
-      itemCount: items.length + (_peerTyping ? 1 : 0) + (quizTail != null ? 1 : 0),
+      itemCount: items.length + (quizTail != null ? 1 : 0),
       itemBuilder: (ctx, index) {
-        if (_peerTyping && index == 0) {
-          return const Align(
-            alignment: Alignment.centerLeft,
-            child: Padding(
-              padding: EdgeInsets.only(top: 6, bottom: 4),
-              child: _TypingBubble(),
-            ),
-          );
-        }
-        var i = _peerTyping ? index - 1 : index;
+        var i = index;
         // Sous le dernier message : la pastille d'attente / « Question suivante ».
         if (quizTail != null) {
           if (i == 0) return quizTail;
@@ -6697,53 +6630,9 @@ class _EmptyThreadState extends State<_EmptyThread>
   }
 }
 
-/// Suggested replies in a row above the composer: glass pills, scrolling
-/// sideways when they don't fit. A tap drops the text into the field — it is
-/// never sent without the user's own tap on send.
-class _SuggestionChips extends StatelessWidget {
-  const _SuggestionChips({required this.suggestions, required this.onPick});
-
-  final List<String> suggestions;
-  final ValueChanged<String> onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        itemCount: suggestions.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (_, i) => Pressable(
-          onTap: () => onPick(suggestions[i]),
-          scale: 0.95,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: SC.fill.withValues(alpha: 0.08), boxShadow: SC.lift,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: SC.stroke.withValues(alpha: 0.18)),
-            ),
-            child: Text(
-              suggestions[i],
-              maxLines: 1,
-              style: TextStyle(
-                color: SC.fg,
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The peer is writing — iMessage's bubble: a received-style bubble with
-/// three dots rising and brightening one after the other. Pops in.
+/// L'autre écrit : une bulle de message reçu avec trois points qui ondulent.
+/// En boucle sur 4 s : elle apparaît, reste, s'efface, laisse la place vide
+/// une demi-seconde, puis revient.
 class _TypingBubble extends StatefulWidget {
   const _TypingBubble();
 
@@ -6752,31 +6641,57 @@ class _TypingBubble extends StatefulWidget {
 }
 
 class _TypingBubbleState extends State<_TypingBubble>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
+    with TickerProviderStateMixin {
+  late final AnimationController _cycle = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 4),
+  )..repeat();
+
+  /// Les points ne suivent pas le cycle : ils ondulent en continu.
+  late final AnimationController _dots = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1200),
   )..repeat();
 
   @override
   void dispose() {
-    _c.dispose();
+    _cycle.dispose();
+    _dots.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 260),
-      curve: Curves.easeOutBack,
-      builder: (context, t, child) => Transform.scale(
-        scale: t,
-        alignment: Alignment.bottomLeft,
-        child: Opacity(opacity: t.clamp(0, 1), child: child),
-      ),
+    final ink = SC.light ? const Color(0x9904123A) : SC.fg;
+    return AnimatedBuilder(
+      animation: _cycle,
+      builder: (context, child) {
+        final t = _cycle.value;
+        // Entrée (avec dépassement), pause, sortie, puis rien.
+        final double shown;
+        if (t < .07) {
+          shown = Curves.easeOutBack.transform(t / .07);
+        } else if (t < .80) {
+          shown = 1;
+        } else if (t < .88) {
+          shown = 1 - Curves.easeIn.transform((t - .80) / .08);
+        } else {
+          shown = 0;
+        }
+        final entering = t < .07;
+        final from = entering ? .6 : .9;
+        return Transform.translate(
+          offset: Offset(0, entering ? 8 * (1 - shown) : 0),
+          child: Transform.scale(
+            scale: from + (1 - from) * shown,
+            alignment: Alignment.bottomLeft,
+            child: Opacity(opacity: shown.clamp(0.0, 1.0), child: child),
+          ),
+        );
+      },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 17),
         decoration: BoxDecoration(
           color: SC.msgInBg,
           borderRadius: const BorderRadius.only(
@@ -6789,7 +6704,7 @@ class _TypingBubbleState extends State<_TypingBubble>
           boxShadow: SC.msgInShadow,
         ),
         child: AnimatedBuilder(
-          animation: _c,
+          animation: _dots,
           builder: (_, _) => Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -6797,17 +6712,20 @@ class _TypingBubbleState extends State<_TypingBubble>
                 if (i > 0) const SizedBox(width: 5),
                 Builder(
                   builder: (_) {
-                    // Each dot peaks a third of a beat after the previous.
-                    final p = (_c.value - i * 0.18) % 1;
-                    final wave = p < 0.5 ? math.sin(p * 2 * math.pi) : 0.0;
+                    // 0,15 s de décalage ; la montée tient sur 60 % du temps.
+                    final p = (_dots.value - i * 0.125) % 1;
+                    final wave = p < 0.6 ? math.sin(p / 0.6 * math.pi) : 0.0;
                     return Transform.translate(
-                      offset: Offset(0, -3 * wave),
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: SC.fg.withValues(alpha: 0.35 + 0.45 * wave),
+                      offset: Offset(0, -5 * wave),
+                      child: Opacity(
+                        opacity: (0.4 + 0.6 * wave).clamp(0.0, 1.0),
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: ink,
+                          ),
                         ),
                       ),
                     );

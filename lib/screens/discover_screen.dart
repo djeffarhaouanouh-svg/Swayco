@@ -21,6 +21,7 @@ import '../services/chat_api.dart';
 import 'chat_thread_screen.dart';
 import '../widgets/new_contact_gate.dart';
 import '../widgets/sent_confirmation.dart';
+import '../widgets/scroll_coach_overlay.dart';
 import '../services/swayco_sounds.dart';
 import '../services/device_id.dart';
 import '../services/friendship_api.dart';
@@ -737,6 +738,28 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     } catch (_) {}
   }
 
+  /// Le coach « fais défiler » : une seule fois, à la première arrivée dans le
+  /// fil.
+  bool _scrollCoach = false;
+
+  Future<void> _maybeShowScrollCoach() async {
+    if (_cards.length < 2 || await UserPrefs.isScrollCoachSeen()) return;
+    if (!mounted ||
+        _limitReached ||
+        NavTab.index.value != NavTab.discover) {
+      return;
+    }
+    setState(() => _scrollCoach = true);
+    NavChrome.hide();
+  }
+
+  void _closeScrollCoach() {
+    if (!_scrollCoach) return;
+    setState(() => _scrollCoach = false);
+    NavChrome.show();
+    unawaited(UserPrefs.markScrollCoachSeen());
+  }
+
   Future<void> _bootstrap() async {
     final id = await DeviceId.getOrCreate();
     if (!mounted) return;
@@ -782,6 +805,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _precacheFirst();
       });
+      unawaited(_maybeShowScrollCoach());
     } catch (e) {
       debugPrint('discover: bootstrap failed: $e');
       // Last resort: show today's cached deck if the network timed out.
@@ -979,6 +1003,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               height: filterSize,
               child: _FilterButton(collapsed: collapsed, onTap: _openGlobe),
             ),
+
+            if (_scrollCoach)
+              Positioned.fill(
+                child: Stack(
+                  children: [
+                    ScrollCoachOverlay(onDismiss: _closeScrollCoach),
+                  ],
+                ),
+              ),
 
             // ── Transition "Go" du filtre globe — icône Ring+Arrow (SANS
             //    wordmark, contrairement au splash de boot) + un "Chargement"
