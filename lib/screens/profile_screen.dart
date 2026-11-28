@@ -68,7 +68,7 @@ import 'photo_crop_screen.dart';
 import 'discover_screen.dart'
     show ProfileInfoPanel, discoverCardAspect;
 import '../widgets/passport_tile.dart';
-import 'settings_screen.dart';
+import 'settings_screen.dart';
 import '../services/friendly_error.dart';
 
 /// Profile view. Two modes:
@@ -1723,15 +1723,11 @@ class _CameraBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         shape: BoxShape.circle,
-        color: const Color(0xFFF4FF1F),
-        border: Border.all(
-          color: SC.light ? const Color(0xFFF3F4F8) : const Color(0xFF0E0E0E),
-          width: 3,
-        ),
+        color: Color(0xFFF4FF1F),
       ),
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(6),
       child: const FittedBox(
         child: Icon(Icons.photo_camera, color: Color(0xFF04123A)),
       ),

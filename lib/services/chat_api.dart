@@ -862,17 +862,20 @@ abstract final class ChatApi {
   /// Latest message per conversation that involves [meId]. Used by the
   /// chat list to render WhatsApp-style "last message" previews and to
   /// order rows by recent activity.
-  static Future<Map<String, ChatMessage>> fetchLatestPerConversation(
+  ///
+  /// [complete] is false when the window was full: older conversations are then
+  /// missing from [latest] and must be read with [fetchLatestFor].
+  static Future<({Map<String, ChatMessage> latest, bool complete})>
+      fetchLatestPerConversation(
     String meId, {
     // Pulls the N most recent messages across ALL my conversations, then
-    // keeps the newest per conversation. So a conversation only drops off
-    // the chat list once its last message falls outside this window — i.e.
-    // once I've exchanged more than [limit] total messages AND the older
-    // thread's friendship has also ended. Bumped 200 → 1000 to push that
-    // edge far out of reach for normal usage.
+    // keeps the newest per conversation. 1000 is also the most one request
+    // returns.
     int limit = 1000,
   }) async {
-    if (meId.isEmpty) return const {};
+    if (meId.isEmpty) {
+      return (latest: <String, ChatMessage>{}, complete: true);
+    }
     final rows = await _client
         .from('messages')
         .select()
@@ -884,6 +887,27 @@ abstract final class ChatApi {
       final msg = ChatMessage.fromMap(Map<String, dynamic>.from(r as Map));
       if (msg.conversationId.isEmpty) continue;
       out.putIfAbsent(msg.conversationId, () => msg);
+    }
+    return (latest: out, complete: (rows as List).length < limit);
+  }
+
+  /// The newest message of each of [conversationIds], one small read each (a
+  /// few at a time). Conversations with no message, or whose read fails, are
+  /// simply absent.
+  static Future<Map<String, ChatMessage>> fetchLatestFor(
+    List<String> conversationIds,
+  ) async {
+    final out = <String, ChatMessage>{};
+    for (var i = 0; i < conversationIds.length; i += 8) {
+      final chunk = conversationIds.skip(i).take(8);
+      await Future.wait([
+        for (final id in chunk)
+          fetchMessages(id, limit: 1).then((list) {
+            if (list.isNotEmpty) out[id] = list.last;
+          }).catchError((Object e) {
+            debugPrint('ChatApi.fetchLatestFor failed: $e');
+          }),
+      ]);
     }
     return out;
   }

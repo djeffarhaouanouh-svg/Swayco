@@ -414,7 +414,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         for (final m in matchRows)
           if (m.matchedAt != null) m.profile.id: m.matchedAt!,
       };
-      final latest = results[1] as Map<String, ChatMessage>;
+      final window =
+          results[1] as ({Map<String, ChatMessage> latest, bool complete});
+      final latest = window.latest;
       final cleared = results[2] as Map<String, DateTime>;
       final iBlocked = results[3] as List<RemoteProfile>;
       final blockedMe = results[4] as Set<String>;
@@ -447,6 +449,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       String convIdFor(String otherId) {
         final ids = [id, otherId]..sort();
         return 'dm-${ids[0]}-${ids[1]}';
+      }
+
+      // Gros compte : les fils dont le dernier message est plus vieux que les
+      // 1000 plus récents n'y sont pas. Sans ce rattrapage, la liste disait
+      // « vous ne vous êtes pas encore parlé » à des gens à qui on a écrit.
+      if (!window.complete) {
+        latest.addAll(await ChatApi.fetchLatestFor([
+          for (final peer in byId.keys)
+            if (!latest.containsKey(convIdFor(peer))) convIdFor(peer),
+        ]));
       }
 
       bool isVisible(RemoteProfile p) {
