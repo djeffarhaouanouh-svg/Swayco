@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:math' show Random;
 import 'dart:ui';
 
+import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import '../widgets/tap_pad.dart';
@@ -523,13 +524,23 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       if (y > 40 && delta > 2 && m.maxScrollExtent > 200) {
         _setCollapsed(true);
         NavChrome.hideAuto();
-      } else if (y < 20 || delta < -8) {
-        _setCollapsed(false);
-        NavChrome.show();
+      } else {
+        if (y < 20 || delta < -8) _setCollapsed(false);
+        // La barre du bas ne revient pas toute seule : en remontant (ici) ou
+        // d'un toucher.
+        if (y < 20 || delta < -2) NavChrome.show();
       }
     }
-    // La barre du bas revient 1,9 s après le dernier mouvement.
-    NavChrome.showAfter(const Duration(milliseconds: 1900));
+  }
+
+  /// Où le doigt s'est posé, pour reconnaître un simple toucher.
+  Offset? _tapStart;
+
+  void _onPointerUp(PointerUpEvent e) {
+    final start = _tapStart;
+    _tapStart = null;
+    if (start == null || (e.position - start).distance > kTouchSlop) return;
+    if (NavChrome.autoHidden.value) NavChrome.show();
   }
 
   /// Pendant qu'on écrit : la rangée de pays et la barre du bas s'effacent.
@@ -902,7 +913,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               left: 0,
               right: 0,
               bottom: 0,
-              child: body,
+              child: Listener(
+                onPointerDown: (e) => _tapStart = e.position,
+                onPointerUp: _onPointerUp,
+                child: body,
+              ),
             ),
 
             // ── Les pays ──────────────────────────────────────────────────
