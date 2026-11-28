@@ -1715,11 +1715,12 @@ class _CameraBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Color(0xFFF4FF1F),
+        color: const Color(0xFFF4FF1F),
+        border: Border.all(color: Colors.black, width: 1.5),
       ),
-      padding: const EdgeInsets.all(6),
+      padding: const EdgeInsets.all(4.5),
       child: const FittedBox(
         child: Icon(Icons.photo_camera, color: Color(0xFF04123A)),
       ),
