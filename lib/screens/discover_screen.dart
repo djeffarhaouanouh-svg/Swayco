@@ -526,11 +526,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         NavChrome.hideAuto();
       } else {
         if (y < 20 || delta < -8) _setCollapsed(false);
-        // La barre du bas ne revient pas toute seule : en remontant (ici) ou
-        // d'un toucher.
+        // La barre du bas revient en remontant (ici), d'un toucher, ou toute
+        // seule après un moment sans défiler.
         if (y < 20 || delta < -2) NavChrome.show();
       }
     }
+    NavChrome.showAfter(const Duration(seconds: 7));
   }
 
   /// Où le doigt s'est posé, pour reconnaître un simple toucher.
