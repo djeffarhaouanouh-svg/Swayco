@@ -96,6 +96,7 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
+      barrierColor: SC.light ? const Color(0x5204123A) : null,
       builder: (_) => _SettingsSheet(initial: data.settings),
     );
     if (mounted) await _load();
@@ -366,9 +367,10 @@ class _RoundIcon extends StatelessWidget {
           height: 40,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: light ? Colors.white : const Color(0x1FFFFFFF),
+            color:
+                light ? const Color(0x1704123A) : const Color(0x1FFFFFFF),
             border: Border.all(
-              color: light ? const Color(0x1F04123A) : const Color(0x2EFFFFFF),
+              color: light ? const Color(0x3304123A) : const Color(0x2EFFFFFF),
               width: 1.2,
             ),
           ),
@@ -440,10 +442,10 @@ class _PeriodTabs extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: light ? Colors.white : const Color(0x14FFFFFF),
+        color: light ? const Color(0x1204123A) : const Color(0x14FFFFFF),
         borderRadius: BorderRadius.circular(99),
         border: Border.all(
-          color: light ? const Color(0x1A04123A) : const Color(0x24FFFFFF),
+          color: light ? const Color(0x1F04123A) : const Color(0x24FFFFFF),
         ),
       ),
       child: Row(
@@ -516,7 +518,9 @@ class _StatsCard extends StatelessWidget {
                     style: TextStyle(
                       color: d < 0
                           ? const Color(0xFFFF6B6B)
-                          : (light ? SC.accentFg : const Color(0xFF18DDEA)),
+                          : (light
+                              ? const Color(0xFF1F5EFF)
+                              : const Color(0xFF18DDEA)),
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
@@ -541,9 +545,11 @@ class _StatsCard extends StatelessWidget {
                         height: peak == 0 ? 4 : 4 + 60 * v / peak,
                         decoration: BoxDecoration(
                           color: i == bars.length - 1
-                              ? (light ? SC.accentFg : kViewsYellow)
+                              ? (light
+                                  ? const Color(0xFF1F5EFF)
+                                  : kViewsYellow)
                               : SC.textPrimary
-                                  .withValues(alpha: light ? 0.16 : 0.28),
+                                  .withValues(alpha: light ? 0.2 : 0.28),
                           borderRadius: BorderRadius.circular(6),
                         ),
                       ),
@@ -709,11 +715,12 @@ class _VisitorRow extends StatelessWidget {
                     height: 38,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color:
-                          SC.light ? Colors.white : const Color(0x1FFFFFFF),
+                      color: SC.light
+                          ? const Color(0x1204123A)
+                          : const Color(0x1FFFFFFF),
                       border: Border.all(
                         color: SC.light
-                            ? const Color(0x1F04123A)
+                            ? const Color(0x2904123A)
                             : const Color(0x38FFFFFF),
                       ),
                     ),
@@ -781,6 +788,9 @@ class _YellowButton extends StatelessWidget {
 }
 
 /// « Réglages des vues » : les deux interrupteurs et l'effacement.
+Color get _danger =>
+    SC.light ? const Color(0xFFD93036) : const Color(0xFFFF6B6B);
+
 class _SettingsSheet extends StatefulWidget {
   const _SettingsSheet({required this.initial});
 
@@ -861,7 +871,7 @@ class _SettingsSheetState extends State<_SettingsSheet> {
             border: Border(
               top: BorderSide(
                 color:
-                    light ? const Color(0x1404123A) : const Color(0x24FFFFFF),
+                    light ? const Color(0x1F04123A) : const Color(0x24FFFFFF),
               ),
             ),
           ),
@@ -918,14 +928,14 @@ class _SettingsSheetState extends State<_SettingsSheet> {
                         horizontal: 4, vertical: 12),
                     child: Row(
                       children: [
-                        const Icon(Icons.delete_outline_rounded,
-                            size: 22, color: Color(0xFFFF6B6B)),
+                        Icon(Icons.delete_outline_rounded,
+                            size: 22, color: _danger),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             AppStrings.t('profile_views_clear'),
-                            style: const TextStyle(
-                              color: Color(0xFFFF6B6B),
+                            style: TextStyle(
+                              color: _danger,
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
                             ),
@@ -970,10 +980,10 @@ class _SettingRow extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
       decoration: BoxDecoration(
-        color: light ? const Color(0xFFF3F4F8) : const Color(0x12FFFFFF),
+        color: light ? const Color(0x0A04123A) : const Color(0x12FFFFFF),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: light ? const Color(0x1404123A) : const Color(0x1FFFFFFF),
+          color: light ? const Color(0x1A04123A) : const Color(0x1FFFFFFF),
         ),
       ),
       child: Row(
@@ -1006,8 +1016,13 @@ class _SettingRow extends StatelessWidget {
           Switch(
             value: value,
             onChanged: onChanged,
-            activeThumbColor: light ? Colors.white : kViewsInk,
-            activeTrackColor: light ? SC.brandBlueDeep : kViewsYellow,
+            activeThumbColor: kViewsInk,
+            activeTrackColor: kViewsYellow,
+            inactiveThumbColor: light ? Colors.white : null,
+            inactiveTrackColor: light ? const Color(0x3304123A) : null,
+            trackOutlineColor: light
+                ? const WidgetStatePropertyAll(Colors.transparent)
+                : null,
           ),
         ],
       ),

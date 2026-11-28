@@ -100,7 +100,7 @@ class _ProfileViewsCardState extends State<ProfileViewsCard> {
                                 decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: SC.light
-                                      ? Colors.white
+                                      ? const Color(0xFFF3F4F8)
                                       : const Color(0xFF1B1B1F),
                                 ),
                                 child: VisitorFace(

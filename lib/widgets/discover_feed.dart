@@ -1277,7 +1277,8 @@ class _Actions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ink = SC.light ? _kInk : Colors.white;
+    // Posés sur la photo : blancs dans les deux thèmes.
+    const ink = Colors.white;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
@@ -1374,7 +1375,6 @@ class _GlassButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final light = SC.light;
     return Semantics(
       button: true,
       label: label,
@@ -1383,15 +1383,13 @@ class _GlassButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: DecoratedBox(
-          decoration: BoxDecoration(
+          decoration: const BoxDecoration(
             shape: BoxShape.circle,
             // Ombre dehors seulement (sous le verre, elle le noircirait), et
             // sans décalage : décalée, elle dessinait un second rond.
             boxShadow: [
               BoxShadow(
-                color: light
-                    ? const Color(0x2E04123A)
-                    : const Color(0x4D000000),
+                color: Color(0x4D000000),
                 blurRadius: 14,
                 blurStyle: BlurStyle.outer,
               ),
@@ -1406,19 +1404,13 @@ class _GlassButton extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   // Le reflet du haut.
-                  gradient: LinearGradient(
+                  gradient: const LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: light
-                        ? const [Color(0xB3FFFFFF), Color(0x8CFFFFFF)]
-                        : const [Color(0x3DFFFFFF), Color(0x24FFFFFF)],
-                    stops: const [0, 0.5],
+                    colors: [Color(0x3DFFFFFF), Color(0x24FFFFFF)],
+                    stops: [0, 0.5],
                   ),
-                  border: Border.all(
-                    color: light
-                        ? const Color(0x2404123A)
-                        : const Color(0x4DFFFFFF),
-                  ),
+                  border: Border.all(color: const Color(0x4DFFFFFF)),
                 ),
                 child: Center(child: child),
               ),
@@ -1484,7 +1476,7 @@ class _HeartButtonState extends State<_HeartButton>
             liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             key: ValueKey(liked),
             size: 24,
-            color: SC.light ? _kInk : Colors.white,
+            color: Colors.white,
           ),
         ),
       ),
@@ -1517,7 +1509,7 @@ class _Composer extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: () {},
       child: Container(
-        color: light ? const Color(0xF5FFFFFF) : const Color(0xF50E0E0E),
+        color: light ? const Color(0xF7F3F4F8) : const Color(0xF50E0E0E),
         padding: EdgeInsets.fromLTRB(
             12, 10, 12, 10 + MediaQuery.paddingOf(context).bottom),
         child: Row(
@@ -1530,9 +1522,7 @@ class _Composer extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                 decoration: BoxDecoration(
-                  color: light
-                      ? const Color(0xFFF3F4F8)
-                      : const Color(0x1AFFFFFF),
+                  color: light ? Colors.white : const Color(0x1AFFFFFF),
                   borderRadius: BorderRadius.circular(26),
                   border: Border.all(color: _kYellow, width: 1.5),
                 ),
@@ -1582,7 +1572,7 @@ class _Composer extends StatelessWidget {
                         shape: BoxShape.circle,
                         color: ready
                             ? _kYellow
-                            : ink.withValues(alpha: 0.14),
+                            : ink.withValues(alpha: light ? 0.1 : 0.14),
                       ),
                       child: sending
                           ? const Padding(
@@ -1597,7 +1587,7 @@ class _Composer extends StatelessWidget {
                               size: 24,
                               color: ready
                                   ? _kInk
-                                  : ink.withValues(alpha: 0.5),
+                                  : ink.withValues(alpha: light ? 0.4 : 0.5),
                             ),
                     ),
                   ),

@@ -14,6 +14,15 @@ BoxDecoration viewsCardDecoration() {
   final light = SC.light;
   return BoxDecoration(
     color: light ? const Color(0xFFFFFFFF) : null,
+    boxShadow: light
+        ? const [
+            BoxShadow(
+              color: Color(0x0F04123A),
+              blurRadius: 20,
+              offset: Offset(0, 6),
+            ),
+          ]
+        : null,
     gradient: light
         ? null
         : const LinearGradient(
@@ -23,7 +32,7 @@ BoxDecoration viewsCardDecoration() {
           ),
     borderRadius: BorderRadius.circular(24),
     border: Border.all(
-      color: light ? const Color(0x1A04123A) : const Color(0x33FFFFFF),
+      color: light ? const Color(0x1F04123A) : const Color(0x33FFFFFF),
     ),
   );
 }
