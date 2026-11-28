@@ -1170,6 +1170,9 @@ class _DiscoverHeader extends StatelessWidget {
 /// Diamètre des bulles de la rangée (sans libellé dessous : plus grandes).
 const double _kBubble = 60.0;
 
+/// Où la bande des pays commence : juste après le bouton filtre (16 + 60).
+const double _kRowStart = 80.0;
+
 class _CountryRow extends StatefulWidget {
   const _CountryRow({
     required this.selected,
@@ -1293,11 +1296,14 @@ class _CountryRowState extends State<_CountryRow> {
     final keys = _orderedKeys;
     return SizedBox(
       height: _CountryRow.height,
-      child: ListView.separated(
+      // La bande commence à droite du bouton filtre : les bulles disparaissent
+      // là, sans ressortir sous lui (leur compteur dépassait en dessous).
+      child: Padding(
+        padding: const EdgeInsets.only(left: _kRowStart),
+        child: ListView.separated(
               controller: _scroll,
               scrollDirection: Axis.horizontal,
-              // La place du bouton filtre, posé par-dessus à gauche.
-              padding: const EdgeInsets.fromLTRB(88, 6, 20, 0),
+              padding: const EdgeInsets.fromLTRB(88 - _kRowStart, 6, 20, 0),
               itemCount: keys.length,
               separatorBuilder: (_, _) => const SizedBox(width: 12),
               itemBuilder: (_, i) {
@@ -1433,6 +1439,7 @@ class _CountryRowState extends State<_CountryRow> {
                 );
               },
             ),
+      ),
     );
   }
 }
