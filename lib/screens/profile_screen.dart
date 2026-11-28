@@ -1374,7 +1374,7 @@ class _ProfileScreenState extends State<ProfileScreen>
 class _PopularPill extends StatelessWidget {
   const _PopularPill({this.message = '', this.onAvatar = false});
 
-  /// Posé au bas de la photo de profil : plus petit, cerné du fond de la page.
+  /// Posé au bas de la photo de profil : plus petit, sans cerné du fond de la page.
   final bool onAvatar;
 
   /// Le petit texte qui s'affiche quand on reste appuyé sur le badge.
@@ -1431,14 +1431,6 @@ class _PopularPill extends StatelessWidget {
       decoration: BoxDecoration(
         color: const Color(0xFFF4FF1F),
         borderRadius: BorderRadius.circular(999),
-        border: onAvatar
-            ? Border.all(
-                color: SC.light
-                    ? const Color(0xFFF3F4F8)
-                    : const Color(0xFF0E0E0E),
-                width: 2,
-              )
-            : null,
         boxShadow: [
           BoxShadow(
             color: const Color(0xFFF4FF1F).withValues(alpha: 0.2),
