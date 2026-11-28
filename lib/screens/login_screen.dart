@@ -1,4 +1,5 @@
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -27,6 +28,10 @@ const double _kPhotoSharpUntil = 0.78;
 /// gradient, the form below (white fields, yellow pill). After a successful
 /// sign-in the parent (`main.dart`) reacts to the auth state change and routes
 /// to onboarding / home.
+/// La hauteur de tout ce qui n'est pas le vide sur la photo : logo, titre,
+/// champs et boutons.
+const double _kLoginRest = 590;
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, this.initialEmail = ''});
 
@@ -334,7 +339,18 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ),
                                   ],
                                 ),
-                                SizedBox(height: size.height * 0.30),
+                                // Fenêtre basse (navigateur) : c'est d'abord
+                                // ce vide sur la photo qui se réduit, pour que
+                                // la page garde toute sa largeur.
+                                SizedBox(
+                                  height: math.max(
+                                    24,
+                                    math.min(
+                                      size.height * 0.30,
+                                      box.maxHeight - _kLoginRest,
+                                    ),
+                                  ),
+                                ),
                                 Padding(
                                   padding: const EdgeInsets.fromLTRB(
                                     22,

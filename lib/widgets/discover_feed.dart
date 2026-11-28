@@ -672,7 +672,7 @@ class _FeedCard extends StatelessWidget {
                     if (!writing && entry.photos.length > 1)
                       Positioned(
                         right: 12,
-                        bottom: 30,
+                        bottom: 40,
                         child: SizedBox(
                           width: 66 * _kFanScale,
                           height: 78 * _kFanScale,
