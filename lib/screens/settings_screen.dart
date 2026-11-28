@@ -640,6 +640,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
+                // En tête : les profils mis de côté.
+                _SettingsCard(
+                  children: [
+                    _SettingsRow(
+                      icon: Icons.bookmark_border_rounded,
+                      label: AppStrings.t('saved_profiles_title'),
+                      onTap: _openSavedProfiles,
+                    ),
+                  ],
+                ),
+
                 _SectionHeader(label: AppStrings.t('settings_section_lang')),
                 _SettingsCard(
                   children: [
@@ -669,16 +680,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       label: AppStrings.t('call_language'),
                       trailing: _SubtleText(_callLangLabel),
                       onTap: _openCallLanguagePicker,
-                    ),
-                  ],
-                ),
-
-                _SettingsCard(
-                  children: [
-                    _SettingsRow(
-                      icon: Icons.bookmark_border_rounded,
-                      label: AppStrings.t('saved_profiles_title'),
-                      onTap: _openSavedProfiles,
                     ),
                   ],
                 ),
