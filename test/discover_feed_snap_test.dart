@@ -17,6 +17,14 @@ void main() {
   const view = Size(390, 700);
   const bottom = 124.0;
 
+  // L'éventail flotte sans fin : les animations sont réduites pendant les tests.
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+  });
+  tearDown(binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
   final sent = <String>[];
   final composing = <bool>[];
   setUp(() {
