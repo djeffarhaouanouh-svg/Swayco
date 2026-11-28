@@ -891,6 +891,27 @@ abstract final class ChatApi {
     return (latest: out, complete: (rows as List).length < limit);
   }
 
+  /// How many messages [senderId] has sent in a conversation, counted up to
+  /// [upTo]. 0 when the read fails: never block someone on a network error.
+  static Future<int> countSent(
+    String conversationId,
+    String senderId, {
+    required int upTo,
+  }) async {
+    try {
+      final rows = await _client
+          .from('messages')
+          .select('id')
+          .eq('conversation_id', conversationId)
+          .eq('sender', senderId)
+          .limit(upTo);
+      return (rows as List).length;
+    } catch (e) {
+      debugPrint('ChatApi.countSent failed: $e');
+      return 0;
+    }
+  }
+
   /// The newest message of each of [conversationIds], one small read each (a
   /// few at a time). Conversations with no message, or whose read fails, are
   /// simply absent.

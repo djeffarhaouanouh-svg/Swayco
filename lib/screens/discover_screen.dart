@@ -18,6 +18,7 @@ import '../services/analytics.dart';
 import '../services/app_boot.dart';
 import '../services/app_strings.dart';
 import '../services/chat_api.dart';
+import 'chat_thread_screen.dart';
 import '../widgets/new_contact_gate.dart';
 import '../widgets/sent_confirmation.dart';
 import '../services/swayco_sounds.dart';
@@ -113,6 +114,9 @@ class DiscoverScreen extends StatefulWidget {
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
 }
+
+/// Messages envoyables à une même personne depuis sa carte.
+const int _kCardMessages = 3;
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
   List<RemoteProfile> _profiles = const [];
@@ -382,12 +386,34 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   // ── Écrire depuis une carte ───────────────────────────────────────────────
 
-  Future<bool> _canWrite(RemoteProfile peer) => allowNewContact(
-        context,
-        meId: _myId,
-        peerId: peer.id,
-        source: 'discover_feed',
-      );
+  /// Depuis une carte : [_kCardMessages] messages par personne au plus. Au-delà,
+  /// la suite se passe dans la conversation, qui s'ouvre à la place du champ.
+  Future<bool> _canWrite(RemoteProfile peer) async {
+    final ids = [_myId, peer.id]..sort();
+    final conv = 'dm-${ids[0]}-${ids[1]}';
+    final sent =
+        await ChatApi.countSent(conv, _myId, upTo: _kCardMessages);
+    if (!mounted) return false;
+    if (sent >= _kCardMessages) {
+      final name = peer.displayName.trim();
+      unawaited(Navigator.of(context).push<void>(
+        chatThreadRoute(
+          builder: (_) => ChatThreadScreen(
+            conversationId: conv,
+            title: name.isEmpty ? AppStrings.t('profile_anonymous') : name,
+            peerDeviceId: peer.id,
+          ),
+        ),
+      ));
+      return false;
+    }
+    return allowNewContact(
+      context,
+      meId: _myId,
+      peerId: peer.id,
+      source: 'discover_feed',
+    );
+  }
 
   Future<bool> _sendFromCard(RemoteProfile peer, String body) async {
     try {
