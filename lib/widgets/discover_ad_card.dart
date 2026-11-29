@@ -7,17 +7,16 @@ import '../services/ad_service.dart';
 import '../services/app_strings.dart';
 import '../theme/swayco_theme.dart';
 
-/// A sponsored card dropped into the Discover deck every few cards: same
-/// footprint and corner radius as a profile card, holding one medium-rectangle
-/// AdMob banner, clearly labelled "Publicité", with a separate "Continuer"
-/// button (kept well away from the ad so it can't be tapped by accident).
+/// A sponsored card dropped into the Discover feed every few cards: the same
+/// blue glass frame as a profile card, holding one medium-rectangle AdMob
+/// banner, clearly labelled "Publicité". The feed scrolls past it.
 ///
-/// Never blocks the deck: if the banner hasn't loaded after a few seconds, or
-/// fails, [onDone] fires by itself and the user just sees the next profile.
+/// Never blocks the feed: if the banner hasn't loaded after a few seconds, or
+/// fails, [onDone] fires and the card disappears.
 class DiscoverAdCard extends StatefulWidget {
   const DiscoverAdCard({super.key, required this.onDone});
 
-  /// Called when the card should go away (Continuer tapped, or no ad to show).
+  /// Called when the card should go away (no ad to show).
   final VoidCallback onDone;
 
   @override
@@ -25,8 +24,6 @@ class DiscoverAdCard extends StatefulWidget {
 }
 
 class _DiscoverAdCardState extends State<DiscoverAdCard> {
-  static const _cardColor = Color(0xFF1A1A1D);
-  static const _cardBorder = Color(0xFF2A2A2E);
   static const _loadTimeout = Duration(seconds: 6);
 
   BannerAd? _banner;
@@ -80,68 +77,71 @@ class _DiscoverAdCardState extends State<DiscoverAdCard> {
   @override
   Widget build(BuildContext context) {
     final banner = _banner;
-    return DecoratedBox(
+    final light = SC.light;
+    // Le cadre des cartes de profil du fil, et leur fond bleu nuit.
+    return Container(
+      padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
-        color: _cardColor,
+        color: light ? const Color(0x0D04123A) : const Color(0x12FFFFFF),
         borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: _cardBorder),
+        border: Border.all(
+          color: light ? const Color(0x1F04123A) : const Color(0x29FFFFFF),
+        ),
       ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
-        child: Column(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(26),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: light
+                ? const [Color(0xFFFFFFFF), Color(0xFFE4EDFF)]
+                : const [Color(0xFF26304F), Color(0xFF0D1A3A)],
+          ),
+        ),
+        child: Stack(
           children: [
-            Align(
-              alignment: Alignment.centerLeft,
+            Center(
+              child: banner != null && _loaded
+                  ? SizedBox(
+                      width: banner.size.width.toDouble(),
+                      height: banner.size.height.toDouble(),
+                      child: AdWidget(ad: banner),
+                    )
+                  : SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: SC.fgA(0.24),
+                      ),
+                    ),
+            ),
+            Positioned(
+              top: 12,
+              left: 12,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: SC.fill.withValues(alpha: 0.08), boxShadow: SC.lift,
+                  color: light
+                      ? const Color(0x1404123A)
+                      : const Color(0x24FFFFFF),
                   borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: light
+                        ? const Color(0x2404123A)
+                        : const Color(0x38FFFFFF),
+                  ),
                 ),
                 child: Text(
                   AppStrings.t('ad_label'),
                   style: TextStyle(
-                    color: SC.textMuted,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
+                    color: light ? const Color(0xFF04123A) : Colors.white,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
                     letterSpacing: 0.4,
                   ),
-                ),
-              ),
-            ),
-            Expanded(
-              child: Center(
-                child: banner != null && _loaded
-                    ? SizedBox(
-                        width: banner.size.width.toDouble(),
-                        height: banner.size.height.toDouble(),
-                        child: AdWidget(ad: banner),
-                      )
-                    : SizedBox(
-                        width: 24,
-                        height: 24,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: SC.fgA(0.24),
-                        ),
-                      ),
-              ),
-            ),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: widget.onDone,
-                style: FilledButton.styleFrom(
-                  backgroundColor: SC.fg.withValues(alpha: 0.10),
-                  foregroundColor: SC.fg,
-                  minimumSize: const Size.fromHeight(50),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                child: Text(
-                  AppStrings.t('ad_continue'),
-                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
             ),
