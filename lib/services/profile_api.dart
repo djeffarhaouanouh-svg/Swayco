@@ -5,11 +5,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'account_guard.dart';
 import 'auth_service.dart';
-import 'continents.dart';
+import 'discover_mix.dart';
 import 'debug_overlay.dart';
 import 'looking_for.dart';
 import 'app_settings.dart';
-import 'presence_service.dart';
 import 'supabase_service.dart';
 import 'user_prefs.dart';
 
@@ -54,6 +53,7 @@ class RemoteProfile {
     this.nationality = '',
     this.originMother = '',
     this.originFather = '',
+    this.dreamCountry = '',
   });
 
   final String id;
@@ -134,6 +134,10 @@ class RemoteProfile {
   final String nationality;
   final String originMother;
   final String originFather;
+
+  /// Le pays rêvé (`profiles.dream_country`, migration 0101) : il mène le début
+  /// du fil Discover.
+  final String dreamCountry;
 
   /// Self-declared grammatical gender. One of:
   ///   'm' — masculine
@@ -308,6 +312,7 @@ class RemoteProfile {
     nationality: m['nationality']?.toString() ?? '',
     originMother: m['origin_mother']?.toString() ?? '',
     originFather: m['origin_father']?.toString() ?? '',
+    dreamCountry: m['dream_country']?.toString() ?? '',
     gender: () {
       final g = m['gender']?.toString().trim() ?? '';
       return (g == 'm' || g == 'f' || g == 'x') ? g : '';
@@ -395,6 +400,7 @@ class RemoteProfile {
     nationality: nationality ?? this.nationality,
     originMother: originMother ?? this.originMother,
     originFather: originFather ?? this.originFather,
+    dreamCountry: dreamCountry,
     city: city ?? this.city,
     gender: gender ?? this.gender,
     hideOnlineStatus: hideOnlineStatus ?? this.hideOnlineStatus,
@@ -1493,8 +1499,7 @@ abstract final class ProfileApi {
   ///   already-loved profiles drift to the top of the deck without one
   ///   mega-popular account locking the #1 slot forever.
   /// • Bio bonus — completed profiles look more inviting on a card.
-  /// • Random jitter (0..10) so identical scores shuffle gently across
-  ///   refreshes.
+  /// • Random jitter (0..80) : les cartes se rebattent à chaque ouverture.
   ///
   /// Pure function over the candidate + the local user's context —
   /// keeping the ranking client-side means we don't need a custom
@@ -1510,13 +1515,6 @@ abstract final class ProfileApi {
     String myPersonaCategory,
   ) {
     double s = 0;
-
-    // Un VRAI compte passe devant les comptes IA, quel que soit le reste du score
-    // (langue, pays, intérêts…) : quand il y en a, on les voit d'abord.
-    if (!p.isAi) s += kDiscoverHumanBonus;
-    // Et les personnes EN LIGNE passent devant tout le monde (sauf un boost) :
-    // quelqu'un qui peut répondre tout de suite vaut mieux qu'un profil endormi.
-    if (isPeerOnline(p)) s += kDiscoverOnlineBonus;
 
     // Same persona category ("what defines you most", e.g. both "Sportif")
     // — one flat bonus, the strongest single "who you are" signal, on par
@@ -1580,13 +1578,9 @@ abstract final class ProfileApi {
 
     if (p.bio.trim().isNotEmpty) s += 8;
 
-    // Boost payant (24 h) : passe AU-DESSUS de tout, y compris des vrais comptes
-    // (kDiscoverHumanBonus) : un boost garantit le haut du paquet.
-    if (p.isBoosted) s += kDiscoverBoostBonus;
-
     // Du hasard assez fort pour mélanger des profils de même profil, au lieu de
     // les laisser dans l'ordre où ils sont arrivés.
-    s += _feedRng.nextDouble() * 30;
+    s += _feedRng.nextDouble() * 80;
     return s;
   }
 
@@ -1672,15 +1666,30 @@ abstract final class ProfileApi {
       if (unlimited) limit = max(limit, kDiscoverProDeckSize);
       final fetchLimit =
           unfiltered ? max(limit * 2, kDiscoverFetchSize) : limit;
-      final result = await _c.rpc(
-        'discover_feed',
-        params: {
-          'p_user_id': myId,
-          'p_limit': fetchLimit,
-          if (langs.isNotEmpty) 'p_languages': langs,
-          if (countryList.isNotEmpty) 'p_countries': countryList,
-        },
-      );
+      Future<dynamic> feedRows(int count, List<String> only) => _c.rpc(
+            'discover_feed',
+            params: {
+              'p_user_id': myId,
+              'p_limit': count,
+              if (langs.isNotEmpty) 'p_languages': langs,
+              if (only.isNotEmpty) 'p_countries': only,
+            },
+          );
+      // Le lot général est tiré au hasard : pour être sûr d'avoir des personnes
+      // du pays rêvé et du sien, on les demande à part. Un échec ici ne bloque
+      // pas le fil.
+      final nearby = <String>{
+        if (unfiltered)
+          for (final c in [meRow?.dreamCountry, meRow?.country])
+            if (c != null && c.trim().isNotEmpty) c.trim().toLowerCase(),
+      };
+      final extras = Future.wait([
+        for (final c in nearby)
+          feedRows(kDiscoverCountryPoolSize, [c])
+              .then<List<dynamic>>((r) => r is List ? r : const [])
+              .catchError((Object _) => const <dynamic>[]),
+      ]);
+      final result = await feedRows(fetchLimit, countryList);
       if (result is! List) {
         lastDiscoverFeedFailed = true;
         return const [];
@@ -1691,11 +1700,13 @@ abstract final class ProfileApi {
       // FriendshipApi) to avoid a circular import with friendship_api.dart.
       final skipIds = await _discoverSkipPeerIds(myId);
 
-      final candidates = result
+      final ids = <String>{};
+      final candidates = [...result, for (final rows in await extras) ...rows]
           .map(
             (r) => RemoteProfile.fromMap(Map<String, dynamic>.from(r as Map)),
           )
-          .where((p) => p.id.isNotEmpty && !skipIds.contains(p.id))
+          .where((p) =>
+              p.id.isNotEmpty && !skipIds.contains(p.id) && ids.add(p.id))
           .toList(growable: false);
       if (candidates.isEmpty) return const [];
 
@@ -1740,9 +1751,14 @@ abstract final class ProfileApi {
             ),
           ),
       ];
-      scored.sort((a, b) => b.$2.compareTo(a.$2));
-      if (unfiltered) return pickDiscoverDeck(scored, limit);
-      return List<RemoteProfile>.unmodifiable(scored.map((s) => s.$1));
+      return mixDiscoverDeck(
+        scored,
+        // Filtré par pays : tout le lot demandé.
+        limit: unfiltered ? limit : scored.length,
+        myGender: meRow?.gender ?? '',
+        myCountry: meRow?.country ?? '',
+        dreamCountry: meRow?.dreamCountry ?? '',
+      );
     } catch (e) {
       debugPrint('ProfileApi.fetchDiscoverFeed failed: $e');
       lastDiscoverFeedFailed = true;
@@ -1803,189 +1819,5 @@ const int kDiscoverProDeckSize = 400;
 /// dans 75 % des cas) ; 160 en donnent 21 mais chargent 60 % de plus.
 const int kDiscoverFetchSize = 100;
 
-/// Part minimale d'hommes dans un paquet Discover SANS filtre (24 % : 12 cartes
-/// sur 50). Ils ne sont que ~14 % des profils, donc sans cela ils sont rares.
-/// Quand le lot n'en contient pas assez, on prend tous ceux qu'il y a.
-const double kDiscoverMinMenShare = 0.24;
-
-/// Part minimale / maximale d'un continent (Amérique latine, Asie, Europe) dans
-/// un paquet Discover SANS filtre : au moins 20 % (10 cartes sur 50) et au plus
-/// 40 % (20). Sans cela l'Amérique latine (48 % des profils) écrase l'Asie
-/// (18 %), qui tombait parfois à 3 cartes sur 50.
-const double kDiscoverMinContinentShare = 0.2;
-
-/// Bonus de score d'un vrai compte (non IA) dans Discover : bien plus que tous les
-/// autres critères réunis, donc il passe devant.
-const double kDiscoverHumanBonus = 1000;
-
-/// Une personne en ligne (règle isPeerOnline) : au-dessus d'un vrai compte hors
-/// ligne, sous un boost. Un vrai compte en ligne cumule les deux.
-const double kDiscoverOnlineBonus = 3000;
-
-/// Bonus de score d'un profil boosté : au-dessus du bonus d'un vrai compte et de
-/// tous les autres critères réunis. Le boost passe donc devant tout le monde.
-const double kDiscoverBoostBonus = 10000;
-const double kDiscoverMaxContinentShare = 0.4;
-
-/// Compose le paquet de [limit] cartes à partir de [sorted] (triées par score
-/// décroissant). On part des [limit] mieux classées, puis on échange, au besoin,
-/// les moins bien classées contre les meilleures cartes restantes pour tenir :
-///   * au moins [minMenShare] d'hommes ;
-///   * pour chacun des trois continents (Amérique latine, Asie, Europe) entre
-///     [minContinentShare] et [maxContinentShare] des cartes.
-/// Un échange n'en défait jamais un autre : on ne retire pas une carte dont le
-/// départ ferait tomber un homme ou un continent sous son minimum. Si le lot ne
-/// contient pas assez de cartes d'un type, on prend celles qu'il y a.
-///
-/// Les cartes ajoutées viennent du bas du classement : triées par score, elles
-/// finiraient TOUTES au fond du paquet. On les MÉLANGE donc dans tout le paquet
-/// (tranches égales, place au hasard dans chacune) ; les autres gardent l'ordre
-/// de leur score. [rng] sert aux tests.
-List<RemoteProfile> pickDiscoverDeck(
-  List<(RemoteProfile, double)> sorted,
-  int limit, {
-  double minMenShare = kDiscoverMinMenShare,
-  double minContinentShare = kDiscoverMinContinentShare,
-  double maxContinentShare = kDiscoverMaxContinentShare,
-  Random? rng,
-}) {
-  bool isMan((RemoteProfile, double) s) => s.$1.gender == 'm';
-  DiscoverContinent cont((RemoteProfile, double) s) =>
-      continentOfCountry(s.$1.country);
-  const tracked = [
-    DiscoverContinent.latam,
-    DiscoverContinent.asia,
-    DiscoverContinent.europe,
-  ];
-  final minMen = (limit * minMenShare).ceil();
-  final minC = (limit * minContinentShare).ceil();
-  final maxC = (limit * maxContinentShare).floor();
-
-  final deck = sorted.take(limit).toList();
-  final outside = sorted.skip(limit).toList();
-  final forcedIds = <String>{};
-
-  int count(DiscoverContinent c) => deck.where((s) => cont(s) == c).length;
-  int men() => deck.where(isMan).length;
-
-  // L'échange « [cand] entre, [out] sort » respecte-t-il tous les minimums et
-  // maximums après coup ?
-  bool pairOk((RemoteProfile, double) cand, (RemoteProfile, double) out) {
-    // Un vrai compte et un profil boosté ne sont JAMAIS retirés pour équilibrer.
-    if (!out.$1.isAi || out.$1.isBoosted) return false;
-    if (isMan(out) && !isMan(cand) && men() - 1 < minMen) return false;
-    final cc = cont(cand);
-    final oc = cont(out);
-    if (cc != oc) {
-      if (tracked.contains(cc) && count(cc) + 1 > maxC) return false;
-      if (tracked.contains(oc) && count(oc) - 1 < minC) return false;
-    }
-    return true;
-  }
-
-  // Fait entrer la meilleure carte restante qui satisfait [want] à la place de
-  // la carte la moins bien classée qui satisfait [victim], si l'échange est
-  // permis. Faux quand aucune paire ne convient.
-  bool swap(
-    bool Function((RemoteProfile, double)) want,
-    bool Function((RemoteProfile, double)) victim,
-  ) {
-    for (var ci = 0; ci < outside.length; ci++) {
-      final cand = outside[ci];
-      if (!want(cand)) continue;
-      var vi = -1;
-      for (var i = 0; i < deck.length; i++) {
-        final e = deck[i];
-        if (!victim(e) || !pairOk(cand, e)) continue;
-        // On retire de préférence une FEMME : remplacer un homme par un homme
-        // épuiserait les hommes disponibles sans en gagner un seul.
-        if (vi < 0 || _betterVictim(e, deck[vi], isMan)) vi = i;
-      }
-      if (vi < 0) continue;
-      outside.removeAt(ci);
-      deck[vi] = cand;
-      forcedIds.add(cand.$1.id);
-      return true;
-    }
-    return false;
-  }
-
-  var changed = true;
-  var guard = 0;
-  while (changed && guard++ < 500) {
-    changed = false;
-    // 1. Un continent sous son minimum : on y fait entrer une carte.
-    for (final c in tracked) {
-      if (count(c) < minC && swap((s) => cont(s) == c, (e) => cont(e) != c)) {
-        changed = true;
-      }
-    }
-    // 2. Un continent au-dessus de son maximum : une de ses cartes sort.
-    for (final c in tracked) {
-      if (count(c) > maxC && swap((s) => cont(s) != c, (e) => cont(e) == c)) {
-        changed = true;
-      }
-    }
-    // 3. Pas assez d'hommes : une femme laisse sa place à un homme.
-    if (men() < minMen && swap(isMan, (e) => !isMan(e))) changed = true;
-  }
-  deck.sort((a, b) => b.$2.compareTo(a.$2));
-  if (forcedIds.isEmpty) {
-    return List<RemoteProfile>.unmodifiable(deck.map((s) => s.$1));
-  }
-
-  // Les cartes « forcées » sont réparties au hasard dans tout le paquet.
-  final natural = deck.where((s) => !forcedIds.contains(s.$1.id)).toList();
-  final forced = deck.where((s) => forcedIds.contains(s.$1.id)).toList();
-  final n = deck.length;
-  final r = rng ?? Random();
-  var seq = _spreadAmong(natural, forced, n, r);
-  // Les profils boostés restent TOUT EN HAUT (le mélange ne les décale pas).
-  seq = [...seq.where((s) => s.$1.isBoosted), ...seq.where((s) => !s.$1.isBoosted)];
-
-  // Quand des hommes ont été ajoutés, TOUS les hommes sont répartis dans le
-  // paquet (sinon ils se regroupent) ; les autres gardent leur ordre.
-  final menForced = forced.any(isMan);
-  if (menForced) {
-    final boys = seq.where(isMan).toList();
-    final others = seq.where((s) => !isMan(s)).toList();
-    if (boys.isNotEmpty && others.isNotEmpty) {
-      seq = _spreadAmong(others, boys, n, r);
-    }
-  }
-  return List<RemoteProfile>.unmodifiable(seq.map((s) => s.$1));
-}
-
-/// Entre deux cartes à retirer : une femme avant un homme, puis la moins bien classée.
-bool _betterVictim(
-  (RemoteProfile, double) a,
-  (RemoteProfile, double) b,
-  bool Function((RemoteProfile, double)) isMan,
-) {
-  final am = isMan(a) ? 1 : 0;
-  final bm = isMan(b) ? 1 : 0;
-  return am < bm || (am == bm && a.$2 < b.$2);
-}
-
-/// [spread] est réparti au hasard dans [n] places (tranches égales, une place au
-/// hasard dans chacune) ; [fill] remplit le reste dans l'ordre.
-List<(RemoteProfile, double)> _spreadAmong(
-  List<(RemoteProfile, double)> fill,
-  List<(RemoteProfile, double)> spread,
-  int n,
-  Random r,
-) {
-  final slots = List<(RemoteProfile, double)?>.filled(n, null);
-  for (var i = 0; i < spread.length; i++) {
-    var at = (((i + r.nextDouble()) * n) / spread.length).floor().clamp(0, n - 1);
-    while (slots[at] != null) {
-      at = (at + 1) % n;
-    }
-    slots[at] = spread[i];
-  }
-  var w = 0;
-  for (var i = 0; i < n; i++) {
-    slots[i] ??= fill[w++];
-  }
-  return slots.cast<(RemoteProfile, double)>();
-}
+/// Lot demandé en plus pour le pays rêvé, et pour son propre pays.
+const int kDiscoverCountryPoolSize = 60;
