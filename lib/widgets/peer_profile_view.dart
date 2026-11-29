@@ -692,7 +692,7 @@ class _Avatar extends StatelessWidget {
   final Widget? badge;
   final double badgeOpacity;
 
-  /// Pro / Plus : le contour jaune. Les autres : un contour blanc.
+  /// Pro / Plus : le contour jaune. Les autres : aucun contour.
   final bool popular;
 
   @override
@@ -715,10 +715,9 @@ class _Avatar extends StatelessWidget {
             ),
             foregroundDecoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(
-                color: popular ? _kYellow : Colors.white.withValues(alpha: 0.9),
-                width: border,
-              ),
+              border: popular
+                  ? Border.all(color: _kYellow, width: border)
+                  : null,
             ),
             child: ClipOval(
               child: url.isEmpty
