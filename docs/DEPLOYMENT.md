@@ -74,6 +74,30 @@ n'a l'air cassé.
 Le job CI `dockerfile-covers-backend` attrape l'oubli désormais. Il reste à
 ajouter la ligne à la main.
 
+### `pubspec.lock` ne verrouille pas pour le SDK des releases
+
+Constaté pendant l'audit : le `pubspec.lock` du dépôt a été écrit par le
+**3.47**, alors que les releases se construisent en **3.41.2**. À chaque
+`flutter test` ou `flutter build` avec le 3.41.2, le fichier est **re-résolu** —
+il ajoute `flutter_secure_storage` et rétrograde un paquet de `0.7.2` à
+`0.6.7`. Vérifié en le restaurant trois fois de suite : il se modifie chaque
+fois.
+
+Conséquence : **le verrou ne verrouille rien pour la cible qui compte.** Les
+builds de release et la CI partent d'une résolution faite sur place, pas de
+celle du dépôt. Deux builds à deux dates peuvent donc embarquer des versions
+différentes sans qu'aucun commit ne le montre, et une résolution qui échouerait
+un jour casserait la CI sans qu'un seul fichier n'ait changé.
+
+Ce n'est pas corrigé ici, parce que régénérer le lock avec le 3.41.2 change les
+versions réellement embarquées — donc potentiellement l'audio d'appel, qui est
+la partie la plus fragile du projet. À faire à froid, sur une branche, avec un
+appel testé dans les deux sens, comme la montée de `livekit_client`.
+
+En attendant : **ne pas commiter les modifications de `pubspec.lock`** qui
+apparaissent après un run en 3.41.2. Ce sont du bruit d'outillage, pas une
+décision.
+
 ### Le numéro de build
 
 Ne pas incrémenter `+build` pour un APK de test local. Ne le faire que pour un
