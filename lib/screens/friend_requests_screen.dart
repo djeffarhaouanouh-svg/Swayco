@@ -12,27 +12,25 @@ import '../services/device_id.dart';
 import '../services/friend_request_unread.dart';
 import '../services/friendship_api.dart';
 import '../services/likes_empty_kind.dart';
-import '../services/locations.dart';
 import '../services/match_celebration.dart';
 import '../services/nav_tab.dart';
 import '../services/profile_api.dart';
 import '../services/swayco_sounds.dart';
 import '../services/supabase_service.dart';
 import '../theme/swayco_theme.dart';
+import '../widgets/activity_row.dart';
 import '../widgets/appear.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/nav_auto_hide.dart';
 import '../widgets/match_overlay.dart';
-import '../widgets/popup_kit.dart' show popupDisplay;
 import 'chat_thread_screen.dart';
 import 'paywall_screen.dart' show showBoostPaywall;
 import 'profile_screen.dart';
 import '../services/friendly_error.dart';
 
 
-/// Demandes — the people who liked me. Accepting is the match (the two likes
-/// meet and the conversation opens); refusing drops the like. Accepted rows
-/// disappear from here and surface on the Chat list.
+/// Activité — ceux qui m'ont liké ou demandé en ami. Accepter (ou liker en
+/// retour) rend amis ; la ligne reste et passe à « Ami ».
 class FriendRequestsScreen extends StatefulWidget {
   const FriendRequestsScreen({super.key});
 
@@ -46,7 +44,12 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
   /// Cartes en train de sortir (accepte / refuse) : elles s'effacent avant
   /// que la grille se referme.
   final Set<String> _leaving = {};
-  List<IncomingFriendRequest> _requests = const [];
+  /// Tout ce qu'on m'a envoyé : en attente (à traiter) et accepté.
+  List<IncomingFriendRequest> _items = const [];
+  List<IncomingFriendRequest> get _requests => [
+        for (final r in _items)
+          if (r.friendship.status == 'pending') r,
+      ];
   // Profiles who liked one of my photos, newest first.
   bool _loading = true;
   String? _error;
@@ -142,7 +145,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _requests = const [];
+        _items = const [];
       });
       return;
     }
@@ -153,9 +156,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
       });
     }
     try {
-      final friendships = await FriendshipApi.fetchIncomingPendingWithProfiles(
-        _myId,
-      );
+      final friendships = await FriendshipApi.fetchActivity(_myId);
       // Liste vide : pourquoi ? Rien n'est lu quand il y a des demandes.
       var emptyKind = _emptyKind;
       var boosted = _boosted;
@@ -179,12 +180,12 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
       }
       if (!mounted) return;
       setState(() {
-        _requests = friendships;
+        _items = friendships;
         _emptyKind = emptyKind;
         _boosted = boosted;
         _loading = false;
       });
-      FriendRequestUnread.setCount(friendships.length);
+      FriendRequestUnread.setCount(_requests.length);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -194,25 +195,29 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
     }
   }
 
-  /// Accepting a like IS the match — the celebration fires right here.
+  /// Accepter (ou liker en retour) : la ligne passe à « Ami ».
   Future<void> _accept(IncomingFriendRequest req) async {
     HapticFeedback.mediumImpact();
     SwaycoSounds.play(SwSound.friendAccepted);
-    // La carte se retire d'abord en douceur ; les autres glissent ensuite
-    // vers le haut pour combler la place.
-    setState(() => _leaving.add(req.friendship.id));
-    await Future<void>.delayed(const Duration(milliseconds: 220));
-    if (!mounted) return;
-    final next = _requests
-        .where((r) => r.friendship.id != req.friendship.id)
-        .toList();
-    setState(() {
-      _leaving.remove(req.friendship.id);
-      _requests = next;
-      // La dernière vient d'être traitée : « Tu es à jour ! » tout de suite.
-      if (next.isEmpty) _emptyKind = LikesEmptyKind.caughtUp;
-    });
-    FriendRequestUnread.setCount(next.length);
+    final before = _items;
+    setState(() => _items = [
+          for (final r in _items)
+            if (r.friendship.id == req.friendship.id)
+              IncomingFriendRequest(
+                friendship: Friendship(
+                  id: r.friendship.id,
+                  requester: r.friendship.requester,
+                  addressee: r.friendship.addressee,
+                  status: 'accepted',
+                  createdAt: r.friendship.createdAt,
+                  kind: r.friendship.kind,
+                ),
+                requester: r.requester,
+              )
+            else
+              r,
+        ]);
+    FriendRequestUnread.setCount(_requests.length);
     try {
       await FriendshipApi.accept(req.friendship.id);
       Analytics.track(
@@ -223,9 +228,10 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
       await _celebrateMatch(req.requester);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _requests = [..._requests, req]);
+      setState(() => _items = before);
       FriendRequestUnread.setCount(_requests.length);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 
@@ -269,27 +275,28 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
   Future<void> _reject(IncomingFriendRequest req) async {
     HapticFeedback.lightImpact();
     SwaycoSounds.play(SwSound.pass);
-    // La carte se retire d'abord en douceur ; les autres glissent ensuite
-    // vers le haut pour combler la place.
+    // La ligne s'efface d'abord en douceur.
     setState(() => _leaving.add(req.friendship.id));
     await Future<void>.delayed(const Duration(milliseconds: 220));
     if (!mounted) return;
-    final next = _requests
-        .where((r) => r.friendship.id != req.friendship.id)
-        .toList();
+    final before = _items;
     setState(() {
       _leaving.remove(req.friendship.id);
-      _requests = next;
-      if (next.isEmpty) _emptyKind = LikesEmptyKind.caughtUp;
+      _items = [
+        for (final r in _items)
+          if (r.friendship.id != req.friendship.id) r,
+      ];
+      if (_items.isEmpty) _emptyKind = LikesEmptyKind.caughtUp;
     });
-    FriendRequestUnread.setCount(next.length);
+    FriendRequestUnread.setCount(_requests.length);
     try {
       await FriendshipApi.reject(req.friendship.id);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _requests = [..._requests, req]);
+      setState(() => _items = before);
       FriendRequestUnread.setCount(_requests.length);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
   }
 
@@ -349,37 +356,6 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
                       style: SCText.h1,
                     ),
                   ),
-                  // Pastille : le nombre de likes recus, en haut a droite.
-                  if (!_loading)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: SC.accent,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.favorite_rounded,
-                            size: 16,
-                            color: SC.onAccent,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            '${_requests.length}',
-                            style: const TextStyle(
-                              color: SC.onAccent,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
                 ],
               ),
               ),
@@ -414,367 +390,75 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
         ),
       );
     }
-    // Every category flattened into one list of rows — each its own floating
-    // card, in priority order: incoming likes (need a decision) → photo likes.
-    // Tout est ouvert : on voit qui nous a liké, Pro ou pas.
-    final rows = <Widget>[
-      for (final req in _requests)
-        _RevealedTile(
-          request: req,
-          leaving: _leaving.contains(req.friendship.id),
-          onOpenProfile: () {
-            final p = req.requester;
-            if (p != null) _openProfile(p);
-          },
-          onAccept: () => _accept(req),
-          onReject: () => _reject(req),
-        ),
-    ];
-    final navBody = GlassNavBar.totalReservedHeight + MediaQuery.paddingOf(context).bottom;
+    final navBody =
+        GlassNavBar.totalReservedHeight + MediaQuery.paddingOf(context).bottom;
+    final now = DateTime.now().toUtc();
+    final sections = <String, List<IncomingFriendRequest>>{};
+    for (final r in _items) {
+      final at = r.friendship.createdAt;
+      final age = at == null ? const Duration(days: 30) : now.difference(at);
+      final key = age < const Duration(hours: 24)
+          ? 'activity_new'
+          : age < const Duration(days: 7)
+              ? 'activity_week'
+              : 'activity_earlier';
+      (sections[key] ??= []).add(r);
+    }
     return RefreshIndicator(
       color: SC.accentFg,
       backgroundColor: SC.menu,
       onRefresh: _reload,
-      child: rows.isEmpty
-          ? ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.only(bottom: navBody),
-              children: [
-                Padding(
-                  // Remonté : 40 en haut au lieu de 80 (les trois états vides
-                  // partagent ce réglage).
-                  padding: const EdgeInsets.only(top: 40, bottom: 80),
-                  child: _NoRequestsEmpty(
-                    kind: _emptyKind,
-                    boosted: _boosted,
-                    onDiscover: () => NavTab.select(NavTab.discover),
-                    onProfile: () => NavTab.select(NavTab.profile),
-                    onBoost: () => showBoostPaywall(
-                      context,
-                      onPurchased: _awaitBoostCredit,
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : LayoutBuilder(
-              builder: (context, c) {
-                // Grille a la main : chaque carte est un AnimatedPositioned, donc
-                // quand l'une part, les suivantes glissent vers le haut.
-                const gap = 10.0;
-                final tile = (c.maxWidth - 32 - gap) / 2;
-                final rowsCount = (rows.length + 1) ~/ 2;
-                final height = rowsCount * tile + (rowsCount - 1) * gap;
-                return SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(16, 4, 16, navBody + 8),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(
-                        height: height,
-                        child: Stack(
-                          children: [
-                            for (var i = 0; i < rows.length; i++)
-                              AnimatedPositioned(
-                                key: ValueKey(_requests[i].friendship.id),
-                                duration: const Duration(milliseconds: 350),
-                                curve: Curves.easeOutCubic,
-                                left: (i % 2) * (tile + gap),
-                                top: (i ~/ 2) * (tile + gap),
-                                width: tile,
-                                height: tile,
-                                child: FadeSlideIn(
-                                  delay: Duration(milliseconds: i * 55),
-                                  child: rows[i],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-    );
-  }
-}
-
-/// La premiere photo de la galerie ; a defaut la photo Discover, puis l'avatar.
-String _photoOf(RemoteProfile? p) {
-  if (p == null) return '';
-  for (final u in p.photos) {
-    if (u.isNotEmpty) return u;
-  }
-  if (p.discoverPhotoUrl.isNotEmpty) return p.discoverPhotoUrl;
-  return p.avatarUrl;
-}
-
-/// La tuile d'un like — V2 « bouton pleine largeur » : photo en plein cadre sous un voile sombre, drapeau rond en haut
-/// a gauche, refuser (rouge transparent) en haut a droite, prenom + age, ville
-/// et un grand bouton « Ajouter » en bas.
-class _RevealedTile extends StatelessWidget {
-  const _RevealedTile({
-    required this.request,
-    required this.onOpenProfile,
-    required this.onAccept,
-    required this.onReject,
-    this.leaving = false,
-  });
-
-  final IncomingFriendRequest request;
-  final bool leaving;
-  final VoidCallback onOpenProfile;
-  final VoidCallback onAccept;
-  final VoidCallback onReject;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = request.requester;
-    final photo = _photoOf(p);
-    final name = p?.displayName.isNotEmpty == true
-        ? p!.displayName
-        : (p?.handle.isNotEmpty == true
-            ? '@${p!.handle}'
-            : AppStrings.t('chat_no_name'));
-    final age = p?.age;
-    final city = (p?.city.trim().isNotEmpty ?? false)
-        ? p!.city.trim()
-        : (p?.country.trim() ?? '');
-    final country = p?.country.trim() ?? '';
-    final iso = countryIso2For(country);
-    final emoji = country.isEmpty ? null : countryFlagFor(country);
-    final initial = (p?.displayName.trim().isNotEmpty ?? false)
-        ? p!.displayName.trim().characters.first.toUpperCase()
-        : '?';
-
-    return AnimatedOpacity(
-      opacity: leaving ? 0 : 1,
-      duration: const Duration(milliseconds: 200),
-      child: AnimatedScale(
-        scale: leaving ? 0.85 : 1,
-        duration: const Duration(milliseconds: 200),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onOpenProfile,
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: SC.light
-                  ? const [
-                      BoxShadow(
-                        color: Color(0x591F5EFF),
-                        blurRadius: 22,
-                        spreadRadius: -10,
-                        offset: Offset(0, 8),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: LayoutBuilder(
-                builder: (context, c) => Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (photo.isNotEmpty)
-                      Image.network(
-                        photo,
-                        fit: BoxFit.cover,
-                        alignment: const Alignment(0, -0.6),
-                        errorBuilder: (_, _, _) =>
-                            const ColoredBox(color: Color(0xFF1A2040)),
-                      )
-                    else ...[
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Color(0xFF1A2040), Color(0xFF10121C)],
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        top: c.maxHeight * 0.27,
-                        left: 0,
-                        right: 0,
-                        child: Center(
-                          child: Container(
-                            width: 66,
-                            height: 66,
-                            alignment: Alignment.center,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [Color(0xFFEC4899), Color(0xFF9D2B6B)],
-                              ),
-                            ),
-                            child: Text(
-                              initial,
-                              style: popupDisplay(
-                                fontSize: 28,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                    // Voile : toujours present, le texte blanc doit rester lisible.
-                    const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0x00040A1E), Color(0xE0040A1E)],
-                          stops: [0.38, 1],
-                        ),
-                      ),
-                    ),
-                    if (iso.isNotEmpty || emoji != null)
-                      Positioned(
-                        left: 10,
-                        top: 10,
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: const Color(0x8C04123A),
-                            border: Border.all(
-                              color: const Color(0x59FFFFFF),
-                              width: 1.5,
-                            ),
-                          ),
-                          child: iso.isNotEmpty
-                              ? ClipOval(
-                                  child: Image.network(
-                                    'https://flagcdn.com/w80/${iso.toLowerCase()}.png',
-                                    width: 17,
-                                    height: 17,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => Text(
-                                      emoji ?? '',
-                                      style: const TextStyle(
-                                        fontSize: 14,
-                                        height: 1,
-                                      ),
-                                    ),
-                                  ),
-                                )
-                              : Text(
-                                  emoji ?? '',
-                                  style: const TextStyle(fontSize: 14, height: 1),
-                                ),
-                        ),
-                      ),
-                    Positioned(
-                      right: 10,
-                      top: 10,
-                      child: PadTap(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: onReject,
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: const Color(0x80EF4444),
-                            border: Border.all(color: const Color(0xD9EF4444)),
-                          ),
-                          child: const Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 12,
-                      right: 12,
-                      bottom: 12,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: popupDisplay(
-                                    fontSize: 16,
-                                    letterSpacing: -0.5,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                              if (age != null) ...[
-                                const SizedBox(width: 6),
-                                Text(
-                                  '$age',
-                                  maxLines: 1,
-                                  style: popupDisplay(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white.withValues(alpha: 0.85),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          if (city.isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              city,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.75),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 6),
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: onAccept,
-                            child: Container(
-                              height: 40,
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(
-                                color: SC.accent,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                AppStrings.t('add_friend_short'),
-                                maxLines: 1,
-                                style: popupDisplay(
-                                  fontSize: 13,
-                                  color: SC.onAccent,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.only(top: 4, bottom: navBody + 8),
+        children: [
+          if (_items.isEmpty)
+            Padding(
+              // Remonté : 40 en haut au lieu de 80 (les trois états vides
+              // partagent ce réglage).
+              padding: const EdgeInsets.only(top: 40, bottom: 80),
+              child: _NoRequestsEmpty(
+                kind: _emptyKind,
+                boosted: _boosted,
+                onDiscover: () => NavTab.select(NavTab.discover),
+                onProfile: () => NavTab.select(NavTab.profile),
+                onBoost: () => showBoostPaywall(
+                  context,
+                  onPurchased: _awaitBoostCredit,
                 ),
               ),
             ),
-          ),
-        ),
+          for (final key in const [
+            'activity_new',
+            'activity_week',
+            'activity_earlier',
+          ])
+            if (sections[key] != null) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+                child: Text(
+                  AppStrings.t(key),
+                  style: TextStyle(
+                    color: SC.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              for (final r in sections[key]!)
+                ActivityRow(
+                  key: ValueKey(r.friendship.id),
+                  item: r,
+                  leaving: _leaving.contains(r.friendship.id),
+                  onOpenProfile: () {
+                    final p = r.requester;
+                    if (p != null) _openProfile(p);
+                  },
+                  onAccept: () => _accept(r),
+                  onReject: () => _reject(r),
+                ),
+            ],
+        ],
       ),
     );
   }

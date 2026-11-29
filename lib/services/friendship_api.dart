@@ -27,7 +27,17 @@ class Friendship {
     required this.addressee,
     required this.status,
     this.matchedAt,
+    this.createdAt,
+    this.kind = 'like',
   });
+
+  /// Quand la demande a été envoyée.
+  final DateTime? createdAt;
+
+  /// 'like' (le cœur) ou 'friend' (le bouton ami), migration 0102.
+  final String kind;
+
+  bool get isFriendRequest => kind == 'friend';
 
   final String id;
   final String requester;
@@ -43,6 +53,8 @@ class Friendship {
         requester: m['requester']?.toString() ?? '',
         addressee: m['addressee']?.toString() ?? '',
         status: m['status']?.toString() ?? 'pending',
+        createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '')?.toUtc(),
+        kind: m['kind']?.toString() == 'friend' ? 'friend' : 'like',
         matchedAt:
             DateTime.tryParse(
               (m['responded_at'] ?? m['created_at'] ?? '').toString(),
@@ -108,6 +120,31 @@ abstract final class FriendshipApi {
     return [
       for (final f in friendships)
         IncomingFriendRequest(friendship: f, requester: byId[f.requester]),
+    ];
+  }
+
+  /// La page Activité : ce qu'on m'a envoyé, en attente ou accepté, du plus
+  /// récent au plus ancien, avec le profil de la personne.
+  static Future<List<IncomingFriendRequest>> fetchActivity(String meId) async {
+    if (!isSupabaseReady || meId.isEmpty) return const [];
+    final rows = await _c
+        .from('friendships')
+        .select()
+        .eq('addressee', meId)
+        .inFilter('status', ['pending', 'accepted'])
+        .order('created_at', ascending: false)
+        .limit(100);
+    final friendships = (rows as List)
+        .map((r) => Friendship.fromMap(Map<String, dynamic>.from(r as Map)))
+        .toList(growable: false);
+    if (friendships.isEmpty) return const [];
+    final profiles = await ProfileApi.fetchByIds(
+        {for (final f in friendships) f.requester}.toList());
+    final byId = {for (final p in profiles) p.id: p};
+    return [
+      for (final f in friendships)
+        if (byId[f.requester] != null)
+          IncomingFriendRequest(friendship: f, requester: byId[f.requester]),
     ];
   }
 
@@ -181,6 +218,7 @@ abstract final class FriendshipApi {
     required String meId,
     required String peerId,
     Duration notifyDelay = Duration.zero,
+    String kind = 'like',
   }) async {
     if (!isSupabaseReady) {
       return (friendship: null, matched: false, created: false);
@@ -225,6 +263,19 @@ abstract final class FriendshipApi {
         .maybeSingle();
     if (sameDir != null) {
       final mine = Friendship.fromMap(Map<String, dynamic>.from(sameDir));
+      // Un like devient une demande d'ami : la ligne le dit, et la personne en
+      // est prévenue.
+      if (kind == 'friend' &&
+          mine.status == 'pending' &&
+          !mine.isFriendRequest) {
+        try {
+          await _c.from('friendships').update({'kind': kind}).eq('id', mine.id);
+          unawaited(_notifyNewFollower(meId, peerId,
+              friendshipId: mine.id, kind: kind));
+        } catch (e) {
+          debugPrint('friend request upgrade failed: $e');
+        }
+      }
       return (
         friendship: mine,
         matched: mine.status == 'accepted',
@@ -233,16 +284,28 @@ abstract final class FriendshipApi {
     }
 
     Future<Map<String, dynamic>> insertPending() async {
-      final r = await _c
-          .from('friendships')
-          .insert({
-            'requester': meId,
-            'addressee': peerId,
-            'status': 'pending',
-          })
-          .select()
-          .single();
-      return Map<String, dynamic>.from(r);
+      Future<Map<String, dynamic>> insert(Map<String, dynamic> extra) async {
+        final r = await _c
+            .from('friendships')
+            .insert({
+              'requester': meId,
+              'addressee': peerId,
+              'status': 'pending',
+              ...extra,
+            })
+            .select()
+            .single();
+        return Map<String, dynamic>.from(r);
+      }
+
+      if (kind == 'like') return insert(const {});
+      try {
+        return await insert({'kind': kind});
+      } on PostgrestException catch (e) {
+        // Colonne `kind` (migration 0102) absente : la demande part quand même.
+        if (e.code != 'PGRST204' && e.code != '42703') rethrow;
+        return insert(const {});
+      }
     }
 
     Map<String, dynamic> inserted;
@@ -265,7 +328,8 @@ abstract final class FriendshipApi {
     // effort — never block the insert on the dispatch call.
     final row = Friendship.fromMap(Map<String, dynamic>.from(inserted));
     unawaited(
-      _notifyNewFollower(meId, peerId, friendshipId: row.id, delay: notifyDelay),
+      _notifyNewFollower(meId, peerId,
+          friendshipId: row.id, delay: notifyDelay, kind: kind),
     );
     return (friendship: row, matched: false, created: true);
   }
@@ -477,6 +541,7 @@ abstract final class FriendshipApi {
     String peerId, {
     String? friendshipId,
     Duration delay = Duration.zero,
+    String kind = 'like',
   }) async {
     if (!isSupabaseReady) return;
     try {
@@ -487,9 +552,15 @@ abstract final class FriendshipApi {
       await PushDispatcher.notify(
         recipientUid: peerId,
         title: myName.isEmpty
-            ? AppStrings.tIn(lang, 'push_friend_request_title')
+            ? AppStrings.tIn(
+                lang,
+                kind == 'friend'
+                    ? 'push_friend_request_title'
+                    : 'push_like_title')
             : myName,
-        body: AppStrings.tIn(lang, 'push_friend_request_body'),
+        // Les mêmes mots que sur la page Activité.
+        body: AppStrings.tIn(lang,
+            kind == 'friend' ? 'push_friend_request_body' : 'push_like_body'),
         type: 'friend_request',
         data: {'requesterId': meId},
         imageUrl: myProfile?.bestAvatarUrl,

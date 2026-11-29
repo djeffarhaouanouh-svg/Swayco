@@ -53,18 +53,18 @@ const DEEPSEEK_MODEL = process.env.FIX_MODEL?.trim() || 'deepseek-v4-flash';
 
 // ── Textes localises (memes libelles que lib/services/app_strings.dart) ──────
 const LIKE_BODY = {
-  fr: 't\'a envoyé un cœur ❤️',
-  en: 'sent you a heart ❤️',
-  es: 'te ha enviado un corazón ❤️',
-  de: 'hat dir ein Herz geschickt ❤️',
-  it: 'ti ha mandato un cuore ❤️',
-  pt: 'enviou-te um coração ❤️',
-  nl: 'heeft je een hartje gestuurd ❤️',
-  ar: 'أرسل لك قلبًا ❤️',
-  ru: 'отправляет тебе сердечко ❤️',
-  zh: '给你发了一个爱心 ❤️',
-  ja: 'あなたにハートを送りました ❤️',
-  ko: '당신에게 하트를 보냈어요 ❤️',
+  fr: 'vous a liké',
+  en: 'liked you',
+  es: 'te ha dado like',
+  de: 'hat dich gelikt',
+  it: 'ti ha messo mi piace',
+  pt: 'gostou de ti',
+  nl: 'vindt je leuk',
+  ar: 'أعجب بك',
+  ru: 'поставил(а) тебе лайк',
+  zh: '赞了你',
+  ja: 'さんがあなたをいいねしました',
+  ko: '님이 회원님을 좋아해요',
 };
 const MATCH_TITLE = {
   fr: 'Découvre un pays !', en: 'Discover a country!', es: '¡Descubre un país!',

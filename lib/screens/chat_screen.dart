@@ -319,7 +319,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _addFromSearch(RemoteProfile peer) async {
     HapticFeedback.lightImpact();
-    final res = await FriendshipApi.like(meId: _myId, peerId: peer.id);
+    final res = await FriendshipApi.like(
+        meId: _myId, peerId: peer.id, kind: 'friend');
     Analytics.track(
       'friend_request_sent',
       props: {'source': 'search', 'kind': res.matched ? 'match' : 'like'},

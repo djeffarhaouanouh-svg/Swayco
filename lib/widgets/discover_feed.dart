@@ -53,6 +53,8 @@ class DiscoverFeed extends StatefulWidget {
     required this.entries,
     required this.likedIds,
     required this.onToggleLike,
+    this.onAddFriend,
+    this.requestedIds = const {},
     required this.onOpenProfile,
     required this.canWrite,
     required this.onSend,
@@ -69,6 +71,12 @@ class DiscoverFeed extends StatefulWidget {
   final List<FeedEntry> entries;
   final Set<String> likedIds;
   final ValueChanged<RemoteProfile> onToggleLike;
+
+  /// Le bouton ami ; sans lui, il fait comme le cœur.
+  final ValueChanged<RemoteProfile>? onAddFriend;
+
+  /// Demande d'ami envoyée (ou déjà amis).
+  final Set<String> requestedIds;
 
   /// Toucher la carte : la page profil (c'est là qu'on écrit).
   final ValueChanged<RemoteProfile> onOpenProfile;
@@ -431,6 +439,11 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
                                           onMessage: () =>
                                               _openComposer(entry, i),
                                           onLike: () => widget.onToggleLike(p),
+                                          requested: widget.requestedIds
+                                              .contains(p.id),
+                                          onFriend: () =>
+                                              (widget.onAddFriend ??
+                                                  widget.onToggleLike)(p),
                                         ),
                                       ),
                                     ],
@@ -1281,10 +1294,16 @@ class _Actions extends StatelessWidget {
     required this.liked,
     required this.onMessage,
     required this.onLike,
+    required this.requested,
+    required this.onFriend,
   });
 
-  /// Demande envoyée (ou déjà amis) : le cœur et l'ami le disent tous deux.
+  /// Like envoyé (ou déjà amis) : le cœur.
   final bool liked;
+
+  /// Demande d'ami envoyée (ou déjà amis) : le bouton ami.
+  final bool requested;
+  final VoidCallback onFriend;
   final VoidCallback onMessage;
   final VoidCallback onLike;
 
@@ -1299,10 +1318,10 @@ class _Actions extends StatelessWidget {
         const SizedBox(width: 10),
         _GlassButton(
           label: AppStrings.t('add_friend_short'),
-          selected: liked,
-          onTap: onLike,
+          selected: requested,
+          onTap: onFriend,
           child: Icon(
-            liked ? Icons.how_to_reg_rounded : Icons.person_add_rounded,
+            requested ? Icons.how_to_reg_rounded : Icons.person_add_rounded,
             size: 23,
             color: ink,
           ),

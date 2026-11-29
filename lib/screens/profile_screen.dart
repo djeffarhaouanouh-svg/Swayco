@@ -322,7 +322,8 @@ class _ProfileScreenState extends State<ProfileScreen>
     if (_targetId.isEmpty || _deviceId.isEmpty) return;
     setState(() => _iLiked = true);
     try {
-      final res = await FriendshipApi.like(meId: _deviceId, peerId: _targetId);
+      final res = await FriendshipApi.like(
+          meId: _deviceId, peerId: _targetId, kind: 'friend');
       Analytics.track(
         'friend_request_sent',
         props: {'source': 'profile', 'kind': res.matched ? 'match' : 'like'},
