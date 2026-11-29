@@ -179,13 +179,43 @@ implique.
 À faire, dans cet ordre :
 
 1. constater dans le tableau de bord Supabase ce que le plan actuel garde, et
-   sur quelle profondeur ;
+   sur quelle profondeur (**Settings → Database → Backups**) ;
 2. restaurer une sauvegarde **vers un projet de test**, jamais vers la
-   production ;
+   production — une restauration écrase ;
 3. noter ici le temps réel et la perte de données constatée ;
 4. seulement alors on pourra dire qu'il y a une stratégie de sauvegarde.
 
 Tant que ce n'est pas fait, il faut considérer qu'il n'y en a pas.
+
+### Le filet en attendant : `scripts/backup-export.mjs`
+
+Un export complet des tables de `public` vers des fichiers JSON que l'on garde
+soi-même, hors de Supabase :
+
+```powershell
+$env:SUPABASE_URL = "https://rhxenzcdnfvpgjjefztx.supabase.co"
+$env:SUPABASE_SERVICE_ROLE_KEY = "<Settings -> API -> service_role>"
+node scripts/backup-export.mjs
+```
+
+Il lit par l'API REST avec la clé service role : aucun mot de passe de base
+n'est nécessaire, et le RLS est contourné donc toutes les lignes sortent. Il
+écrit un `_manifest.json` qui compte les lignes par table **et liste ce qui
+n'est pas dedans**, pour que quiconque retrouve ce dossier dans deux ans sache
+ce qui manque.
+
+Deux garde-fous, vérifiés :
+
+- il **refuse la clé publiable**. Avec elle, le RLS s'appliquerait et l'export
+  serait silencieusement vide ou partiel — le pire des cas pour une
+  sauvegarde, puisqu'on croirait en avoir une ;
+- il **sort en code non nul** si une table échoue. Un export partiel qui se
+  croit complet est plus dangereux qu'un export absent.
+
+**Ce n'est pas une stratégie de sauvegarde**, et il ne faut pas le prendre pour
+telle. Il n'exporte ni `auth.users` (les comptes eux-mêmes — l'API REST n'y
+donne pas accès), ni le Storage (photos, vocaux), ni le schéma. C'est un filet
+contre la perte totale des données applicatives, rien de plus.
 
 ## 6. Après un déploiement
 

@@ -239,26 +239,47 @@ service role, que les privilèges de colonne n'affectent pas.
 `0103_tighten_profiles_friendships_rls.sql`, **non appliquée**. La fuite reste
 ouverte jusque-là.
 
-#### Un second chemin, qui reste ouvert
+#### Le second chemin : `discover_feed` — corrigé par `0104`
 
 `discover_feed()` est `security definer` et déclare
-`returns setof public.profiles` — soit **toutes** les colonnes, `email`
-comprise. Une fonction `security definer` s'exécutant avec les droits de son
-propriétaire, **le revoke de colonne ne la couvre pas**.
+`returns setof public.profiles` — soit **toutes** les colonnes. Une fonction
+`security definer` s'exécutant avec les droits de son propriétaire, **le
+revoke de colonne de `0103` ne la couvre pas**. Les deux correctifs sont
+nécessaires, aucun ne remplace l'autre.
 
-Atténuation en place : l'appel RPC du client demande
-`select(RemoteProfile.columns)`, que PostgREST applique au résultat côté
-serveur — les adresses ne circulent plus pour l'usage normal. Et `0103`
-révoque l'exécution à `anon`.
+Deux colonnes fuyaient par là, pas une :
 
-Mais qui appelle la RPC directement sans `select` reçoit encore tout. **Le
-correctif de fond — passer la fonction à un `returns table(...)` explicite —
-n'est pas fait** : c'est le cœur du fil Discover, l'opération exige de
-réécrire son `select p.*` en 40 colonnes dans le bon ordre, et une erreur
-casse la découverte entière. À faire sur une passe dédiée, avec un test réel
-du fil.
+- `email` ;
+- **`email_unsub_token`** — le jeton qui autorise un désabonnement aux
+  e-mails (`backend/server.js:2891` le compare pour valider la demande). Le
+  distribuer dans le fil permettait de désabonner n'importe qui.
 
-**Donc la fuite d'e-mails est à moitié refermée, pas refermée.**
+`0104_discover_feed_hide_email.sql` les vide dans le résultat :
+
+```sql
+jsonb_populate_record(null::public.profiles,
+                      to_jsonb(picked) - 'email' - 'email_unsub_token' - 'rn')
+```
+
+**Méthode choisie, et pourquoi.** Passer la fonction à un
+`returns table(...)` de 40 colonnes aurait imposé un `drop function` — la
+fonction disparaît le temps du remplacement, et le fil Discover avec elle —
+et 40 types à déclarer à la main, où une seule erreur casse la découverte
+sans rien dire avant l'exécution. Ici la signature et le type de retour ne
+bougent pas : pas de `drop`, aucun type à déclarer, aucun client à changer.
+
+Le tri porte toute la logique produit (boostés, puis en ligne, puis humains
+avant IA, puis mélange stable sur la journée) et lire une CTE ne le conserve
+pas : il est figé dans un `row_number()` calculé avec exactement la même
+expression.
+
+**Applicable immédiatement**, contrairement au revoke de `0103` : un client
+ancien reçoit les mêmes colonnes qu'avant, avec ces deux-là à NULL — et rien
+dans l'app ne les a jamais lues.
+
+La version en production a été relevée par `pg_get_functiondef` le
+2026-11-29 : elle est **identique** à `0094_discover_online_first.sql`, ce qui
+rend la réécriture sûre. Rollback : réappliquer `0094` tel quel.
 
 ### CONFIRMÉ — le destinataire peut réécrire un message reçu
 
