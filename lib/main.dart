@@ -23,6 +23,7 @@ import 'services/app_theme.dart';
 import 'services/swayco_sounds.dart';
 import 'services/muted_calls.dart';
 import 'services/analytics.dart';
+import 'services/error_reporter.dart';
 import 'services/app_settings.dart';
 import 'services/remote_config.dart';
 import 'services/app_strings.dart';
@@ -172,14 +173,12 @@ Future<void> main() async {
   // Apparence (clair / sombre / système) lue AVANT le premier build.
   await AppTheme.load();
   await SwaycoSounds.init();
-    FlutterError.onError = (details) {
-      debugPrint('FlutterError: ${details.exception}');
-      FlutterError.presentError(details);
-    };
-    PlatformDispatcher.instance.onError = (e, s) {
-      debugPrint('PlatformDispatcher error: $e');
-      return true;
-    };
+    // Les deux gestionnaires ne faisaient qu'un debugPrint, muet en release :
+    // toute erreur non rattrapée disparaissait en production. ErrorReporter
+    // garde ce comportement de debug et ajoute la remontée vers
+    // `analytics_events` (événement `app_error`), dédupliquée et expurgée des
+    // données privées. Voir lib/services/error_reporter.dart.
+    ErrorReporter.install();
     // Decode the call-splash mark into the image cache now, so it paints
     // on the splash's very first frame instead of a beat later. It used
     // to be warmed from RootShell's post-frame callback, which a cold
@@ -311,6 +310,10 @@ Future<void> main() async {
     }
   }, (e, s) {
     debugPrint('Uncaught zone error: $e\n$s');
+    // Le troisième filet, et le plus important : il attrape ce qui échappe aux
+    // deux autres, notamment une exception asynchrone pendant le démarrage —
+    // exactement le cas qui donnait un écran blanc sans aucune trace.
+    ErrorReporter.report(e, s, source: 'zone', fatal: true);
   });
 }
 
