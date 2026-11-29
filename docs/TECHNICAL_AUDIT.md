@@ -532,7 +532,62 @@ Sur ce dépôt, un `grep` ne démontre rien.
 
 ---
 
-## 8. Ce qui n'a pas été fait
+## 8. Phase 7 — intégrité de l'argent `[AUDITÉE]`
+
+Rien à corriger. Détail, parce qu'un verdict favorable sans preuve ne vaut
+rien.
+
+**Il n'y a plus de système de crédits.** `backend/stripe.js:72-74` et
+`backend/tiers.js:5` le disent : les écritures d'allocation
+(`credits_seconds`, `credits_reset_at`) ont été retirées, et la session de
+traduction ne vérifie plus de crédits. `0052_drop_dead_voice_credits.sql`
+acte la suppression en base. **Donc aucun registre à décrémenter, donc aucune
+surface de double déduction, de solde négatif ou de transaction interrompue.**
+
+Il reste des chaînes « Out of call credit » dans `app_strings.dart` : interface
+morte, sans risque.
+
+**Boost (consommable).** `0059_boost.sql` est correctement conçu :
+`grant_boost()` est révoquée à `public`, `anon` et `authenticated`, accordée au
+seul `service_role` ; `profiles.boosted_until` est protégée par le trigger
+`protect_boosted_until()` qui annule toute écriture hors service role ;
+`boost_purchases.transaction_id` est clé primaire, donc une redélivrance de
+webhook ne crédite pas deux fois.
+
+**Pro / Plus (abonnement).** `revenuecat.js:131 handlePro()` fait un UPDATE
+déclaratif : chaque branche converge vers le même état final, donc
+l'idempotence est structurelle et aucun registre de déduplication n'est
+nécessaire. Il utilise `event.expiration_at_ms` **verbatim**, jamais un
+intervalle codé en dur — un cycle de renouvellement sandbox court ne peut donc
+pas gonfler une échéance de production. Un balayage
+(`sweepExpiredPro`, 2 jours de grâce) rattrape un événement `EXPIRATION`
+perdu, sans quoi un compte resterait Pro à vie.
+
+**Un client ne peut pas s'offrir Pro.** `0060_protect_subscription_columns.sql`
+pose un trigger qui remet `is_pro`, `subscription_tier` et `pro_expires_at` à
+leur valeur d'origine pour tout écrivain qui n'est pas le service role. Les
+deux webhooks sont les seuls à écrire ces colonnes, tous deux en service role,
+jamais livré au client.
+
+**Webhook RevenueCat.** `isAuthorized()` compare en temps constant
+(`crypto.timingSafeEqual`, avec contrôle de longueur préalable — sans quoi
+l'appel lève). La route **échoue fermé** : `isConfigured()` renvoie 503 si le
+secret manque, au lieu de laisser passer. Une erreur rend 500 pour que
+RevenueCat réessaie, ce qui est sûr puisque le traitement est idempotent.
+
+**Fausse alerte écartée.** `handlePro` écrit `subscription_tier: 'plus'` en
+dur, ce qui ressemble à un sous-octroi si l'on vend deux paliers. Vérifié dans
+`lib/services/revenue_cat.dart:51-56` : RevenueCat n'expose **qu'un** paquet
+d'abonnement (`$rc_monthly`, entitlement `pro`) plus le consommable Boost.
+Ultra Plus passe par Stripe. La valeur en dur est donc correcte.
+
+**AppsFlyer et AdMob :** non audités, et **rien n'a été touché** — aucun
+événement, identifiant ni convention de tracking modifié, conformément à la
+consigne.
+
+---
+
+## 9. Ce qui n'a pas été fait
 
 Honnêtement, et pour ne pas laisser croire à une couverture plus large
 qu'elle ne l'est.
@@ -553,12 +608,7 @@ Phases de la mission non traitées :
 - **Phase 6** — performance et scalabilité. Non abordée.
   `0040_hot_path_indexes.sql` suggère qu'un travail d'indexation a déjà eu
   lieu ; non vérifié.
-- **Phase 7 — argent. Non auditée, et c'est la lacune la plus importante de
-  cette passe.** Seul point vu, incidemment : le chemin Boost est correct
-  (section 4). Les crédits, les entitlements RevenueCat, la validation de
-  signature du webhook, l'atomicité des déductions : rien de tout cela n'a
-  été examiné. `backend/revenuecat.js` et ses 16 Ko de tests existent mais
-  n'ont pas été lus.
+- **Phase 7 — argent : AUDITÉE, et le verdict est bon.** Voir ci-dessous.
 - **Phase 8** — accessibilité. Non abordée.
 - **Phase 9** — backups et restauration. Non abordée, au-delà du constat sur
   les numéros de migration en double.

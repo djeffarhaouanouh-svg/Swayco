@@ -1,0 +1,173 @@
+# Déploiement
+
+État au 2026-11-29.
+
+---
+
+## 1. Les quatre cibles
+
+| Quoi | Comment | Déclenché par |
+|---|---|---|
+| **Backend + web** | Railway, build du `/Dockerfile` | un push sur `main` |
+| **iOS / TestFlight** | GitHub Actions, `ios-release.yml` | **manuel**, onglet Actions |
+| **Android / Play** | en local, `.\build-release.ps1` | à la main |
+| **Base de données** | éditeur SQL Supabase, copier-coller | à la main |
+
+Il n'y a **aucun déploiement automatique en production** autre que Railway sur
+`main`. C'est voulu.
+
+## 2. Avant tout build : la liste qui a déjà coûté cher
+
+Chacun de ces points correspond à un incident réel.
+
+### Les `--dart-define` ne sont pas optionnels
+
+L'app ne lit **aucune** configuration au runtime : tout vient de
+`--dart-define` au moment du build (`lib/config/app_config.dart`). Un build
+sans eux donne une application qui démarre et dont « Sign in » ne répond pas,
+parce que Supabase n'est pas configuré.
+
+**Google Play a suspendu la 6.1.7 pour exactement ça.**
+
+```bash
+flutter build appbundle --release --dart-define-from-file=dart_defines.env
+```
+
+ou `.\build-release.ps1`, qui prend le bon SDK, passe les defines et vérifie
+l'artefact. `scripts/verify-release.sh` relit le binaire compilé (`libapp.so`
+d'un `.aab`, `App.framework/App` d'un `.ipa`) et **refuse** un artefact dont la
+configuration a disparu. Le workflow iOS l'exécute avant toute signature.
+
+### Un fichier ignoré par git est absent du build GitHub
+
+Le détecteur de voix s'appuie sur un `xcframework` sherpa-onnx. Il était dans
+le `.gitignore` : présent en local, **absent des builds GitHub**. Le pipeline
+d'appel basculait donc sur son repli cloud pendant des semaines sans que rien
+ne le signale. Il est maintenant versionné dans
+`native/sherpa_onnx_ios_patched/`. **Ne pas le remettre dans le `.gitignore`.**
+
+Règle générale : si un build local marche et que le build CI échoue
+bizarrement, la première question est « ce fichier est-il suivi par git ? ».
+
+### Le SDK 3.41.2, jamais le 3.47
+
+`flutter analyze` et `flutter run` de la machine utilisent le 3.47 global et
+acceptent sans broncher une API trop récente. Elle ne casse qu'au build de
+release, c'est-à-dire au pire moment. Un cas réel : `onReorderItem` sur
+`ReorderableListView` (Flutter ≥ 3.47) a fait échouer Android **et** iOS en
+pleine release.
+
+Vérifier avant de pousser :
+
+```bash
+../flutter-3.41.2/bin/flutter analyze lib/le_fichier_touche.dart
+```
+
+### Chaque module backend a besoin de sa ligne `COPY`
+
+Le `Dockerfile` copie les fichiers de `backend/` **un par un**, sans joker. Un
+nouveau module sans sa ligne passe les tests, puis le serveur plante au
+démarrage : `/health` échoue, Railway garde l'ancien conteneur et le web
+continue de servir une version périmée — un symptôme déroutant, parce que rien
+n'a l'air cassé.
+
+Le job CI `dockerfile-covers-backend` attrape l'oubli désormais. Il reste à
+ajouter la ligne à la main.
+
+### Le numéro de build
+
+Ne pas incrémenter `+build` pour un APK de test local. Ne le faire que pour un
+envoi au store. La version marketing ne bouge que si le train de pré-production
+de la version courante est fermé chez Apple.
+
+## 3. Mise en production du durcissement d'authentification
+
+Trois drapeaux attendent dans Railway (voir `docs/SECURITY.md`) :
+
+```
+CALL_TOKEN_REQUIRE_AUTH=0
+NOTIFY_REQUIRE_AUTH=0
+TRANSLATION_REQUIRE_AUTH=0
+```
+
+À `0`, un appel sans jeton est traité **et journalisé**. Les poser à `1` avant
+que le parc soit à jour casserait les appels, les notifications et la
+traduction sur **toutes les versions déjà installées**.
+
+La séquence :
+
+1. déployer le backend (le push sur `main` suffit) ;
+2. publier une version de l'app qui joint le JWT (déjà au dépôt) ;
+3. surveiller les logs Railway : les lignes
+   `[auth-gate] <route>: appel sans jeton (toléré)` doivent se raréfier ;
+4. quand elles ont pratiquement disparu, poser les trois drapeaux à `1` ;
+5. vérifier qu'un appel, une notification et une traduction fonctionnent
+   toujours.
+
+Rollback : repasser les drapeaux à `0`. Effet immédiat, pas de redéploiement.
+
+## 4. Migrations de base de données
+
+**Appliquées à la main, dans l'éditeur SQL Supabase.** Pas de
+`supabase db push`, pas de table de suivi, pas de CI. Donc :
+
+- **les fichiers ne sont pas la source de vérité du schéma** — certains n'ont
+  jamais été appliqués, et des règles ont été changées directement dans
+  l'éditeur sans être reversées au dépôt ;
+- avant toute conclusion sur une permission, interroger la base. Les requêtes
+  de constat sont dans `supabase/README.md`.
+
+Règles :
+
+- jamais de migration destructive sur la base distante ;
+- jamais de suppression de colonne ou de table sans avoir cherché tous ses
+  usages dans `lib/`, `backend/` **et** `admin/`. Le service role ignore le
+  RLS, donc une colonne « inutilisée côté app » peut être lue par le backend —
+  c'est le cas de `profiles.email`, lue par `backend/ai_agents.js:175` ;
+- tout fichier doit être rejouable (`if not exists`,
+  `drop policy if exists` avant `create policy`,
+  `create or replace function`).
+
+### En attente, avec un ordre obligatoire
+
+`0103_tighten_profiles_friendships_rls.sql` contient un
+`revoke select (email) on profiles`. **Ce revoke fait échouer tout `select=*`,
+et les versions d'app déjà installées en font un.** L'appliquer avant que le
+parc soit à jour casse le chargement des profils — donc Discover, les avatars
+et les demandes d'ami — pour tous les utilisateurs actuels.
+
+L'ordre : publier l'app qui nomme ses colonnes → laisser le parc se mettre à
+jour → **seulement alors** appliquer. Les autres sections du fichier (trigger
+sur le corps des messages, policies redondantes) ne dépendent d'aucune version
+du client et peuvent être appliquées tout de suite, séparément.
+
+## 5. Sauvegardes et restauration `[NON FAIT]`
+
+**C'est le trou le plus sérieux de ce document.**
+
+Les sauvegardes de la base dépendent du plan Supabase souscrit. Rien n'est
+documenté côté projet, et surtout :
+
+**aucune restauration n'a jamais été essayée.** On ne sait donc pas si elle
+fonctionne, combien de temps elle prend, ni quelle perte de données elle
+implique.
+
+À faire, dans cet ordre :
+
+1. constater dans le tableau de bord Supabase ce que le plan actuel garde, et
+   sur quelle profondeur ;
+2. restaurer une sauvegarde **vers un projet de test**, jamais vers la
+   production ;
+3. noter ici le temps réel et la perte de données constatée ;
+4. seulement alors on pourra dire qu'il y a une stratégie de sauvegarde.
+
+Tant que ce n'est pas fait, il faut considérer qu'il n'y en a pas.
+
+## 6. Après un déploiement
+
+- `GET /health` du backend → doit répondre. S'il échoue, chercher d'abord un
+  `require()` sans ligne `COPY`.
+- Ouvrir l'app : si le premier écran reste blanc, chercher un `app_error` avec
+  `source = 'zone'` dans `analytics_events` (voir `docs/ERROR_HANDLING.md`).
+- Un appel réel dans les deux sens, avec traduction. Rien ne remplace ce test :
+  ni les tests unitaires, ni la CI ne couvrent le pipeline d'appel.
