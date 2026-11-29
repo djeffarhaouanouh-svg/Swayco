@@ -143,15 +143,12 @@ function actorIdFromPayload(payload) {
 /**
  * Instagram / Snap style: the tray shows the ACTOR's face, not the app logo.
  * `payload.image` wins when the client already has it. We look the rest up
- * from profiles — except friend_request, where a missing image is deliberate
- * (blurred likes must not leak a face).
+ * from profiles, likes included: everyone sees who liked them.
  */
 async function resolveActorImage(sb, payload) {
   const explicit = isHttpsImage(payload.image);
   if (explicit) return explicit;
-  if (payload.type === 'friend_request' || payload.type === 'call_cancel') {
-    return '';
-  }
+  if (payload.type === 'call_cancel') return '';
   const id = actorIdFromPayload(payload);
   if (!id) return '';
   const { data } = await sb
@@ -244,9 +241,8 @@ function withActorFlag(payload, flag) {
   const d = payload.data || {};
   const isPlainMessage =
     t === 'message' && d.kind !== 'reaction' && String(d.special || '') !== 'true';
-  // Une demande d'ami floutée (non-Pro, voir resolveActorImage) n'a PAS
-  // d'image et son titre est générique (« Nouvelle demande ») : le drapeau y
-  // reste en fin de phrase, jamais au-dessus.
+  // Une demande envoyée sans photo (ancienne app : titre générique « Nouveau
+  // cœur ») garde le drapeau en fin de phrase.
   const namedRequest = t === 'friend_request' && !!isHttpsImage(payload.image);
   if (isPlainMessage || namedRequest) {
     return { ...payload, title: `${payload.title} ${flag}` };

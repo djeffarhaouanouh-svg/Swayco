@@ -5,7 +5,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_strings.dart';
 import 'attribution.dart';
-import 'demonyms.dart';
 import 'account_guard.dart';
 import 'profile_api.dart';
 import 'push_dispatcher.dart';
@@ -485,27 +484,15 @@ abstract final class FriendshipApi {
       final myName = myProfile?.displayName.trim() ?? '';
       final peer = await ProfileApi.fetchById(peerId);
       final lang = peer?.language ?? '';
-      // The Likes page blurs who liked a man without Premium — the push must
-      // not reveal the name either: "Une Brésilienne t'a ajouté 👀" instead.
-      final blurred = peer != null && peer.gender != 'f' && !peer.isPro;
-      final anonBody = blurred
-          ? (addedByNationality(
-                lang: lang,
-                country: myProfile?.country ?? '',
-                senderGender: myProfile?.gender ?? '',
-              ) ??
-              AppStrings.tIn(lang, 'push_added_anon'))
-          : null;
       await PushDispatcher.notify(
         recipientUid: peerId,
-        title: (blurred || myName.isEmpty)
+        title: myName.isEmpty
             ? AppStrings.tIn(lang, 'push_friend_request_title')
             : myName,
-        body: anonBody ?? AppStrings.tIn(lang, 'push_friend_request_body'),
+        body: AppStrings.tIn(lang, 'push_friend_request_body'),
         type: 'friend_request',
         data: {'requesterId': meId},
-        // Blurred likes must not leak a face the Likes tab hides.
-        imageUrl: blurred ? null : myProfile?.bestAvatarUrl,
+        imageUrl: myProfile?.bestAvatarUrl,
         delaySeconds: delay.inSeconds,
         pendingFriendshipId: friendshipId,
       );

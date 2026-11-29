@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import '../widgets/tap_pad.dart';
@@ -12,20 +11,17 @@ import '../services/app_strings.dart';
 import '../services/device_id.dart';
 import '../services/friend_request_unread.dart';
 import '../services/friendship_api.dart';
-import '../services/languages.dart';
 import '../services/likes_empty_kind.dart';
 import '../services/locations.dart';
 import '../services/match_celebration.dart';
 import '../services/nav_tab.dart';
 import '../services/profile_api.dart';
-import '../services/revenue_cat.dart';
 import '../services/swayco_sounds.dart';
 import '../services/supabase_service.dart';
 import '../theme/swayco_theme.dart';
 import '../widgets/appear.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/nav_auto_hide.dart';
-import '../widgets/likes_lock.dart';
 import '../widgets/match_overlay.dart';
 import '../widgets/popup_kit.dart' show popupDisplay;
 import 'chat_thread_screen.dart';
@@ -52,7 +48,6 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
   final Set<String> _leaving = {};
   List<IncomingFriendRequest> _requests = const [];
   // Profiles who liked one of my photos, newest first.
-  LikesLock? _lock;
   bool _loading = true;
   String? _error;
 
@@ -161,7 +156,6 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
       final friendships = await FriendshipApi.fetchIncomingPendingWithProfiles(
         _myId,
       );
-      final lock = await LikesLock.load(_myId);
       // Liste vide : pourquoi ? Rien n'est lu quand il y a des demandes.
       var emptyKind = _emptyKind;
       var boosted = _boosted;
@@ -186,7 +180,6 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
       if (!mounted) return;
       setState(() {
         _requests = friendships;
-        _lock = lock;
         _emptyKind = emptyKind;
         _boosted = boosted;
         _loading = false;
@@ -397,12 +390,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
               thickness: 1,
               color: SC.stroke.withValues(alpha: 0.10),
             ),
-            Expanded(
-              child: ValueListenableBuilder<bool>(
-                valueListenable: RevenueCat.proActive,
-                builder: (_, _, _) => _buildBody(),
-              ),
-            ),
+            Expanded(child: _buildBody()),
           ],
         ),
       ),
@@ -428,74 +416,19 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
     }
     // Every category flattened into one list of rows — each its own floating
     // card, in priority order: incoming likes (need a decision) → photo likes.
-    // Without Pro (or a video unlock for that liker) the PDP is blurred, the
-    // name hidden, and tapping opens the unlock sheet instead of the profile.
-    bool revealed(RemoteProfile? p) =>
-        p != null && (_lock?.isRevealed(p.id) ?? false);
-    void openOrUnlock(RemoteProfile? p) {
-      if (p == null) return;
-      if (revealed(p)) {
-        _openProfile(p);
-        return;
-      }
-      // « Révéler » : directement la pub, pas de pop-up. Une fois vue
-      // jusqu'au bout, CETTE vignette devient nette ; les autres restent floutées.
-      revealWithAd(
-        context,
-        myId: _myId,
-        profile: p,
-        onRevealed: () {
-          if (mounted) setState(() => _lock?.unlocked.add(p.id));
-        },
-      );
-    }
-
-    // « Tout révéler avec Pro » : la feuille Pro / pub. La pub y révèle le
-    // premier liker non révélé ; les drapeaux viennent de tous les likers, les
-    // non révélés d'abord, chacun une seule fois.
-    final hiddenLikers = <RemoteProfile?>[];
-    final shownLikers = <RemoteProfile?>[];
-    final seenIds = <String>{};
-    for (final r in _requests) {
-      final q = r.requester;
-      if (q == null || !seenIds.add(q.id)) continue;
-      (revealed(q) ? shownLikers : hiddenLikers).add(q);
-    }
-    final showUnlockAll = hiddenLikers.isNotEmpty;
-    void openUnlockAll() {
-      if (hiddenLikers.isEmpty) return;
-      final first = hiddenLikers.first!;
-      showLikesUnlockSheet(
-        context,
-        myId: _myId,
-        profile: first,
-        likers: [...hiddenLikers, ...shownLikers],
-        onRevealed: () {
-          if (mounted) setState(() => _lock?.unlocked.add(first.id));
-        },
-      );
-    }
-
+    // Tout est ouvert : on voit qui nous a liké, Pro ou pas.
     final rows = <Widget>[
       for (final req in _requests)
-        if (revealed(req.requester))
-          _RevealedTile(
-            request: req,
-            leaving: _leaving.contains(req.friendship.id),
-            onOpenProfile: () => openOrUnlock(req.requester),
-            onAccept: () => _accept(req),
-            onReject: () => _reject(req),
-          )
-        else
-          _RequestTile(
-            request: req,
-            leaving: _leaving.contains(req.friendship.id),
-            // Verrou : accepter = match = voir qui c'est, le flou ne servirait
-            // plus à rien. « Révéler » lance la pub ; une fois la personne
-            // révélée, la vignette change et « Ajouter » marche.
-            onReveal: () => openOrUnlock(req.requester),
-            onReject: () => _reject(req),
-          ),
+        _RevealedTile(
+          request: req,
+          leaving: _leaving.contains(req.friendship.id),
+          onOpenProfile: () {
+            final p = req.requester;
+            if (p != null) _openProfile(p);
+          },
+          onAccept: () => _accept(req),
+          onReject: () => _reject(req),
+        ),
     ];
     final navBody = GlassNavBar.totalReservedHeight + MediaQuery.paddingOf(context).bottom;
     return RefreshIndicator(
@@ -538,20 +471,6 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Elle défile avec la grille ; jamais pour une femme, un
-                      // Pro actif, ou quand tout est déjà révélé.
-                      if (showUnlockAll) ...[
-                        _UnlockAllCard(
-                          hidden: hiddenLikers,
-                          // Le total ne change pas quand on révèle un profil ;
-                          // la ligne du dessous, elle, dit combien il en reste
-                          // de floutés (« dont 11 à révéler »).
-                          total: _requests.length,
-                          toReveal: hiddenLikers.length,
-                          onTap: openUnlockAll,
-                        ),
-                        const SizedBox(height: 14),
-                      ],
                       SizedBox(
                         height: height,
                         child: Stack(
@@ -582,408 +501,17 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
   }
 }
 
-/// Une demande VERROUILLÉE (non révélée), en carré : la première photo de la
-/// galerie en plein cadre, floutée, un voile bleu nuit, le drapeau du pays en
-/// haut à gauche (l'accroche de curiosité : jamais flouté), ✕ en haut à droite
-/// et un bouton « Révéler » en bas. Le bouton ET le reste de la vignette lancent
-/// la pub : pas de pop-up.
-class _RequestTile extends StatelessWidget {
-  const _RequestTile({
-    required this.request,
-    required this.onReveal,
-    required this.onReject,
-    this.leaving = false,
-  });
-
-  final IncomingFriendRequest request;
-  final bool leaving;
-  final VoidCallback onReveal;
-  final VoidCallback onReject;
-
-  /// La premiere photo de la galerie ; a defaut la photo Discover, puis l'avatar.
-  static String _photoOf(RemoteProfile? p) {
-    if (p == null) return '';
-    for (final u in p.photos) {
-      if (u.isNotEmpty) return u;
-    }
-    if (p.discoverPhotoUrl.isNotEmpty) return p.discoverPhotoUrl;
-    return p.avatarUrl;
+/// La premiere photo de la galerie ; a defaut la photo Discover, puis l'avatar.
+String _photoOf(RemoteProfile? p) {
+  if (p == null) return '';
+  for (final u in p.photos) {
+    if (u.isNotEmpty) return u;
   }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = request.requester;
-    final photo = _photoOf(p);
-    final country = p?.country.trim() ?? '';
-    final iso = countryIso2For(country);
-    final emoji = country.isEmpty
-        ? (p == null ? null : findLanguageByCode(p.language)?.flag)
-        : countryFlagFor(country);
-    Widget image() {
-      if (photo.isEmpty) {
-        return ColoredBox(
-          color: SC.menu,
-          child: Center(child: BlurredAvatar(profile: p, size: 72)),
-        );
-      }
-      final img = Image.network(
-        photo,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => ColoredBox(color: SC.menu),
-      );
-      // Floute, et agrandi un peu pour que le flou ne laisse pas de bord clair.
-      return Transform.scale(
-        scale: 1.15,
-        child: ImageFiltered(
-          imageFilter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: img,
-        ),
-      );
-    }
-
-    return AnimatedOpacity(
-      opacity: leaving ? 0 : 1,
-      duration: const Duration(milliseconds: 200),
-      child: AnimatedScale(
-        scale: leaving ? 0.85 : 1,
-        duration: const Duration(milliseconds: 200),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onReveal,
-          child: Container(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              // Clair : la même ombre que les vignettes révélées.
-              boxShadow: SC.light
-                  ? const [
-                      BoxShadow(
-                        color: Color(0x591F5EFF),
-                        blurRadius: 22,
-                        spreadRadius: -10,
-                        offset: Offset(0, 8),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(24),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  image(),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0x00040A1E), Color(0x8C040A1E)],
-                        stops: [0.4, 1],
-                      ),
-                    ),
-                  ),
-                  if (iso.isNotEmpty || (emoji ?? '').isNotEmpty)
-                    Positioned(
-                      top: 10,
-                      left: 10,
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0x8C04123A),
-                          border: Border.all(
-                            color: const Color(0x66FFFFFF),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: iso.isNotEmpty
-                            ? ClipOval(
-                                child: Image.network(
-                                  'https://flagcdn.com/w80/${iso.toLowerCase()}.png',
-                                  width: 20,
-                                  height: 20,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => Text(
-                                    emoji ?? '',
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      height: 1,
-                                    ),
-                                  ),
-                                ),
-                              )
-                            : Text(
-                                emoji ?? '',
-                                style: const TextStyle(fontSize: 15, height: 1),
-                              ),
-                      ),
-                    ),
-                  Positioned(
-                    top: 10,
-                    right: 10,
-                    child: PadTap(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onReject,
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: const Color(0x80EF4444),
-                          border: Border.all(color: const Color(0xD9EF4444)),
-                        ),
-                        child: const Icon(
-                          Icons.close_rounded,
-                          size: 18,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 10,
-                    right: 10,
-                    bottom: 10,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: onReveal,
-                      child: Container(
-                        height: 40,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          gradient: SC.brandGradient,
-                          borderRadius: BorderRadius.circular(999),
-                          boxShadow: [
-                            BoxShadow(
-                              color: SC.brandBlue.withValues(alpha: 0.8),
-                              blurRadius: 20,
-                              spreadRadius: -8,
-                              offset: const Offset(0, 8),
-                            ),
-                          ],
-                        ),
-                        child: Text(
-                          AppStrings.t('likes_reveal'),
-                          maxLines: 1,
-                          style: popupDisplay(
-                            fontSize: 13,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  if (p.discoverPhotoUrl.isNotEmpty) return p.discoverPhotoUrl;
+  return p.avatarUrl;
 }
 
-/// La carte « Tout révéler avec Pro », au-dessus de la grille : trois profils
-/// floutés qui se chevauchent (cadenas sur le dernier), le titre, le nombre de
-/// personnes qui m'ont liké et une flèche. Elle ouvre la feuille Pro / pub.
-class _UnlockAllCard extends StatelessWidget {
-  const _UnlockAllCard({
-    required this.hidden,
-    required this.total,
-    required this.toReveal,
-    required this.onTap,
-  });
-
-  /// Les premiers likers non révélés (trois au plus) : leurs avatars floutés.
-  final List<RemoteProfile?> hidden;
-
-  /// Toutes les personnes qui m'ont liké.
-  final int total;
-
-  /// Combien d'entre elles sont encore floutées. Quand il y en a déjà eu de
-  /// révélées (par une pub), une petite ligne le dit sous le total.
-  final int toReveal;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final light = SC.light;
-    // La couleur de fond de la carte : elle cerne les ronds et le cadenas.
-    final ring = light ? const Color(0xFFF2F6FF) : const Color(0xFF1A2040);
-    final shown = hidden.take(3).toList();
-    final n = shown.length;
-    // Rond 40, chevauchement -14 : chaque profil décale de 26.
-    final width = n == 0 ? 0.0 : 40.0 + (n - 1) * 26.0;
-
-    final decoration = light
-        ? BoxDecoration(
-            color: const Color(0xFFF2F6FF),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(color: const Color(0x381F5EFF), width: 1.2),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x801F5EFF),
-                blurRadius: 24,
-                spreadRadius: -12,
-                offset: Offset(0, 10),
-              ),
-            ],
-          )
-        : BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF1A2040), Color(0xFF161D30)],
-            ),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: SC.accent.withValues(alpha: 0.4),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: SC.accent.withValues(alpha: 0.28),
-                blurRadius: 28,
-                spreadRadius: -12,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          );
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        decoration: decoration,
-        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            if (n > 0) ...[
-              SizedBox(
-                width: width,
-                height: 40,
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    for (var i = 0; i < n; i++)
-                      Positioned(
-                        left: i * 26.0,
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: ring, width: 2.5),
-                          ),
-                          child: BlurredAvatar(
-                            profile: shown[i],
-                            size: 35,
-                            sigma: 5,
-                          ),
-                        ),
-                      ),
-                    Positioned(
-                      left: (n - 1) * 26.0 + 40 - 24 + 7,
-                      bottom: -5,
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: SC.accent,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: ring, width: 2.5),
-                        ),
-                        child: const Icon(
-                          Icons.lock_rounded,
-                          size: 13,
-                          color: SC.onAccent,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    AppStrings.t('likes_unlock_all_title'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: popupDisplay(
-                      fontSize: 15,
-                      letterSpacing: -0.45,
-                      color: SC.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    total == 1
-                        ? AppStrings.t('likes_unlock_all_sub_one')
-                        : AppStrings.t(
-                            'likes_unlock_all_sub',
-                            args: {'n': '$total'},
-                          ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: SC.textPrimary.withValues(alpha: 0.72),
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  // « dont 11 à révéler » : seulement quand au moins un profil
-                  // a déjà été révélé, sinon la ligne répéterait le total.
-                  if (toReveal > 0 && toReveal < total)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 1),
-                      child: Text(
-                        AppStrings.t(
-                          'likes_unlock_all_left',
-                          args: {'n': '$toReveal'},
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: SC.textPrimary.withValues(alpha: 0.55),
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            Container(
-              width: 38,
-              height: 38,
-              decoration: const BoxDecoration(
-                color: SC.accent,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.arrow_forward_rounded,
-                size: 20,
-                color: SC.onAccent,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Tuile d'un like REVELE (Pro, femme ou debloque par pub) — V2 « bouton pleine
-/// largeur » : photo en plein cadre sous un voile sombre, drapeau rond en haut
+/// La tuile d'un like — V2 « bouton pleine largeur » : photo en plein cadre sous un voile sombre, drapeau rond en haut
 /// a gauche, refuser (rouge transparent) en haut a droite, prenom + age, ville
 /// et un grand bouton « Ajouter » en bas.
 class _RevealedTile extends StatelessWidget {
@@ -1004,7 +532,7 @@ class _RevealedTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = request.requester;
-    final photo = _RequestTile._photoOf(p);
+    final photo = _photoOf(p);
     final name = p?.displayName.isNotEmpty == true
         ? p!.displayName
         : (p?.handle.isNotEmpty == true

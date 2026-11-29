@@ -38,7 +38,6 @@ import '../services/new_contacts.dart';
 import '../services/nav_tab.dart';
 import '../services/profile_api.dart';
 import '../services/revenue_cat.dart';
-import '../services/rewarded_video.dart';
 import '../services/supabase_service.dart';
 import '../services/user_prefs.dart';
 import '../services/web_poll.dart';
@@ -739,10 +738,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     _pollTimer = WebPoll.every(const Duration(seconds: 12), _refreshFriendships);
     MatchCelebration.matchesChanged.addListener(_refreshFriendships);
     // Warm up the "Discover" interstitial (shown when a country bubble is
-    // switched on) and the rewarded video (Likes unlock) in the background.
-    // No-ops for Pro subscribers and never blocks/throws on failure.
+    // switched on) in the background. Never blocks or throws on failure.
     unawaited(AdService.preload());
-    unawaited(RewardedVideo.preload());
   }
 
   @override
