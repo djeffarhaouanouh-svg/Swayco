@@ -3904,7 +3904,10 @@ class _MessageBubbleState extends State<_MessageBubble> {
               onTap: () => showChatVideo(context, message.imageUrl),
               onDoubleTap: _thumbsUp,
               onLongPress: _openPicker,
-              child: const ChatVideoTile(),
+              child: ChatVideoTile(
+                key: ValueKey(message.imageUrl),
+                url: message.imageUrl,
+              ),
             ),
           ),
         // Image messages: show the photo (tap to view full-screen).

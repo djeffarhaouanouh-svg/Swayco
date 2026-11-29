@@ -643,7 +643,7 @@ class _PostMedia extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final child = isVideoUrl(url)
-        ? const ChatVideoTile()
+        ? ChatVideoTile(key: ValueKey(url), url: url)
         : ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: Image.network(
