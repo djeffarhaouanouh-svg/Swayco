@@ -280,13 +280,25 @@ class RemoteProfile {
   ///
   /// **À tenir à jour** : ajouter une colonne à ce constructeur sans l'ajouter
   /// ici la ferait arriver nulle, en silence. Les deux listes vont ensemble.
+  ///
+  /// **`emojis` et `display_name_changed_at` sont volontairement ABSENTES.**
+  /// Vérifié contre la base réelle (requête directe à `/rest/v1/profiles`,
+  /// 2026-11-29) : leurs migrations (`0030_profile_emojis.sql`,
+  /// `0044_display_name_change_cooldown.sql`) n'ont jamais été appliquées en
+  /// production — encore un cas où les fichiers de migration ne décrivent pas
+  /// le vrai schéma (voir `supabase/README.md`). Un `select=*` nu les
+  /// ignorait en silence ; une liste nommée qui les cite fait échouer TOUTE
+  /// la requête en 400, ce qui a cassé Discover en production le temps de ce
+  /// correctif. `fromMap` gère déjà leur absence (liste vide / date nulle),
+  /// donc rien ne change côté app. Les réajouter ici seulement après avoir
+  /// confirmé qu'elles existent en base.
   static const String columns =
       'id, handle, display_name, language, avatar_color, avatar_url, '
-      'discover_photo_url, photos, bio, emojis, interests, country, city, '
+      'discover_photo_url, photos, bio, interests, country, city, '
       'age, height_cm, job, zodiac, looking_for, persona_category, '
       'nationality, origin_mother, origin_father, dream_country, gender, '
       'hide_online_status, hide_from_country, email_notifications, is_pro, '
-      'subscription_tier, pro_expires_at, last_seen, display_name_changed_at, '
+      'subscription_tier, pro_expires_at, last_seen, '
       'boosted_until, is_ai, is_verified, created_at, voice_intro_url, '
       'voice_intro_duration_ms, voice_intro_transcript, voice_intro_lang';
 
