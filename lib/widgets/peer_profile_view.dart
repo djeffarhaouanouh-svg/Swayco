@@ -14,6 +14,7 @@ import 'interest_chip.dart';
 import 'popup_kit.dart' show popupDisplay;
 import 'translated_profile_text.dart';
 import 'voice_intro_player.dart';
+import 'profile_avatar.dart' show profileFlagIso;
 import 'voice_intro_translation.dart';
 
 const Color _kInk = Color(0xFF04123A);
@@ -460,6 +461,14 @@ class _PeerProfileViewState extends State<PeerProfileView>
                 // Le jaune, c'est le signe des comptes Pro / Plus.
                 popular: (widget.profile?.isPro ?? false) ||
                     (widget.profile?.isPlus ?? false),
+                // La bulle drapeau, comme sur les photos de la page Messages
+                // (sur mon profil, le coin est à l'appareil photo).
+                flagIso: widget.cornerBadge != null || widget.profile == null
+                    ? ''
+                    : profileFlagIso(
+                        country: widget.profile!.country,
+                        language: widget.profile!.language,
+                      ),
                 badge: widget.badge,
                 cornerBadge: widget.cornerBadge,
                 onCornerTap: widget.onAvatarCornerTap,
@@ -679,6 +688,7 @@ class _Avatar extends StatelessWidget {
     required this.badge,
     required this.badgeOpacity,
     this.popular = false,
+    this.flagIso = '',
     this.cornerBadge,
     this.onCornerTap,
   });
@@ -694,6 +704,9 @@ class _Avatar extends StatelessWidget {
 
   /// Pro / Plus : le contour jaune. Les autres : aucun contour.
   final bool popular;
+
+  /// Code du pays pour la bulle drapeau ; vide = pas de bulle.
+  final String flagIso;
 
   @override
   Widget build(BuildContext context) {
@@ -758,6 +771,30 @@ class _Avatar extends StatelessWidget {
             right: -40,
             bottom: -9,
             child: Opacity(opacity: badgeOpacity, child: Center(child: badge)),
+          ),
+        if (flagIso.isNotEmpty)
+          Positioned(
+            right: -3,
+            // Au-dessus de « Populaire » quand la pastille occupe le bas.
+            bottom: badge == null ? -3 : diameter * 0.17,
+            child: Container(
+              key: const ValueKey('peer-flag'),
+              width: (diameter * 0.3).clamp(18.0, 40.0),
+              height: (diameter * 0.3).clamp(18.0, 40.0),
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: popular ? SC.bg : Colors.white,
+                shape: BoxShape.circle,
+              ),
+              child: ClipOval(
+                child: Image.network(
+                  'https://flagcdn.com/w80/${flagIso.toLowerCase()}.png',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) =>
+                      const ColoredBox(color: Color(0xFFE5E7EB)),
+                ),
+              ),
+            ),
           ),
       ],
     );
