@@ -1,0 +1,68 @@
+-- 0105_revoke_profiles_email.sql
+--
+-- ╔═══════════════════════════════════════════════════════════════════════════╗
+-- ║  ⚠️  NE PAS APPLIQUER AVANT QUE LE PARC D'APPLICATIONS SOIT À JOUR        ║
+-- ║                                                                           ║
+-- ║  Ce fichier contient UNE instruction, isolée exprès : c'est la seule de   ║
+-- ║  tout l'audit qui casse les versions de l'app déjà installées.            ║
+-- ║                                                                           ║
+-- ║  Un `revoke` de colonne fait échouer tout `select=*`. Les versions        ║
+-- ║  antérieures au commit ed20ba65 en font un : elles appellent `.select()`  ║
+-- ║  sans nommer de colonnes. L'appliquer trop tôt casse le chargement des    ║
+-- ║  profils — Discover, les avatars de conversation, les demandes d'ami —    ║
+-- ║  pour TOUS les utilisateurs actuels.                                      ║
+-- ║                                                                           ║
+-- ║  Séquence :                                                               ║
+-- ║    1. publier une version de l'app contenant `RemoteProfile.columns` ;    ║
+-- ║    2. laisser le parc se mettre à jour ;                                  ║
+-- ║    3. SEULEMENT ALORS coller ce fichier.                                  ║
+-- ╚═══════════════════════════════════════════════════════════════════════════╝
+--
+-- ── LE PROBLÈME ──────────────────────────────────────────────────────────────
+--
+-- Relevé par `pg_policies` le 2026-11-29 :
+--
+--   profiles  SELECT  {authenticated}  using (true)
+--
+-- La lecture des profils est ouverte à tout compte connecté, sans restriction
+-- de ligne NI de colonne. C'est nécessaire — une app de découverte doit
+-- montrer les profils des autres — mais la table porte une colonne `email`,
+-- ajoutée par 0004_profile_email.sql pour le seul confort de l'éditeur
+-- Supabase. Ce fichier prévenait lui-même :
+--
+--   « Adding the email here means anyone with the anon key can scrape every
+--     email. »
+--
+-- Un compte étant trivial à créer, `select email from profiles` rend l'adresse
+-- de toute la base. Le RLS agit sur les lignes, jamais sur les colonnes :
+-- l'outil adapté est le privilège de colonne.
+--
+-- ── POURQUOI ÇA NE CASSE RIEN (parc à jour) ──────────────────────────────────
+--
+--   * `RemoteProfile.fromMap` n'a JAMAIS lu `email` : aucune fonctionnalité
+--     ne la perd ;
+--   * les quatre `select()` nus de `profile_api.dart` demandent désormais
+--     `RemoteProfile.columns`, 40 colonnes nommées sans `email` ;
+--   * `globe_places.dart` listait déjà ses colonnes ;
+--   * le backend garde l'accès : `ai_agents.js:175` et `:187` lisent `email`
+--     avec le SERVICE ROLE, que les privilèges de colonne n'affectent pas ;
+--   * la RPC `discover_feed` est traitée à part (migration 0104) : une
+--     fonction SECURITY DEFINER n'est pas soumise à ce revoke.
+--
+-- Gardé par `test/profile_columns_test.dart` : 5 tests tombent si `email`
+-- revient dans la liste des colonnes demandées.
+
+revoke select (email) on public.profiles from anon, authenticated;
+
+-- ── VÉRIFICATION ─────────────────────────────────────────────────────────────
+--
+--   select email from public.profiles limit 1;
+--   → doit échouer en `42501 permission denied for column email`
+--
+-- Puis, dans l'app : ouvrir Discover, ouvrir le profil de quelqu'un, chercher
+-- une personne, ouvrir une conversation. Tout doit fonctionner. Un échec
+-- signifie qu'une colonne manque dans `RemoteProfile.columns` : l'ajouter là,
+-- PAS annuler le revoke.
+--
+-- Rollback :
+--   grant select (email) on public.profiles to authenticated;
