@@ -111,7 +111,12 @@ Color get _kSurface =>
 // ══════════════════════════════════════════════════════════════════════════════
 
 class DiscoverScreen extends StatefulWidget {
-  const DiscoverScreen({super.key});
+  const DiscoverScreen({super.key, this.backdrop = false});
+
+  /// Posé derrière les pop-ups d'inscription : le vrai fil, mais en décor. Rien
+  /// n'est compté comme vu, ni aide, ni pub, ni suivi.
+  final bool backdrop;
+
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
 }
@@ -591,7 +596,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   void _onSeen(RemoteProfile p) {
-    if (!_seenHere.add(p.id)) return;
+    if (widget.backdrop || !_seenHere.add(p.id)) return;
     _recentSeen.insert(0, (
       photoUrl: p.discoverPhotoUrl.isNotEmpty
           ? p.discoverPhotoUrl
@@ -680,9 +685,37 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
   }
 
+  /// Le décor de l'inscription : le compte n'a pas encore de profil, le fil du
+  /// serveur ne lui rendrait rien.
+  Future<void> _loadBackdrop() async {
+    var feed = const <RemoteProfile>[];
+    try {
+      final id = await DeviceId.getOrCreate();
+      feed = await ProfileApi.fetchBackdropProfiles(myId: id)
+          .timeout(const Duration(seconds: 8));
+    } catch (e) {
+      debugPrint('discover: backdrop failed: $e');
+    }
+    if (!mounted) return;
+    setState(() {
+      _profiles = feed;
+      // Pas de [_rebuildCards] : ce paquet ne doit pas devenir celui du jour.
+      for (final p in feed) {
+        final photos = p.photos.where((u) => u.isNotEmpty).toList();
+        if (photos.isEmpty) photos.add(p.discoverPhotoUrl);
+        _cards.add((profile: p, photos: photos));
+      }
+      _feedLoading = false;
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    if (widget.backdrop) {
+      _loadBackdrop();
+      return;
+    }
     Analytics.track('screen_view', props: {'screen': 'discover'});
     // Le genre choisi la derniere fois : applique au deck des qu'il est lu.
     UserPrefs.loadDiscoverGender().then((v) {
@@ -709,7 +742,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   @override
   void dispose() {
-    NavChrome.show();
+    if (!widget.backdrop) NavChrome.show();
     _pollTimer?.cancel();
     MatchCelebration.matchesChanged.removeListener(_refreshFriendships);
     RevenueCat.proActive.removeListener(_refreshLimit);
@@ -889,6 +922,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       );
     } else if (_loadFailed && _cards.isEmpty) {
       body = LoadFailedView(onRetry: _retryLoad);
+    } else if (_cards.isEmpty && widget.backdrop) {
+      body = const SizedBox.shrink();
     } else if (_cards.isEmpty) {
       body = _Empty(
         onReset: _filtered ? _clearCountryFilter : _reset,
@@ -907,7 +942,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         onComposing: _onComposing,
         onSeen: _onSeen,
         onScrollMoved: _onScrollMoved,
-        nextAdGap: _nextAdGap,
+        nextAdGap: widget.backdrop ? () => 1 << 30 : _nextAdGap,
         footer: Padding(
           padding: const EdgeInsets.symmetric(vertical: 40),
           child: _DiscoverDone(onRestart: _backToTop),

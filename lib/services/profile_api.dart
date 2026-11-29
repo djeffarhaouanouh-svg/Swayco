@@ -1750,6 +1750,26 @@ abstract final class ProfileApi {
     }
   }
 
+  /// Quelques profils à montrer derrière l'inscription : le compte n'a pas
+  /// encore de ligne `profiles`, que `discover_feed` exige.
+  static Future<List<RemoteProfile>> fetchBackdropProfiles({
+    required String myId,
+    int limit = 6,
+  }) async {
+    if (!isSupabaseReady) return const [];
+    final rows = await _c
+        .from('profiles')
+        .select()
+        .neq('id', myId)
+        .neq('discover_photo_url', '')
+        .eq('is_ai', false)
+        .order('last_seen', ascending: false, nullsFirst: false)
+        .limit(limit);
+    return (rows as List)
+        .map((r) => RemoteProfile.fromMap(Map<String, dynamic>.from(r as Map)))
+        .toList(growable: false);
+  }
+
   /// Permanently remove the caller's profile row and any friendships they
   /// participate in. The Supabase auth.users record is **not** deleted —
   /// that requires a server-side admin call. Calling code should sign the

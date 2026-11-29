@@ -10,10 +10,12 @@ import '../services/app_strings.dart';
 import '../services/languages.dart';
 import '../services/locations.dart';
 import '../services/persona_categories.dart';
+import '../screens/discover_screen.dart';
+import '../services/nav_tab.dart';
 import 'discover_globe.dart' show kGlobeCountries;
+import 'glass_nav_bar.dart';
 import 'profile_info_card.dart' show countryNameForIso;
 import 'round_flag.dart';
-import 'swayco_wordmark.dart';
 
 /// L'inscription en pop-ups bleues par-dessus un Discover flouté.
 
@@ -45,94 +47,54 @@ TextStyle _display(double size, [Color color = Colors.white]) =>
 // Le fond et la carte
 // ════════════════════════════════════════════════════════════════════════════
 
-/// Un Discover d'exemple (aucun profil n'existe encore) : on l'entrevoit,
-/// flouté, derrière les pop-ups.
+/// Le vrai Discover, avec sa barre du bas : on l'entrevoit, flouté, derrière
+/// les pop-ups. Rien ne s'y touche.
 class OnbBackdrop extends StatelessWidget {
   const OnbBackdrop({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-    Widget bubble(String country) => Padding(
-          padding: const EdgeInsets.only(right: 10),
-          child: RoundFlag(country: country, size: 40),
-        );
-    return ExcludeSemantics(
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          const ColoredBox(color: Color(0xFF0E0E0E)),
-          Positioned(
-            left: 18,
-            right: 18,
-            top: top + 12,
-            child: const Row(
-              children: [
-                SwaycoWordmark(fontSize: 24),
-                Spacer(),
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: Color(0x1FFFFFFF),
-                  child: Icon(Icons.tune_rounded, color: Colors.white),
+    final media = MediaQuery.of(context);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeSemantics(
+          child: ExcludeFocus(
+            child: IgnorePointer(
+              // Le clavier de la pop-up ne doit pas resserrer le décor.
+              child: MediaQuery(
+                data: media.copyWith(
+                  viewInsets: EdgeInsets.zero,
+                  disableAnimations: true,
                 ),
-              ],
-            ),
-          ),
-          Positioned(
-            left: 18,
-            top: top + 66,
-            right: 0,
-            height: 40,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                for (final c in const [
-                  'Japon',
-                  'Brésil',
-                  'Espagne',
-                  'Suède',
-                  'Mexique',
-                  'France',
-                ])
-                  bubble(c),
-              ],
-            ),
-          ),
-          Positioned(
-            left: 14,
-            right: 14,
-            top: top + 122,
-            bottom: 100,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(34),
-              child: Image.asset(
-                'assets/onboarding/photo_ok_1.jpg',
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) =>
-                    const ColoredBox(color: Color(0xFF26304F)),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    const DiscoverScreen(backdrop: true),
+                    Positioned(
+                      left: GlassNavBar.floatSide,
+                      right: GlassNavBar.floatSide,
+                      bottom: media.padding.bottom + GlassNavBar.floatBottom,
+                      child: GlassNavBar(
+                        selected: NavTab.discover,
+                        unreadChat: 0,
+                        unreadRequests: 0,
+                        onSelect: (_) {},
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-          Positioned(
-            left: 30,
-            right: 30,
-            bottom: 18,
-            height: 62,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: const Color(0x1AFFFFFF),
-                borderRadius: BorderRadius.circular(99),
-                border: Border.all(color: const Color(0x33FFFFFF)),
-              ),
-            ),
-          ),
-          BackdropFilter(
+        ),
+        IgnorePointer(
+          child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 1.5, sigmaY: 1.5),
             child: const ColoredBox(color: Color(0x38040A1E)),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
