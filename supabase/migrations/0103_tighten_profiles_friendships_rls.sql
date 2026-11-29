@@ -1,5 +1,26 @@
 -- 0103_tighten_profiles_friendships_rls.sql
 --
+-- ╔═══════════════════════════════════════════════════════════════════════════╗
+-- ║  ⚠️  ORDRE OBLIGATOIRE — NE PAS APPLIQUER MAINTENANT                      ║
+-- ║                                                                           ║
+-- ║  Le `revoke select (email)` ci-dessous fait échouer tout `select=*` sur   ║
+-- ║  `profiles`. Les versions de l'app DÉJÀ INSTALLÉES en font un : elles     ║
+-- ║  appellent `.select()` sans nommer de colonnes. Appliquer ce fichier      ║
+-- ║  avant qu'elles soient à jour casse le chargement des profils — donc      ║
+-- ║  Discover, les avatars de conversation et les demandes d'ami — pour       ║
+-- ║  TOUS les utilisateurs actuels.                                           ║
+-- ║                                                                           ║
+-- ║  La séquence :                                                            ║
+-- ║    1. publier une version de l'app contenant `RemoteProfile.columns`      ║
+-- ║       (déjà au dépôt, commit ed20ba65) ;                                  ║
+-- ║    2. laisser le parc se mettre à jour ;                                  ║
+-- ║    3. SEULEMENT ALORS appliquer ce fichier.                               ║
+-- ║                                                                           ║
+-- ║  Les autres sections (trigger sur le body, policies redondantes,          ║
+-- ║  revoke execute à anon) ne dépendent d'aucune version du client et        ║
+-- ║  peuvent être appliquées tout de suite, séparément.                      ║
+-- ╚═══════════════════════════════════════════════════════════════════════════╝
+--
 -- Écrit à partir de l'ÉTAT RÉEL de la base, relevé par `pg_policies` le
 -- 2026-11-29 — pas d'après les fichiers de migration, qui sont en retard sur
 -- la production (voir supabase/README.md).
@@ -44,11 +65,13 @@
 -- Le RLS est au niveau LIGNE, il ne peut pas protéger une colonne. L'outil
 -- adapté est le privilège de colonne, ci-dessous.
 --
--- Pourquoi ça ne casse rien :
+-- Pourquoi ça ne casse rien — À CONDITION que le parc soit à jour (voir le
+-- cadre en tête de fichier) :
 --   * le client ne lit plus `email` — `RemoteProfile.fromMap` ne l'a jamais
 --     lue, et les quatre `select()` nus de profile_api.dart ont été remplacés
 --     par `select(RemoteProfile.columns)`, une liste explicite de 40 colonnes
---     sans `email` (sans quoi un revoke de colonne ferait échouer `select=*`) ;
+--     sans `email` (sans quoi un revoke de colonne ferait échouer `select=*`).
+--     Une version ANTÉRIEURE à ce changement, elle, se casse ;
 --   * `globe_places.dart:89` listait déjà ses colonnes ;
 --   * le backend garde l'accès : `ai_agents.js:175` et `:187` lisent `email`
 --     avec le SERVICE ROLE, que les privilèges de colonne n'affectent pas.
