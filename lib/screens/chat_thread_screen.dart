@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -306,7 +305,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   bool get _isGroup =>
       widget.group != null || widget.conversationId.startsWith(kGroupConvPrefix);
 
-  /// L'id du groupe (grp-<uuid> → <uuid>).
+  /// L'id du groupe (`grp-<uuid>` → `<uuid>`).
   String get _groupId =>
       widget.group?.id ?? widget.conversationId.substring(kGroupConvPrefix.length);
 

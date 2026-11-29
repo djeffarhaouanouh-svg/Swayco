@@ -3,7 +3,6 @@ import 'dart:async';
 import '../services/notif_enable_flow.dart';
 import 'dart:math' as math;
 import 'dart:math' show Random;
-import 'dart:ui';
 
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
@@ -1329,7 +1328,7 @@ class _CountryRowState extends State<_CountryRow> {
   /// récent en tête. Un pays décoché reste donc en tête — là où on vient de le
   /// toucher — au lieu de retomber à sa place d'origine. Les pays jamais
   /// touchés suivent, dans l'ordre normal.
-  late List<String> _recent = [
+  late final List<String> _recent = [
     ...widget.selected.where(kGlobeCountries.containsKey).toList().reversed,
   ];
 

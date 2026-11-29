@@ -207,7 +207,7 @@ class _TranslationStepCaptionState extends State<TranslationStepCaption> {
         duration: const Duration(milliseconds: 180),
         layoutBuilder: (current, previous) => Stack(
           alignment: Alignment.centerLeft,
-          children: [...previous, if (current != null) current],
+          children: [...previous, ?current],
         ),
         child: Text(
           text,

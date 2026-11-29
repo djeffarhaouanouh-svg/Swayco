@@ -977,7 +977,10 @@ class _StatePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (String text, Color? bg, Gradient? grad, Color fg) = switch (kind) {
+    // `bg` est toujours renseigné dans les deux branches, d'où le type non
+    // nullable. `grad` vaut null partout : il est conservé pour que le motif
+    // garde sa forme, mais rien ne l'alimente aujourd'hui.
+    final (String text, Color bg, Gradient? grad, Color fg) = switch (kind) {
       PeerActivity.call => (
           AppStrings.t('activity_call'),
           _kYellow,

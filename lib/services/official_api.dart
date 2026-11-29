@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -115,7 +114,7 @@ abstract final class OfficialApi {
   }
 
   /// Envoie une PHOTO ou une VIDÉO à l'équipe (pas de GIF) : le fichier part dans
-  /// le stockage (vatars/team/<moi>/…), son URL publique dans media_url. Compte
+  /// le stockage (`avatars/team/<moi>/…`), son URL publique dans media_url. Compte
   /// dans la limite de 3 messages par jour, comme le texte. Renvoie l'URL.
   static Future<String> sendMedia({
     required String meId,
