@@ -15,6 +15,7 @@ import '../services/profile_api.dart';
 import '../theme/swayco_theme.dart';
 import 'popup_kit.dart' show popupDisplay;
 import 'profile_avatar.dart' show ProfileAvatar, profileFlagIso;
+import 'sparkles.dart';
 
 // Handoff « messages_bulles » : la rangée « Friends » de la page Messages (les
 // amis EN LIGNE), les états d'activité sur la bulle et le menu d'appui long.
@@ -856,28 +857,31 @@ class _BubbleMenu extends StatelessWidget {
                     // Profil Pro / Plus : le badge, à 10 px du prénom.
                     if (profile.isPro || profile.isPlus) ...[
                       const SizedBox(width: 10),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _kYellow,
-                          borderRadius: BorderRadius.circular(999),
-                          boxShadow: [
-                            BoxShadow(
-                              color: _kYellow.withValues(alpha: 0.3),
-                              blurRadius: 8,
+                      Sparkles(
+                        count: 5,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _kYellow,
+                            borderRadius: BorderRadius.circular(999),
+                            boxShadow: [
+                              BoxShadow(
+                                color: _kYellow.withValues(alpha: 0.65),
+                                blurRadius: 16,
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            AppStrings.t('paywall_popular').toUpperCase(),
+                            style: const TextStyle(
+                              color: _kNavy,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
                             ),
-                          ],
-                        ),
-                        child: Text(
-                          AppStrings.t('paywall_popular').toUpperCase(),
-                          style: const TextStyle(
-                            color: _kNavy,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 0.5,
                           ),
                         ),
                       ),

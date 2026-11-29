@@ -19,6 +19,7 @@ import 'discover_ad_card.dart';
 import 'feed_snap.dart';
 import 'interest_chip.dart' show interestPillText;
 import 'round_flag.dart';
+import 'sparkles.dart';
 
 /// Une carte du fil : la personne et ses photos (au moins une).
 typedef FeedEntry = ({RemoteProfile profile, List<String> photos});
@@ -849,12 +850,16 @@ class _CardPhotosState extends State<_CardPhotos> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (popular)
-                    _Badge(
-                      text: AppStrings.t('paywall_popular'),
-                      color: _kYellow,
-                      textColor: _kInk,
+                    Sparkles(
+                      count: 5,
+                      child: _Badge(
+                        text: AppStrings.t('paywall_popular'),
+                        color: _kYellow,
+                        textColor: _kInk,
+                        glow: true,
+                      ),
                     ),
-                  if (popular && p.isNewcomer) const SizedBox(height: 4),
+                  if (popular && p.isNewcomer) const SizedBox(height: 7),
                   if (p.isNewcomer)
                     _Badge(
                       text: AppStrings.t('feed_new_badge'),
@@ -1230,7 +1235,11 @@ class _Badge extends StatelessWidget {
     required this.textColor,
     this.color,
     this.gradient,
+    this.glow = false,
   });
+
+  /// Une lueur de la couleur de la pastille tout autour.
+  final bool glow;
 
   final String text;
   final Color textColor;
@@ -1240,11 +1249,15 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: color,
         gradient: gradient,
         borderRadius: BorderRadius.circular(99),
+        boxShadow: [
+          if (glow && color != null)
+            BoxShadow(color: color!.withValues(alpha: 0.65), blurRadius: 16),
+        ],
       ),
       child: Text(
         text.toUpperCase(),
@@ -1252,7 +1265,7 @@ class _Badge extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: textColor,
-          fontSize: 10.5,
+          fontSize: 12.5,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.4,
         ),

@@ -624,9 +624,10 @@ class _InfoChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final light = SC.light;
     final fg = color ?? _ink(1);
+    // « En ligne » (la pastille au point vert) est un peu plus grande.
     return Container(
-      height: 30,
-      padding: const EdgeInsets.fromLTRB(9, 0, 12, 0),
+      height: dot ? 36 : 30,
+      padding: EdgeInsets.fromLTRB(dot ? 12 : 9, 0, dot ? 15 : 12, 0),
       decoration: BoxDecoration(
         color: light ? const Color(0xBFFFFFFF) : const Color(0x21FFFFFF),
         borderRadius: BorderRadius.circular(99),
@@ -639,8 +640,8 @@ class _InfoChip extends StatelessWidget {
         children: [
           if (dot)
             Container(
-              width: 8,
-              height: 8,
+              width: 10,
+              height: 10,
               margin: const EdgeInsets.symmetric(horizontal: 2),
               decoration: const BoxDecoration(
                 shape: BoxShape.circle,
@@ -657,7 +658,7 @@ class _InfoChip extends StatelessWidget {
             text,
             style: TextStyle(
               color: fg,
-              fontSize: 12.5,
+              fontSize: dot ? 14.5 : 12.5,
               fontWeight: FontWeight.w700,
             ),
           ),

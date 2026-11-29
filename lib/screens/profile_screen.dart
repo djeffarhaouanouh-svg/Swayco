@@ -1426,15 +1426,15 @@ class _PopularPill extends StatelessWidget {
   Widget _pillBody() {
     return Container(
       padding: onAvatar
-          ? const EdgeInsets.symmetric(horizontal: 9, vertical: 3)
-          : const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          ? const EdgeInsets.symmetric(horizontal: 11, vertical: 4)
+          : const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
       decoration: BoxDecoration(
         color: const Color(0xFFF4FF1F),
         borderRadius: BorderRadius.circular(999),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFF4FF1F).withValues(alpha: 0.2),
-            blurRadius: 8,
+            color: const Color(0xFFF4FF1F).withValues(alpha: 0.65),
+            blurRadius: 16,
           ),
         ],
       ),
@@ -1443,7 +1443,7 @@ class _PopularPill extends StatelessWidget {
         maxLines: 1,
         style: TextStyle(
           color: const Color(0xFF04123A),
-          fontSize: onAvatar ? 9.5 : 11,
+          fontSize: onAvatar ? 11 : 13,
           fontWeight: FontWeight.w800,
           letterSpacing: 0.5,
         ),
