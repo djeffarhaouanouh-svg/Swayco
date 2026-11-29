@@ -11,6 +11,7 @@ RemoteProfile _p(
   bool ai = true,
   bool boosted = false,
   bool newcomer = false,
+  bool popular = false,
 }) =>
     RemoteProfile(
       id: id,
@@ -25,6 +26,7 @@ RemoteProfile _p(
       boostedUntil:
           boosted ? DateTime.now().add(const Duration(hours: 1)) : null,
       createdAt: newcomer ? DateTime.now() : null,
+      isPro: popular,
     );
 
 void main() {
@@ -94,6 +96,16 @@ void main() {
           .id,
       'boost',
     );
+  });
+
+  test('pays rêvé et populaire à la fois : tout en haut', () {
+    final deck = mix([
+      ...lot(10),
+      (_p('ailleurs', 'f', 'Espagne', popular: true), 9.0),
+      (_p('reve', 'f', 'Japon', popular: true), -9.0),
+    ]);
+    expect(deck.first.id, 'reve');
+    expect(deck.take(10).map((p) => p.id), contains('ailleurs'));
   });
 
   test('en ligne d’abord, dans la même catégorie', () {

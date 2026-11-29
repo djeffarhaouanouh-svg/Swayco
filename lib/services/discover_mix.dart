@@ -51,7 +51,8 @@ const List<DiscoverSlot> kDiscoverCycle = [
 /// * Les profils boostés sont tout en haut.
 /// * Chaque place suit le motif [kDiscoverOpening] puis [kDiscoverCycle].
 /// * Pour une place : un VRAI compte avant un compte IA, puis le sexe opposé
-///   (sauf place libre), puis une personne en ligne, puis le score.
+///   (sauf place libre), puis qui cumule pays rêvé et nouveau / populaire, puis
+///   une personne en ligne, puis le score.
 /// * Sans personne pour une place (pas de pays rêvé, plus personne de là-bas),
 ///   la place revient au sexe opposé, sinon à n'importe qui.
 /// * Deux cartes de suite du même pays sont évitées hors des places « pays ».
@@ -86,9 +87,12 @@ List<RemoteProfile> mixDiscoverDeck(
   ];
   pool.removeWhere((p) => p.isBoosted);
 
+  bool isTop(RemoteProfile p) => p.isNewcomer || p.isPro || p.isPlus;
+  bool isDream(RemoteProfile p) => dream.isNotEmpty && norm(p.country) == dream;
+
   bool fits(DiscoverSlot slot, RemoteProfile p) => switch (slot) {
-        DiscoverSlot.top => p.isNewcomer || p.isPro || p.isPlus,
-        DiscoverSlot.dream => dream.isNotEmpty && norm(p.country) == dream,
+        DiscoverSlot.top => isTop(p),
+        DiscoverSlot.dream => isDream(p),
         DiscoverSlot.mine => home.isNotEmpty && norm(p.country) == home,
         DiscoverSlot.opposite => isOpposite(p),
         DiscoverSlot.free => true,
@@ -102,8 +106,12 @@ List<RemoteProfile> mixDiscoverDeck(
     var foundRank = -1;
     for (final p in pool) {
       if (!fits(slot, p)) continue;
-      final rank = (p.isAi ? 0 : 8) +
-          (slot != DiscoverSlot.free && isOpposite(p) ? 4 : 0) +
+      // Pays rêvé ET nouveau ou populaire : les deux se cumulent.
+      final both = (slot == DiscoverSlot.top && isDream(p)) ||
+          (slot == DiscoverSlot.dream && isTop(p));
+      final rank = (p.isAi ? 0 : 16) +
+          (slot != DiscoverSlot.free && isOpposite(p) ? 8 : 0) +
+          (both ? 4 : 0) +
           (online.contains(p.id) ? 2 : 0) +
           (countryFree && last.isNotEmpty && norm(p.country) == last ? 0 : 1);
       // À rang égal, le premier (meilleur score) reste.
