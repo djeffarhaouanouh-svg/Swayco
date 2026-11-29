@@ -28,8 +28,6 @@ import '../services/muted_calls.dart';
 import '../widgets/online_bubbles.dart';
 import '../services/revenue_cat.dart';
 import '../widgets/message_unlock.dart';
-import '../widgets/message_lock_block.dart';
-import 'paywall_screen.dart' show showPaywallSheet;
 import '../services/rewarded_video.dart';
 import '../services/message_lock.dart';
 import '../services/friendship_api.dart';
@@ -1104,25 +1102,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ],
             ),
           ),
-          // Le bloc de déblocage, fixe au-dessus de la barre du bas.
-          if (_showLockBlock)
-            Positioned(
-              left: 14,
-              right: 14,
-              bottom: GlassNavBar.totalReservedHeight +
-                  MediaQuery.paddingOf(context).bottom +
-                  6,
-              child: ValueListenableBuilder<bool>(
-                valueListenable: RevenueCat.proActive,
-                builder: (_, pro, _) => pro
-                    ? const SizedBox.shrink()
-                    : MessageLockBlock(
-                        senders: _lockedSenders,
-                        onUnlockAll: _unlockAll,
-                        onWatchAd: _watchAdForLatest,
-                      ),
-              ),
-            ),
         ],
       ),
     );
@@ -1435,11 +1414,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           onRefresh: _reload,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.only(
-              top: 12,
-              bottom: navBody +
-                  (_showLockBlock ? MessageLockBlock.reservedHeight : 0),
-            ),
+            padding: EdgeInsets.only(top: 12, bottom: navBody),
             children: [
               ConstrainedBox(
                 constraints: BoxConstraints(minHeight: fill > 0 ? fill : 0),
@@ -1602,34 +1577,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         );
       },
     );
-  }
-
-  /// Les expéditeurs sous cadenas, dans l'ordre de la liste (récents d'abord).
-  List<RemoteProfile> get _lockedSenders => [
-        for (final p in _friends)
-          if (_isLocked(p)) p,
-      ];
-
-  bool get _showLockBlock =>
-      !_loading &&
-      !(_searchExpanded && _searchCtrl.text.trim().isNotEmpty) &&
-      _lockedSenders.isNotEmpty;
-
-  Future<void> _unlockAll() async {
-    await showPaywallSheet(context, source: 'messages_lock_block');
-    if (mounted) unawaited(_reload(silent: true));
-  }
-
-  /// Une vidéo ouvre la conversation sous cadenas la plus récente.
-  void _watchAdForLatest() {
-    final senders = _lockedSenders;
-    if (senders.isEmpty) return;
-    final p = senders.first;
-    unawaited(openWithAd(context, _myId, p.id, () {
-      if (!mounted) return;
-      setState(() => _lockedIds = {..._lockedIds}..remove(p.id));
-      unawaited(_openThread(p));
-    }));
   }
 
   bool _isLocked(RemoteProfile p) =>
