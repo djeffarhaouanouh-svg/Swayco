@@ -32,6 +32,29 @@ void main() {
     );
   });
 
+  test('emojis et display_name_changed_at restent absentes', () {
+    // Incident réel, 2026-11-29 : ces deux colonnes figuraient dans la liste,
+    // leurs migrations existent au dépôt, mais n'ont JAMAIS été appliquées en
+    // production. Un select() nu les ignorait en silence ; une liste nommée
+    // qui les cite fait échouer TOUTE la requête en 400 — Discover entier est
+    // tombé en production le temps du correctif.
+    //
+    // Un test local ne peut jamais garantir qu'une colonne existe en base
+    // réelle : les migrations de ce dépôt ne sont pas la source de vérité
+    // (voir supabase/README.md). Ce test documente le piège plutôt que de
+    // prétendre le résoudre. Avant de réintroduire l'une de ces colonnes,
+    // vérifier contre la base réelle :
+    //   curl ".../rest/v1/profiles?select=emojis&limit=0" -H "apikey: ..."
+    for (final pending in ['emojis', 'display_name_changed_at']) {
+      expect(
+        cols(),
+        isNot(contains(pending)),
+        reason: '$pending : vérifier qu\'elle existe en base AVANT de la '
+            'réajouter (migration non appliquée au 2026-11-29)',
+      );
+    }
+  });
+
   test('aucune colonne sensible ne se glisse dans la liste', () {
     // `email_notifications` est un booléen de préférence, pas une adresse :
     // il a sa place. On vise les colonnes qui porteraient une donnée
