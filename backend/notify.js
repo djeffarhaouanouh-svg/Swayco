@@ -250,22 +250,176 @@ function withActorFlag(payload, flag) {
   return { ...payload, body: `${payload.body || ''} ${flag}`.trim() };
 }
 
-// Notification d'un message sous cadenas (voir MessageLock dans l'app) :
-// [titre, texte].
-const LOCKED_MESSAGE = {
-  fr: ['Nouveau message 💬', 'Quelqu’un t’a écrit'],
-  en: ['New message 💬', 'Someone wrote to you'],
-  es: ['Nuevo mensaje 💬', 'Alguien te ha escrito'],
-  de: ['Neue Nachricht 💬', 'Jemand hat dir geschrieben'],
-  it: ['Nuovo messaggio 💬', 'Qualcuno ti ha scritto'],
-  pt: ['Nova mensagem 💬', 'Alguém escreveu-te'],
-  nl: ['Nieuw bericht 💬', 'Iemand heeft je geschreven'],
-  ar: ['رسالة جديدة 💬', 'شخص ما كتب إليك'],
-  ru: ['Новое сообщение 💬', 'Кто-то тебе написал'],
-  zh: ['新消息 💬', '有人给你发了消息'],
-  ja: ['新着メッセージ 💬', '誰かからメッセージが届きました'],
-  ko: ['새 메시지 💬', '누군가 메시지를 보냈어요'],
+// Notifications qui ne disent pas qui : un like, et un message sous cadenas
+// (voir MessageLock dans l'app). « Une Française vous a liké 🇫🇷 ».
+const ANON_TITLE = {
+  like: {
+    fr: 'Nouveau like ❤️',
+    en: 'New like ❤️',
+    es: 'Nuevo me gusta ❤️',
+    de: 'Neues Like ❤️',
+    it: 'Nuovo like ❤️',
+    pt: 'Novo gosto ❤️',
+    nl: 'Nieuwe like ❤️',
+    ar: 'إعجاب جديد ❤️',
+    ru: 'Новый лайк ❤️',
+    zh: '新的赞 ❤️',
+    ja: '新しいいいね ❤️',
+    ko: '새 좋아요 ❤️',
+  },
+  message: {
+    fr: 'Nouveau message 💬',
+    en: 'New message 💬',
+    es: 'Nuevo mensaje 💬',
+    de: 'Neue Nachricht 💬',
+    it: 'Nuovo messaggio 💬',
+    pt: 'Nova mensagem 💬',
+    nl: 'Nieuw bericht 💬',
+    ar: 'رسالة جديدة 💬',
+    ru: 'Новое сообщение 💬',
+    zh: '新消息 💬',
+    ja: '新着メッセージ 💬',
+    ko: '새 메시지 💬',
+  },
 };
+// Quand la nationalité ou la langue ne permet pas de la dire.
+const ANON_SOMEONE = {
+  like: {
+    fr: 'Quelqu’un vous a liké',
+    en: 'Someone liked you',
+    es: 'A alguien le gustas',
+    de: 'Jemand hat dich gelikt',
+    it: 'A qualcuno piaci',
+    pt: 'Alguém gostou de ti',
+    nl: 'Iemand vindt je leuk',
+    ar: 'أعجب بك شخص ما',
+    ru: 'Ты кому-то нравишься',
+    zh: '有人赞了你',
+    ja: '誰かがあなたをいいねしました',
+    ko: '누군가 회원님을 좋아해요',
+  },
+  message: {
+    fr: 'Quelqu’un t’a écrit un message',
+    en: 'Someone sent you a message',
+    es: 'Alguien te ha escrito un mensaje',
+    de: 'Jemand hat dir eine Nachricht geschrieben',
+    it: 'Qualcuno ti ha scritto un messaggio',
+    pt: 'Alguém escreveu-te uma mensagem',
+    nl: 'Iemand heeft je een bericht gestuurd',
+    ar: 'شخص ما أرسل لك رسالة',
+    ru: 'Тебе кто-то написал',
+    zh: '有人给你发了消息',
+    ja: '誰かからメッセージが届きました',
+    ko: '누군가 메시지를 보냈어요',
+  },
+};
+// Pays (libellé de `profiles.country`) -> [fr homme, fr femme, en, ja].
+const DEMONYMS = {
+  'France': ['Français', 'Française', 'French', 'フランス人'],
+  'Belgique': ['Belge', 'Belge', 'Belgian', 'ベルギー人'],
+  'Suisse': ['Suisse', 'Suisse', 'Swiss', 'スイス人'],
+  'Canada': ['Canadien', 'Canadienne', 'Canadian', 'カナダ人'],
+  'États-Unis': ['Américain', 'Américaine', 'American', 'アメリカ人'],
+  'Royaume-Uni': ['Britannique', 'Britannique', 'British', 'イギリス人'],
+  'Espagne': ['Espagnol', 'Espagnole', 'Spanish', 'スペイン人'],
+  'Portugal': ['Portugais', 'Portugaise', 'Portuguese', 'ポルトガル人'],
+  'Italie': ['Italien', 'Italienne', 'Italian', 'イタリア人'],
+  'Allemagne': ['Allemand', 'Allemande', 'German', 'ドイツ人'],
+  'Pays-Bas': ['Néerlandais', 'Néerlandaise', 'Dutch', 'オランダ人'],
+  'Mexique': ['Mexicain', 'Mexicaine', 'Mexican', 'メキシコ人'],
+  'Argentine': ['Argentin', 'Argentine', 'Argentine', 'アルゼンチン人'],
+  'Colombie': ['Colombien', 'Colombienne', 'Colombian', 'コロンビア人'],
+  'Brésil': ['Brésilien', 'Brésilienne', 'Brazilian', 'ブラジル人'],
+  'Maroc': ['Marocain', 'Marocaine', 'Moroccan', 'モロッコ人'],
+  'Algérie': ['Algérien', 'Algérienne', 'Algerian', 'アルジェリア人'],
+  'Tunisie': ['Tunisien', 'Tunisienne', 'Tunisian', 'チュニジア人'],
+  'Sénégal': ['Sénégalais', 'Sénégalaise', 'Senegalese', 'セネガル人'],
+  "Côte d'Ivoire": ['Ivoirien', 'Ivoirienne', 'Ivorian', 'コートジボワール人'],
+  'Angola': ['Angolais', 'Angolaise', 'Angolan', 'アンゴラ人'],
+  'Égypte': ['Égyptien', 'Égyptienne', 'Egyptian', 'エジプト人'],
+  'Arabie Saoudite': ['Saoudien', 'Saoudienne', 'Saudi', 'サウジアラビア人'],
+  'Émirats arabes unis': ['Émirati', 'Émiratie', 'Emirati', 'アラブ首長国連邦の'],
+  'Turquie': ['Turc', 'Turque', 'Turkish', 'トルコ人'],
+  'Russie': ['Russe', 'Russe', 'Russian', 'ロシア人'],
+  'Chine': ['Chinois', 'Chinoise', 'Chinese', '中国人'],
+  'Japon': ['Japonais', 'Japonaise', 'Japanese', '日本人'],
+  'Corée du Sud': ['Coréen', 'Coréenne', 'Korean', '韓国人'],
+  'Inde': ['Indien', 'Indienne', 'Indian', 'インド人'],
+  'Australie': ['Australien', 'Australienne', 'Australian', 'オーストラリア人'],
+  'Luxembourg': ['Luxembourgeois', 'Luxembourgeoise', 'Luxembourgish', 'ルクセンブルク人'],
+  'Islande': ['Islandais', 'Islandaise', 'Icelandic', 'アイスランド人'],
+  'Norvège': ['Norvégien', 'Norvégienne', 'Norwegian', 'ノルウェー人'],
+  'Suède': ['Suédois', 'Suédoise', 'Swedish', 'スウェーデン人'],
+  'Danemark': ['Danois', 'Danoise', 'Danish', 'デンマーク人'],
+  'Finlande': ['Finlandais', 'Finlandaise', 'Finnish', 'フィンランド人'],
+  'Irlande': ['Irlandais', 'Irlandaise', 'Irish', 'アイルランド人'],
+  'Pologne': ['Polonais', 'Polonaise', 'Polish', 'ポーランド人'],
+  'Ukraine': ['Ukrainien', 'Ukrainienne', 'Ukrainian', 'ウクライナ人'],
+  'Grèce': ['Grec', 'Grecque', 'Greek', 'ギリシャ人'],
+  'Philippines': ['Philippin', 'Philippine', 'Filipino', 'フィリピン人'],
+};
+
+/** La phrase, dans la langue [lang], pour quelqu'un de [country] / [gender]. */
+function anonymousBody(kind, lang, country, gender) {
+  const d = DEMONYMS[String(country || '').trim()];
+  const g = String(gender || '').trim().toLowerCase();
+  const flag = flagEmoji(COUNTRY_ISO2[String(country || '').trim()]);
+  let text = ANON_SOMEONE[kind][lang] || ANON_SOMEONE[kind].en;
+  if (d && (g === 'f' || g === 'm')) {
+    const woman = g === 'f';
+    if (lang === 'fr') {
+      const who = woman ? `Une ${d[1]}` : `Un ${d[0]}`;
+      text = kind === 'like' ? `${who} vous a liké` : `${who} t’a écrit un message`;
+    } else if (lang === 'en') {
+      const noun = woman ? 'woman' : 'man';
+      const article = /^[AEIOU]/.test(d[2]) ? 'An' : 'A';
+      text = kind === 'like'
+        ? `${article} ${d[2]} ${noun} liked you`
+        : `${article} ${d[2]} ${noun} sent you a message`;
+    } else if (lang === 'ja') {
+      const who = d[3] + (woman ? '女性' : '男性');
+      text = kind === 'like'
+        ? `${who}があなたをいいねしました`
+        : `${who}からメッセージが届きました`;
+    }
+  }
+  return flag ? `${text} ${flag}` : text;
+}
+
+/** [payload] réécrit sans nom ni photo, d'après le profil de l'expéditeur. */
+async function anonymise(sb, payload, kind, lang) {
+  const { data } = await sb
+    .from('profiles')
+    .select('country, gender')
+    .eq('id', actorIdFromPayload(payload))
+    .maybeSingle();
+  return {
+    ...payload,
+    title: ANON_TITLE[kind][lang] || ANON_TITLE[kind].en,
+    body: anonymousBody(kind, lang, data && data.country, data && data.gender),
+    image: '',
+    locked: true,
+  };
+}
+
+/** Un like (le cœur) : « Une Française vous a liké 🇫🇷 », sans nom ni photo.
+ *  Une demande d'ami garde le sien. */
+async function anonymousLike(sb, recipientUid, payload) {
+  if (payload.type !== 'friend_request') return payload;
+  if ((payload.data || {}).kind === 'friend') return payload;
+  if (!actorIdFromPayload(payload)) return payload;
+  try {
+    const { data: me } = await sb
+      .from('profiles')
+      .select('language')
+      .eq('id', recipientUid)
+      .maybeSingle();
+    const lang = String((me && me.language) || '').slice(0, 2).toLowerCase();
+    return await anonymise(sb, payload, 'like', lang);
+  } catch (_) {
+    return payload;
+  }
+}
 
 /**
  * Quelqu'un qui n'est pas son ami écrit à un homme sans Pro qui ne lui a jamais
@@ -298,8 +452,7 @@ async function lockedMessage(sb, recipientUid, payload) {
       .limit(1);
     if (friends.error || (friends.data || []).length > 0) return payload;
     const lang = String(me.language || '').slice(0, 2).toLowerCase();
-    const [title, body] = LOCKED_MESSAGE[lang] || LOCKED_MESSAGE.en;
-    return { ...payload, title, body, image: '', locked: true };
+    return await anonymise(sb, payload, 'message', lang);
   } catch (_) {
     return payload;
   }
@@ -362,6 +515,7 @@ async function notifyUser(recipientUid, payload) {
   const wp = webPush();
   const fcm = firebaseMessaging();
   payload = await lockedMessage(sb, recipientUid, payload);
+  payload = await anonymousLike(sb, recipientUid, payload);
   const imageUrl = await resolveActorImage(sb, payload);
   const flag = await resolveActorFlag(sb, payload, recipientUid);
   const flagged = withActorFlag(payload, flag);
@@ -608,4 +762,8 @@ function scheduleNotify(recipientUid, payload, { delaySeconds, friendshipId }, d
   return true;
 }
 
-module.exports = { notifyUser, scheduleNotify, _test: { heldCount: () => _held } };
+module.exports = {
+  notifyUser,
+  scheduleNotify,
+  _test: { heldCount: () => _held, anonymousBody, anonymousLike },
+};
