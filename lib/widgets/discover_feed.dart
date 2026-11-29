@@ -19,7 +19,9 @@ import 'discover_ad_card.dart';
 import 'feed_snap.dart';
 import 'interest_chip.dart' show interestPillText;
 import 'round_flag.dart';
+import 'discover_voice_mini.dart';
 import 'sparkles.dart';
+import 'voice_intro_player.dart';
 
 /// Une carte du fil : la personne et ses photos (au moins une).
 typedef FeedEntry = ({RemoteProfile profile, List<String> photos});
@@ -151,6 +153,7 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
   void _openComposer(FeedEntry entry, int item) {
     final p = entry.profile;
     if (_writing != null) return;
+    VoiceIntroPlayer.stopActive();
     HapticFeedback.selectionClick();
     final viewport = _viewportKey.currentContext?.findRenderObject();
     final card = _cardKeys[p.id]?.currentContext?.findRenderObject();
@@ -344,6 +347,9 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
                 onNotification: (n) {
                   if (n.depth != 0 || n.metrics.axis != Axis.vertical) {
                     return false;
+                  }
+                  if (n is ScrollStartNotification) {
+                    VoiceIntroPlayer.stopActive();
                   }
                   if (n is ScrollStartNotification && n.dragDetails != null) {
                     _snap.dragStarted(n.metrics);
@@ -668,25 +674,28 @@ class _FeedCard extends StatelessWidget {
             // En écrivant, un toucher ne fait que fermer le clavier.
             onSideTap: writing ? null : onTap,
             badges: !writing,
+            // On peut faire défiler les photos en partant du texte : seul le
+            // lecteur audio prend le toucher.
             overlay: Positioned.fill(
-              // On peut faire défiler les photos en partant du texte.
-              child: IgnorePointer(
-                child: Stack(
-                  children: [
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: 16,
+                    // La place de l'éventail, quand il y en a un.
+                    right: !writing && entry.photos.length > 1 ? 76 : 16,
+                    // Au-dessus des boutons qui chevauchent le bas.
+                    bottom: writing
+                        ? 14
+                        // La zone tactile du lecteur déborde de 7 sous lui.
+                        : (entry.profile.hasVoiceIntro ? 35 : 42),
+                    child: _CardInfo(profile: entry.profile, chips: !writing),
+                  ),
+                  // « Il y a d'autres photos ».
+                  if (!writing && entry.photos.length > 1)
                     Positioned(
-                      left: 16,
-                      // La place de l'éventail, quand il y en a un.
-                      right: !writing && entry.photos.length > 1 ? 76 : 16,
-                      // Au-dessus des boutons qui chevauchent le bas.
-                      bottom: writing ? 14 : 42,
-                      child:
-                          _CardInfo(profile: entry.profile, chips: !writing),
-                    ),
-                    // « Il y a d'autres photos ».
-                    if (!writing && entry.photos.length > 1)
-                      Positioned(
-                        right: 12,
-                        bottom: 56,
+                      right: 12,
+                      bottom: 56,
+                      child: IgnorePointer(
                         child: SizedBox(
                           width: 66 * _kFanScale,
                           height: 78 * _kFanScale,
@@ -695,8 +704,8 @@ class _FeedCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -1108,7 +1117,8 @@ class _CardInfo extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        IgnorePointer(
+          child: Row(
           children: [
             Flexible(
               child: Text(
@@ -1143,10 +1153,11 @@ class _CardInfo extends StatelessWidget {
               ),
             ],
           ],
-        ),
+        )),
         if (country.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Row(
+          IgnorePointer(
+            child: Row(
             children: [
               RoundFlag(country: country, language: p.language, size: 23),
               const SizedBox(width: 7),
@@ -1164,11 +1175,15 @@ class _CardInfo extends StatelessWidget {
                 ),
               ),
             ],
-          ),
+          )),
         ],
-        if (chips && labels.isNotEmpty) ...[
+        // Une présentation vocale remplace les pastilles d'intérêts.
+        if (chips && p.hasVoiceIntro) ...[
+          const SizedBox(height: 1),
+          DiscoverVoiceMini(profile: p),
+        ] else if (chips && labels.isNotEmpty) ...[
           const SizedBox(height: 8),
-          _ChipRow(labels: labels),
+          IgnorePointer(child: _ChipRow(labels: labels)),
         ],
       ],
     );

@@ -1302,6 +1302,7 @@ abstract final class AppStrings {
     'night_call_body': 'Il est {time} là-bas. Laisse-lui un message, il sera lu à son réveil.',
     'night_call_write': 'Envoyer un message',
     'night_call_anyway': 'Appeler quand même',
+    'voice_intro_listen_to': 'Écouter la présentation de {name}',
     'login_err_generic': 'Une erreur est survenue. Réessaie dans un instant.',
     'friend_limit_week': 'Tu as atteint ta limite de nouvelles personnes pour cette semaine. Passe à Pro pour en ajouter sans limite.',
     'login_check_inbox':
@@ -2647,6 +2648,7 @@ abstract final class AppStrings {
     'night_call_body': 'It’s {time} over there. Leave a message, it will be read on waking up.',
     'night_call_write': 'Send a message',
     'night_call_anyway': 'Call anyway',
+    'voice_intro_listen_to': 'Listen to {name}’s intro',
     'login_err_generic': 'Something went wrong. Please try again in a moment.',
     'friend_limit_week': 'You\'ve reached this week\'s limit for new connections. Go Pro to add more without limits.',
     'login_check_inbox': 'Check your inbox — we sent you a confirmation link.',
@@ -4044,6 +4046,7 @@ abstract final class AppStrings {
     'night_call_body': 'Allí son las {time}. Deja un mensaje, lo leerá al despertar.',
     'night_call_write': 'Enviar un mensaje',
     'night_call_anyway': 'Llamar de todos modos',
+    'voice_intro_listen_to': 'Escuchar la presentación de {name}',
     'login_err_generic': 'Algo salió mal. Inténtalo de nuevo en un momento.',
     'friend_limit_week': 'Has alcanzado el límite de nuevas conexiones de esta semana. Pásate a Pro para añadir más sin límite.',
     'login_check_inbox':
@@ -5381,6 +5384,7 @@ abstract final class AppStrings {
     'night_call_body': 'Dort ist es {time}. Schreib eine Nachricht, sie wird beim Aufwachen gelesen.',
     'night_call_write': 'Nachricht senden',
     'night_call_anyway': 'Trotzdem anrufen',
+    'voice_intro_listen_to': 'Vorstellung von {name} anhören',
     'login_err_generic': 'Etwas ist schiefgelaufen. Versuche es gleich noch einmal.',
     'friend_limit_week': 'Du hast das Limit für neue Kontakte in dieser Woche erreicht. Mit Pro kannst du unbegrenzt weitere hinzufügen.',
     'login_check_inbox':
@@ -6723,6 +6727,7 @@ abstract final class AppStrings {
     'night_call_body': 'Lì sono le {time}. Lascia un messaggio, lo leggerà al risveglio.',
     'night_call_write': 'Invia un messaggio',
     'night_call_anyway': 'Chiama comunque',
+    'voice_intro_listen_to': 'Ascolta la presentazione di {name}',
     'login_err_generic': 'Qualcosa è andato storto. Riprova tra un attimo.',
     'friend_limit_week': 'Hai raggiunto il limite di nuove connessioni di questa settimana. Passa a Pro per aggiungerne senza limiti.',
     'login_check_inbox':
@@ -8065,6 +8070,7 @@ abstract final class AppStrings {
     'night_call_body': 'Lá são {time}. Deixa uma mensagem, será lida ao acordar.',
     'night_call_write': 'Enviar mensagem',
     'night_call_anyway': 'Ligar mesmo assim',
+    'voice_intro_listen_to': 'Ouvir a apresentação de {name}',
     'login_err_generic': 'Ocorreu um erro. Tenta de novo daqui a pouco.',
     'friend_limit_week': 'Atingiste o limite de novas ligações desta semana. Passa ao Pro para adicionar sem limites.',
     'login_check_inbox':
@@ -9365,6 +9371,7 @@ abstract final class AppStrings {
     'night_call_body': 'Lá são {time}. Deixe uma mensagem, ela será lida ao acordar.',
     'night_call_write': 'Enviar mensagem',
     'night_call_anyway': 'Ligar mesmo assim',
+    'voice_intro_listen_to': 'Ouvir a apresentação de {name}',
     'login_err_generic': 'Algo deu errado. Tente de novo em instantes.',
     'friend_limit_week': 'Você atingiu o limite de novas conexões desta semana. Assine o Pro para adicionar sem limites.',
     'login_check_inbox': 'Verifique sua caixa de entrada — enviamos um link de confirmação para você.',
@@ -10701,6 +10708,7 @@ abstract final class AppStrings {
     'night_call_body': 'Daar is het {time}. Stuur een bericht, dat wordt na het wakker worden gelezen.',
     'night_call_write': 'Bericht sturen',
     'night_call_anyway': 'Toch bellen',
+    'voice_intro_listen_to': 'Luister naar de intro van {name}',
     'login_err_generic': 'Er ging iets mis. Probeer het zo meteen opnieuw.',
     'friend_limit_week': 'Je hebt de limiet voor nieuwe contacten van deze week bereikt. Ga naar Pro om onbeperkt toe te voegen.',
     'login_check_inbox':
@@ -12028,6 +12036,7 @@ abstract final class AppStrings {
     'night_call_body': 'الساعة هناك {time}. اترك رسالة وستُقرأ عند الاستيقاظ.',
     'night_call_write': 'إرسال رسالة',
     'night_call_anyway': 'اتصل على أي حال',
+    'voice_intro_listen_to': 'استمع إلى تعريف {name}',
     'login_err_generic': 'حدث خطأ ما. حاول مجددًا بعد قليل.',
     'friend_limit_week': 'وصلت إلى حد الأصدقاء الجدد لهذا الأسبوع. اشترك في Pro للإضافة دون حدود.',
     'login_check_inbox': 'تحقق من صندوق الوارد — أرسلنا لك رابط تأكيد.',
@@ -13367,6 +13376,7 @@ abstract final class AppStrings {
     'night_call_body': 'Там сейчас {time}. Оставь сообщение — его прочтут после пробуждения.',
     'night_call_write': 'Написать сообщение',
     'night_call_anyway': 'Всё равно позвонить',
+    'voice_intro_listen_to': 'Послушать представление: {name}',
     'login_err_generic': 'Что-то пошло не так. Попробуй ещё раз чуть позже.',
     'friend_limit_week': 'Ты достиг недельного лимита новых знакомств. Оформи Pro, чтобы добавлять без ограничений.',
     'login_check_inbox':
@@ -14657,6 +14667,7 @@ abstract final class AppStrings {
     'night_call_body': '那边现在是 {time}。留条消息吧，对方醒来就能看到。',
     'night_call_write': '发送消息',
     'night_call_anyway': '仍要呼叫',
+    'voice_intro_listen_to': '听 {name} 的自我介绍',
     'login_err_generic': '出了点问题，请稍后再试。',
     'friend_limit_week': '你已达到本周新增好友的上限。升级 Pro 即可不限数量添加。',
     'login_check_inbox': '请查收邮箱 — 我们已向你发送了一个确认链接。',
@@ -15951,6 +15962,7 @@ abstract final class AppStrings {
     'night_call_body': '現地は{time}です。メッセージを残せば、起きたときに読まれます。',
     'night_call_write': 'メッセージを送る',
     'night_call_anyway': 'それでも通話する',
+    'voice_intro_listen_to': '{name}さんの自己紹介を聞く',
     'login_err_generic': '問題が発生しました。しばらくしてからもう一度お試しください。',
     'friend_limit_week': '今週の新しいつながりの上限に達しました。Proにすると無制限に追加できます。',
     'login_check_inbox': '受信トレイを確認してください — 確認リンクを送信しました。',
@@ -17240,6 +17252,7 @@ abstract final class AppStrings {
     'night_call_body': '그곳은 지금 {time}이에요. 메시지를 남기면 일어나서 읽을 거예요.',
     'night_call_write': '메시지 보내기',
     'night_call_anyway': '그래도 전화하기',
+    'voice_intro_listen_to': '{name}님의 소개 듣기',
     'login_err_generic': '문제가 생겼어요. 잠시 후 다시 시도해 주세요.',
     'friend_limit_week': '이번 주 새 인연 추가 한도에 도달했어요. Pro로 업그레이드하면 제한 없이 추가할 수 있어요.',
     'login_check_inbox': '받은편지함을 확인하세요 — 확인 링크를 보내드렸어요.',

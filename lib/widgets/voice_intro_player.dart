@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/app_strings.dart';
 import '../services/voice_clip.dart';
 import '../theme/swayco_theme.dart';
+import 'voice_note_player.dart';
 
 const Color _kInk = Color(0xFF04123A);
 const Color _kBlue = Color(0xFF1F5EFF);
@@ -15,6 +16,9 @@ const List<double> _kBars = [
   8, 14, 10, 20, 13, 24, 16, 10, 18, 26, 14, 9, 17, 22, 12, 8, 14, 10, 18, 12,
 ];
 
+/// Ce qu'un habillage a besoin de savoir.
+typedef VoiceIntroState = ({bool playing, bool loading, Duration total});
+
 /// Le lecteur d'une présentation vocale. [compact] : la petite pilule de la
 /// carte Discover ; sinon celle du profil. Une seule joue à la fois.
 class VoiceIntroPlayer extends StatefulWidget {
@@ -23,7 +27,15 @@ class VoiceIntroPlayer extends StatefulWidget {
     required this.url,
     required this.durationMs,
     this.compact = false,
+    this.builder,
   });
+
+  /// Un autre habillage sur le même moteur (la carte Discover).
+  final Widget Function(
+    BuildContext context,
+    VoiceIntroState state,
+    VoidCallback toggle,
+  )? builder;
 
   final String url;
   final int durationMs;
@@ -52,6 +64,9 @@ class _VoiceIntroPlayerState extends State<VoiceIntroPlayer>
   bool _playing = false;
   bool _paused = false;
   bool _failed = false;
+
+  /// Entre le toucher et le premier son.
+  bool _loading = false;
   Duration _position = Duration.zero;
   Duration _total = Duration.zero;
 
@@ -93,6 +108,7 @@ class _VoiceIntroPlayerState extends State<VoiceIntroPlayer>
     _playing = false;
     _paused = false;
     _failed = false;
+    _loading = false;
     _position = Duration.zero;
     _total = Duration.zero;
   }
@@ -117,6 +133,7 @@ class _VoiceIntroPlayerState extends State<VoiceIntroPlayer>
       setState(() {
         _playing = false;
         _paused = false;
+        _loading = false;
         _position = Duration.zero;
       });
     }
@@ -128,6 +145,7 @@ class _VoiceIntroPlayerState extends State<VoiceIntroPlayer>
     if (mounted) {
       setState(() {
         _failed = true;
+        _loading = false;
         _playing = false;
         _paused = false;
       });
@@ -145,6 +163,9 @@ class _VoiceIntroPlayerState extends State<VoiceIntroPlayer>
       final other = VoiceIntroPlayer._active;
       if (other != null && other != this) other._stop();
       VoiceIntroPlayer._active = this;
+      // Un seul son à la fois : les messages vocaux se taisent aussi.
+      VoiceNotePlayer.stopActive();
+      if (mounted) setState(() => _loading = true);
       var clip = _clip;
       if (clip == null) {
         clip = VoiceIntroPlayer.clipFactory();
@@ -152,7 +173,10 @@ class _VoiceIntroPlayerState extends State<VoiceIntroPlayer>
         _subs.addAll([
           clip.playing.listen((playing) {
             if (!mounted) return;
-            setState(() => _playing = playing);
+            setState(() {
+              _playing = playing;
+              if (playing) _loading = false;
+            });
             _announce(playing);
           }),
           clip.position.listen((p) {
@@ -186,6 +210,20 @@ class _VoiceIntroPlayerState extends State<VoiceIntroPlayer>
 
   @override
   Widget build(BuildContext context) {
+    final custom = widget.builder;
+    if (custom != null) {
+      return custom(
+        context,
+        (
+          playing: _playing,
+          loading: _loading,
+          total: _total > Duration.zero
+              ? _total
+              : Duration(milliseconds: widget.durationMs),
+        ),
+        _toggle,
+      );
+    }
     final light = SC.light;
     final compact = widget.compact;
     final total = _total > Duration.zero

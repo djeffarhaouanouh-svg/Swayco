@@ -6,6 +6,7 @@ import '../services/app_strings.dart';
 import '../services/voice_clip.dart';
 import '../services/voice_heard.dart';
 import '../services/voice_wave.dart';
+import 'voice_intro_player.dart';
 
 /// Le point « pas encore écouté » d'un vocal reçu.
 const Color kVoiceUnheardDot = Color(0xFF18DDEA);
@@ -53,6 +54,12 @@ class VoiceNotePlayer extends StatefulWidget {
   /// Fabrique du lecteur audio. Les tests y mettent un faux lecteur.
   @visibleForTesting
   static VoiceClip Function() clipFactory = createVoiceClip;
+
+  /// Coupe le vocal en cours de lecture.
+  static void stopActive() {
+    final active = _VoiceNotePlayerState._active;
+    if (active != null) unawaited(active._stop());
+  }
 
   @override
   State<VoiceNotePlayer> createState() => _VoiceNotePlayerState();
@@ -130,6 +137,8 @@ class _VoiceNotePlayerState extends State<VoiceNotePlayer>
         unawaited(_active!._stop());
       }
       _active = this;
+      // Et la présentation vocale d'un profil se tait.
+      VoiceIntroPlayer.stopActive();
       widget.onPlay?.call();
       unawaited(_markHeard());
       var player = _player;
