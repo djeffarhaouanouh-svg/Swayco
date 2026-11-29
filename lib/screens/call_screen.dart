@@ -1488,7 +1488,13 @@ class _CallScreenState extends State<CallScreen> {
         _deviceVoiceTags.values.first;
   }
 
-  /// QUEL moteur de synthèse répond, et lesquels sont installés.
+  /// Identifiant du moteur Google — c'est l'engin de référence Android, celui
+  /// que l'astuce de routage d'appel ([_applyAndroidTtsRouting],
+  /// `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE`) a toujours ciblé.
+  static const String _kGoogleTtsEngine = 'com.google.android.tts';
+
+  /// QUEL moteur de synthèse répond, et lesquels sont installés — et bascule
+  /// sur celui de Google s'il existe et que ce n'est pas déjà lui.
   ///
   /// Android en accepte plusieurs, et celui par défaut n'est pas forcément le
   /// mieux fourni : un moteur constructeur à sept langues peut être devant
@@ -1496,12 +1502,32 @@ class _CallScreenState extends State<CallScreen> {
   /// « pas de voix pour l'anglais » ne disait pas s'il fallait installer une
   /// voix ou changer de moteur. Android seulement, la méthode n'existe pas
   /// ailleurs.
+  ///
+  /// EXPÉRIMENTAL, ajouté le 2026-11-30 : un test sur appareil Samsung a
+  /// montré `speak()` qui annonce un succès (`speak done`, bon volume) sans
+  /// qu'aucun son ne sorte pendant l'appel — exactement le symptôme que
+  /// [_applyAndroidTtsRouting] documente, mais qu'elle ne suffit plus à
+  /// éviter. Les moteurs constructeur (ici `com.samsung.SMT`) sont connus pour
+  /// router l'audio à leur façon, hors de l'attribut qu'on pose. Forcer
+  /// Google quand il est installé élimine cette variable sans toucher au
+  /// reste du pipeline. Non confirmé en conditions réelles : à vérifier au
+  /// prochain test, avec ce même panneau de diagnostic.
   Future<void> _logAndroidTtsEngine() async {
     try {
       final def = await _deviceTts.getDefaultEngine;
       final all = await _deviceTts.getEngines;
       final list = all is List ? all.join(", ") : '$all';
       DebugOverlay.log('tts engine=$def — installés: $list');
+      if (def != _kGoogleTtsEngine &&
+          all is List &&
+          all.contains(_kGoogleTtsEngine)) {
+        try {
+          await _deviceTts.setEngine(_kGoogleTtsEngine);
+          DebugOverlay.log('tts engine switched to Google ($def → $_kGoogleTtsEngine)');
+        } catch (e) {
+          DebugOverlay.log('tts setEngine(Google) failed: $e — stays on $def');
+        }
+      }
     } catch (e) {
       DebugOverlay.log('tts engine: lecture impossible ($e)');
     }

@@ -46,6 +46,13 @@ abstract final class DebugOverlay {
   static const int _maxOnScreenLines = 400;
   static final ValueNotifier<List<String>> lines = ValueNotifier(<String>[]);
 
+  /// Lignes qui ne doivent JAMAIS atterrir sur ce panneau, même en diagnostic.
+  /// `presence:` est un battement périodique qui liste tous les comptes en
+  /// ligne par leur prénom — un détail d'autres utilisateurs, sans aucune
+  /// valeur pour diagnostiquer l'appel, et qui n'a rien à faire sur l'écran
+  /// de la personne qui teste.
+  static final RegExp _neverOnScreen = RegExp(r'^presence:');
+
   static void log(String msg) {
     if (kReleaseMode) {
       if (_releaseSent < _maxReleaseEvents && _engineChoice.hasMatch(msg)) {
@@ -59,6 +66,7 @@ abstract final class DebugOverlay {
     } else {
       debugPrint('[DBG] $msg');
     }
+    if (_neverOnScreen.hasMatch(msg)) return;
     final ts = DateTime.now().toIso8601String().substring(11, 19);
     final next = [...lines.value, '$ts  $msg'];
     lines.value =
