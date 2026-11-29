@@ -482,6 +482,9 @@ class _PopInEmoji extends StatefulWidget {
   const _PopInEmoji({
     required this.id,
     required this.emoji,
+    // Tous les appels se contentent de la taille par défaut. Conservée : c'est
+    // l'API du widget, et la retirer figerait la taille dans le corps.
+    // ignore: unused_element_parameter
     this.fontSize = 26,
   });
 

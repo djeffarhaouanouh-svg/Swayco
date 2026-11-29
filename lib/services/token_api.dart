@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_config.dart';
 
@@ -88,10 +89,26 @@ Future<LiveKitTokenResponse> fetchLiveKitToken({
   // back up) left this `await` hanging forever — the CallKit "Accept" path
   // never threw, so it never fell through to end the call or show an error;
   // it just spun. Bound it so the caller's catch always fires eventually.
+  // The JWT binds this request to a real account. The room name alone is no
+  // secret: CallLauncher.roomNameFor() derives it from both profile ids, which
+  // every client already sees in the Discover feed, so an unauthenticated
+  // token request would let anyone compute a room and subscribe to the audio.
+  // The backend enforces that the caller is one of the two peers named in the
+  // room (see docs/SECURITY.md). Guest rooms keep using their HMAC invite
+  // instead, since by design they have no account.
+  final headers = <String, String>{'Content-Type': 'application/json'};
+  try {
+    final token = Supabase.instance.client.auth.currentSession?.accessToken;
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+  } catch (_) {
+    // Supabase not initialised (guest join screen) — no token to send.
+  }
   final res = await http
       .post(
         uri,
-        headers: const {'Content-Type': 'application/json'},
+        headers: headers,
         body: jsonEncode({
           'roomName': roomName,
           'identity': identity,

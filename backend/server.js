@@ -23,8 +23,33 @@ const {
 } = require('./stripe');
 const revenueCat = require('./revenuecat');
 const egress = require('./egress');
+const {
+  resolveCaller,
+  roomBindsToUid,
+  flagOn,
+  clampNotifyText,
+  notifyAllowed,
+  createSenderLimiter,
+} = require('./auth_gate');
+
+/** Plafond de notifications par compte vérifié (voir auth_gate.js). */
+const _notifySenderLimit = createSenderLimiter({ windowMs: 60000, max: 30 });
 
 dotenv.config();
+
+/**
+ * Passage à l'authentification obligatoire, route par route (voir
+ * backend/auth_gate.js et docs/SECURITY.md).
+ *
+ * À `0` (défaut) : un appel sans jeton est traité et journalisé, pour ne casser
+ * aucune version déjà installée. À `1` : il est refusé en 401. Poser ces
+ * drapeaux une fois le parc à jour — le journal `[auth-gate]` dit quand.
+ *
+ * Un jeton présent mais invalide est refusé quel que soit le drapeau.
+ */
+const CALL_TOKEN_REQUIRE_AUTH = flagOn(process.env.CALL_TOKEN_REQUIRE_AUTH);
+const NOTIFY_REQUIRE_AUTH = flagOn(process.env.NOTIFY_REQUIRE_AUTH);
+const TRANSLATION_REQUIRE_AUTH = flagOn(process.env.TRANSLATION_REQUIRE_AUTH);
 
 const LIVEKIT_URL = process.env.LIVEKIT_URL?.trim();
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY?.trim();
@@ -463,6 +488,11 @@ const _limLite = rateLimit({ name: 'lite', windowMs: 60000, max: 120 });
 const _limToken = rateLimit({ name: 'token', windowMs: 60000, max: 600 });
 
 const app = express();
+// CORS large, volontairement laissé tel quel. Restreindre les origines ne
+// protège que les navigateurs (une app native ne fait aucun CORS), et ce n'est
+// pas la cible de Swayco. Décision du propriétaire, 2026-11-29. Les vraies
+// protections de ces routes sont l'authentification ci-dessous, qui elle
+// s'applique à tous les clients.
 app.use(cors());
 
 // Global flood guard. Skips the Stripe webhook, which legitimately bursts from
@@ -473,6 +503,44 @@ app.use((req, res, next) => {
   if (req.path === '/api/stripe/webhook') return next();
   if (req.path === '/api/revenuecat/webhook') return next();
   return _limGlobal(req, res, next);
+});
+
+/**
+ * Identité de l'appelant sur les routes de traduction.
+ *
+ * Chacune dépense une clé de fournisseur payante (DeepSeek, OpenAI, Grok).
+ * Sans contrôle, elles servaient de passerelle de traduction et de synthèse
+ * vocale gratuite, facturée au propriétaire. Les rate-limits existants sont
+ * par IP : ils bornent le débit, pas l'accès.
+ *
+ * La liste est explicite, et non un préfixe `/translation`, à cause de
+ * `/translation/realtime/calls` : celle-là porte le secret éphémère d'OpenAI
+ * dans son en-tête `Authorization`, pas un JWT Supabase. La passer à ce
+ * contrôle la casserait.
+ */
+const TRANSLATION_GATED_PATHS = new Set([
+  '/translation/text',
+  '/translation/suggest',
+  '/translation/fix',
+  '/translation/tts',
+  '/translation/realtime/session',
+]);
+app.use(async (req, res, next) => {
+  if (req.method !== 'POST' || !TRANSLATION_GATED_PATHS.has(req.path)) {
+    return next();
+  }
+  const caller = await resolveCaller(req, {
+    sb: supabase(),
+    required: TRANSLATION_REQUIRE_AUTH,
+    route: `POST ${req.path}`,
+  });
+  if (!caller.allowed) {
+    return res.status(401).json({ error: caller.reason });
+  }
+  // Disponible pour les routes en aval (quotas, journalisation) sans les
+  // obliger à revérifier le jeton.
+  req.callerUid = caller.uid;
+  return next();
 });
 
 // Raw SDP body (not JSON) — must run before express.json().
@@ -633,6 +701,26 @@ app.post('/livekit/token', _limToken, async (req, res) => {
     const { inviteSig, inviteExp } = req.body || {};
     if (!verifyInvite(room, inviteExp, inviteSig)) {
       return res.status(403).json({ error: 'invalid_or_expired_invite' });
+    }
+  } else {
+    // Un salon `call-*` est nommé d'après les deux `profiles.id` (voir
+    // CallLauncher.roomNameFor), donc son nom est devinable par quiconque a vu
+    // les deux profils dans Discover. Sans ce contrôle, un tiers obtenait un
+    // jeton `canSubscribe` sur l'appel d'autrui et écoutait la conversation.
+    const caller = await resolveCaller(req, {
+      sb: supabase(),
+      required: CALL_TOKEN_REQUIRE_AUTH,
+      route: 'POST /livekit/token',
+    });
+    if (!caller.allowed) {
+      return res.status(401).json({ error: caller.reason });
+    }
+    // L'appelant doit être l'une des deux personnes nommées dans le salon.
+    // Vérifié dès qu'une identité est connue — y compris en mode tolérant, où
+    // un client à jour est donc déjà protégé.
+    if (caller.uid && !roomBindsToUid(room, caller.uid)) {
+      console.warn('[auth-gate] POST /livekit/token: salon étranger à l\'appelant, refusé');
+      return res.status(403).json({ error: 'room_not_yours' });
     }
   }
 
@@ -2460,14 +2548,57 @@ app.post('/api/stripe/portal', async (req, res) => {
 // Optional { delaySeconds, pendingFriendshipId }: hold the push, and drop it if
 // that friendship (a like) was withdrawn or answered meanwhile.
 app.post('/api/notify', _limLite, async (req, res) => {
+  // Une notification s'affiche sous le nom et l'icône de Swayco : sans
+  // identité de l'appelant, n'importe qui pouvait adresser n'importe quel
+  // compte avec un titre et un corps libres (hameçonnage très crédible).
+  // La console admin notifie au nom de l'équipe et n'a pas de JWT : elle
+  // présente le même secret partagé que /api/notify-official.
+  const caller = await resolveCaller(req, {
+    sb: supabase(),
+    required: NOTIFY_REQUIRE_AUTH,
+    secret: BROADCAST_SECRET,
+    route: 'POST /api/notify',
+  });
+  if (!caller.allowed) {
+    return res.status(401).json({ error: caller.reason });
+  }
   const {
     recipientUid, title, body, type, data, image, delaySeconds, pendingFriendshipId,
   } = req.body || {};
   if (!recipientUid || !title) {
     return res.status(400).json({ error: 'missing_recipient_or_title' });
   }
+  // Plafond par compte, en plus du plafond par IP : un expéditeur qui change
+  // d'adresse ne doit pas pouvoir arroser le parc.
+  if (caller.uid) {
+    const quota = _notifySenderLimit(caller.uid);
+    if (!quota.allowed) {
+      console.warn(`[auth-gate] POST /api/notify: plafond expéditeur atteint (${caller.uid})`);
+      return res.status(429).json({ error: 'rate_limited', retryAfter: quota.retryAfter });
+    }
+  }
+  // Le blocage doit tenir aussi sur l'API, pas seulement dans l'écran qui
+  // masque le bouton.
+  const perm = await notifyAllowed({
+    sb: supabase(),
+    senderUid: caller.uid,
+    recipientUid,
+  });
+  if (!perm.allowed) {
+    console.warn(`[auth-gate] POST /api/notify: refusé (${perm.reason})`);
+    return res.status(403).json({ error: perm.reason });
+  }
   try {
-    const payload = { title, body, type, data, image };
+    const payload = {
+      title: clampNotifyText(title, 120),
+      body: clampNotifyText(body, 400),
+      type,
+      // L'expéditeur vérifié écrase toute valeur fournie par le client : une
+      // notification devient attribuable, et un client ne peut pas se faire
+      // passer pour quelqu'un d'autre dans la charge utile.
+      data: caller.uid ? { ...(data || {}), senderUid: caller.uid } : data,
+      image,
+    };
     if (delaySeconds && scheduleNotify(
       recipientUid, payload, { delaySeconds, friendshipId: pendingFriendshipId },
     )) {

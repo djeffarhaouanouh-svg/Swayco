@@ -56,6 +56,7 @@ COPY backend/hostess.js ./hostess.js
 COPY backend/ai_agents.js ./ai_agents.js
 # Transcription des vocaux du chat — required by server.js (require('./voice_transcribe')).
 COPY backend/voice_transcribe.js ./voice_transcribe.js
+COPY backend/auth_gate.js ./auth_gate.js
 COPY --from=flutter-build /app/build/web ./web
 # Static legal site (Terms / Privacy / Help) — served by server.js at
 # /terms, /privacy, /help, /legal alongside the Flutter web bundle.

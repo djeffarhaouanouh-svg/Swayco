@@ -16,6 +16,60 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+
+    # ── Livraisons de design, pas du code de l'application ──────────────────
+    #
+    # La racine du dépôt accueille les maquettes livrées par l'IA de design.
+    # Certaines embarquent un mini-projet Flutter complet
+    # (« Three design directions for Swayco/flutter/lib/screens/*.dart »), avec
+    # ses propres imports et ses propres dépendances absentes du pubspec.
+    #
+    # Sans ces exclusions, `flutter analyze` remontait 565 problèmes dont 531
+    # erreurs, toutes venues de ces dossiers, et AUCUNE de `lib/`. Le garde-fou
+    # était donc inutilisable : on ne voyait pas un vrai problème dans le bruit.
+    #
+    # Les motifs à préfixe couvrent les livraisons futures ; un nouveau dossier
+    # au nom inédit doit être ajouté ici (et `flutter analyze` le dira).
+    - implementation_*/**
+    - fond*/**
+    - globe*/**
+    - popup*/**
+    - likes_*/**
+    - loader_*/**
+    - match_*/**
+    - message_*/**
+    - passeport*/**
+    - paywalls*/**
+    - profil*/**
+    - landing*/**
+    - connexion_*/**
+    - conversation_*/**
+    - bulles_*/**
+    - boost_*/**
+    - icones_*/**
+    - infos_*/**
+    - oeil_*/**
+    - sons_*/**
+    - fin_appel_*/**
+    - xxxx/**
+    - 'Three design directions for Sway/**'
+    - 'Three design directions for Swayco/**'
+    - 'Cadre image drapeau intégré/**'
+    - 'Croix et cœur personnalisé/**'
+    - 'Croix et cœur personnalisés/**'
+    - 'Redesign profil personnel/**'
+    - 'Globe 3D interactif avec filtres/**'
+
+    # Copies orphelines à la racine. Les versions vivantes sont dans lib/
+    # (`lib/theme/swayco_theme.dart`, `lib/widgets/splash_screen_animation.dart`,
+    # `lib/widgets/lottie_icon_transition.dart`) et c'est bien vers elles que
+    # pointent tous les imports : une recherche sur lib/, test/,
+    # integration_test/ et tool/ ne trouve aucun import d'un chemin racine.
+    # Candidates à la suppression, laissées en place pour l'instant.
+    - likes_page.dart
+    - swayco_theme.dart
+    - splash_screen_animation.dart
+    - lottie_icon_transition.dart
 include: package:flutter_lints/flutter.yaml
 
 linter:

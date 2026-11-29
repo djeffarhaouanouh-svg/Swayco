@@ -1,13 +1,17 @@
 // Dev verification: native OpenJTalk reading -> Dart phonemizer, on desktop.
 // Usage: dart run tool/verify_ja_openjtalk.dart <libja_openjtalk.dylib> <dictDir> <tokens.txt>
 import 'dart:io';
-import 'package:livekit_translate/swayco/speech/ja_openjtalk_ffi.dart';
+// `ja_openjtalk_ffi.dart` a été renommé `ja_reading_ffi.dart`, et la classe
+// `JaOpenJTalk` est devenue `JaReadingFrontend`. L'API est inchangée
+// (`load(dictDir, libraryPath:)`, `kana()`, `dispose()`), seul le nom bouge —
+// ce script n'avait simplement pas suivi le renommage et ne compilait plus.
+import 'package:livekit_translate/swayco/speech/ja_reading_ffi.dart';
 import 'package:livekit_translate/swayco/speech/ja_phonemizer.dart';
 
 void main(List<String> args) {
   final lib = args[0], dict = args[1], tokensPath = args[2];
   final tokens = parseTokens(File(tokensPath).readAsStringSync());
-  final oj = JaOpenJTalk.load(dict, libraryPath: lib);
+  final oj = JaReadingFrontend.load(dict, libraryPath: lib);
 
   const phrases = [
     '今日は元気ですか',

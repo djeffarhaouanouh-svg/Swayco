@@ -63,9 +63,17 @@ async function pushDecision(
       .toLowerCase();
     const table = approved ? APPROVED : REJECTED;
     const copy = table[lang] ?? table.en;
+    // `/api/notify` exige désormais une identité d'appelant : soit le JWT d'un
+    // utilisateur, soit ce secret partagé pour un appelant machine. La console
+    // notifie au nom de l'équipe et n'a pas de session utilisateur, d'où le
+    // secret — le même que `/api/notify-official` (backend/auth_gate.js).
+    const notifySecret = process.env.BROADCAST_SECRET ?? "";
     await fetch(`${base}/api/notify`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(notifySecret ? { "x-broadcast-secret": notifySecret } : {}),
+      },
       body: JSON.stringify({
         recipientUid: userId,
         title: copy.title,

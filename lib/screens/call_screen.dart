@@ -5907,6 +5907,10 @@ class _LanguageWheels extends StatefulWidget {
     required this.spokenCode,
     required this.heardCode,
     required this.onChanged,
+    // Aucun appelant ne la passe aujourd'hui. Conservée : elle fait partie de
+    // l'API de ce widget et l'écran d'appel ne se touche pas sans raison
+    // (voir CLAUDE.md).
+    // ignore: unused_element_parameter
     this.compact = false,
   });
 
@@ -6276,6 +6280,10 @@ class _CameraOffTile extends StatelessWidget {
     this.label,
     this.compact = false,
     this.muted = false,
+    // Aucun appelant ne la passe aujourd'hui (le décalage par défaut convient
+    // à toutes les dispositions actuelles). Conservée pour la même raison que
+    // `compact` dans _LanguageWheels.
+    // ignore: unused_element_parameter
     this.shift = 0,
   });
 

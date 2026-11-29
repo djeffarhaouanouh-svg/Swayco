@@ -458,6 +458,10 @@ class _ProfileScreenState extends State<ProfileScreen>
       _deviceId = await DeviceId.getOrCreate();
     }
     if (_deviceId.isEmpty) return;
+    // `DeviceId.getOrCreate()` ci-dessus est un point de suspension : l'écran
+    // peut avoir été quitté pendant son attente. Sans ce garde,
+    // `ScaffoldMessenger.of(context)` plus bas lève sur un widget démonté.
+    if (!mounted) return;
     if (!isSupabaseReady) {
       ScaffoldMessenger.of(
         context,

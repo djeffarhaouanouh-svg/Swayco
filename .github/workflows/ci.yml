@@ -1,0 +1,120 @@
+name: CI
+
+# Garde-fou avant production.
+#
+# Avant, `.github/workflows/` ne contenait que `ios-release.yml`, qui ne lance
+# ni test ni analyse : les 165 tests Flutter et les 129 tests backend
+# n'étaient jamais exécutés automatiquement. Une régression ne pouvait être
+# vue qu'à la main, écran par écran.
+#
+# Volontairement simple : deux jobs, pas de matrice, pas d'étape qui dépende
+# d'un secret. Il doit rester compréhensible et ne jamais devenir le goulot
+# d'étranglement qui pousse à le contourner.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Un push qui en annule un précédent sur la même branche : inutile de payer
+# deux fois pour un état dépassé.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # MÊME version que ios-release.yml. Le SDK global d'une machine de dev est en
+  # 3.47, mais `livekit_client 2.7.0` ne compile pas sur son Dart (voir
+  # CLAUDE.md) : tester en 3.47 ferait échouer au chargement tous les tests qui
+  # importent LiveKit. La CI doit tester ce qui est RÉELLEMENT publié.
+  FLUTTER_VERSION: 3.41.2
+
+jobs:
+  flutter:
+    name: Flutter — analyse + tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      # `build/unit_test_assets/` est régénéré par le dernier SDK qui a tourné.
+      # Sur un poste de dev où le 3.47 est passé, il contient un shader au
+      # format v2 que le moteur 3.41.2 refuse (« Unsupported runtime stages
+      # format version. Expected 1, got 2 »), et des tests sans rapport
+      # échouent. Un runner part propre, donc c'est ici une ceinture : si un
+      # jour le dossier arrive par un cache, l'erreur ne reviendra pas.
+      - name: Purger les assets de test d'un autre SDK
+        run: rm -rf build/unit_test_assets
+
+      # Les erreurs réelles ne sont pas masquées : `analysis_options.yaml`
+      # n'exclut que les dossiers de livraison de design (maquettes à la racine,
+      # avec leur propre mini-projet Flutter), jamais lib/ ni test/.
+      #
+      # `--no-fatal-infos` : les erreurs ET les warnings font échouer le job,
+      # les `info` (imports superflus, préférences de style) sont affichés sans
+      # bloquer. Sans ce réglage, `flutter analyze` sort en code 1 pour un
+      # simple `unnecessary_import` et la CI serait rouge en permanence — donc
+      # ignorée, ce qui est pire que pas de CI. Les 14 `info` restants sont
+      # cosmétiques et listés dans docs/TECHNICAL_AUDIT.md ; les warnings, eux,
+      # sont à zéro et doivent y rester.
+      - name: flutter analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: flutter test
+        run: flutter test
+
+  backend:
+    name: Backend — tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      # `npm ci` exige un lockfile cohérent ; `backend/` a le sien.
+      - name: npm ci
+        working-directory: backend
+        run: npm ci
+
+      # Les tests backend n'appellent aucun service externe (clients Supabase
+      # et fournisseurs injectés en double), donc aucun secret n'est requis.
+      - name: node --test
+        working-directory: backend
+        run: node --test
+
+  # Garde-fou de déploiement : chaque backend/*.js est copié individuellement
+  # dans le Dockerfile (aucun joker). Un nouveau module oublié passe les tests,
+  # puis fait planter le serveur au démarrage en production — /health échoue et
+  # le web reste figé sur une version périmée. Ce job attrape l'oubli.
+  dockerfile-covers-backend:
+    name: Dockerfile — chaque module backend est copié
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier les lignes COPY
+        run: |
+          missing=0
+          for f in backend/*.js; do
+            base="$(basename "$f")"
+            case "$base" in *.test.js) continue ;; esac
+            if ! grep -q "COPY backend/$base " Dockerfile; then
+              echo "::error file=Dockerfile::backend/$base n'a pas de ligne COPY dans le Dockerfile"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Ajouter la ligne manquante, sinon le serveur plantera au démarrage."
+            exit 1
+          fi
+          echo "Tous les modules backend sont copiés."

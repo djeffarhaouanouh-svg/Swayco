@@ -73,6 +73,10 @@ abstract final class NotifEnableFlow {
       await Future<void>.delayed(const Duration(milliseconds: 700));
       if (!context.mounted) return;
       await prefs.setBool(doneKey, true);
+      // Ce `setBool` est un second point de suspension après le garde
+      // ci-dessus : on revérifie juste avant d'utiliser le contexte, sinon la
+      // fenêtre s'ouvre sur un écran déjà quitté.
+      if (!context.mounted) return;
       final ok = await PermissionPriming.show(
         context,
         icon: Icons.notifications_active_rounded,

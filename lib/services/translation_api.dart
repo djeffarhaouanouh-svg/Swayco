@@ -18,6 +18,26 @@ String? _supabaseAccessToken() {
   }
 }
 
+/// JSON headers carrying the signed-in user's JWT when there is one.
+///
+/// Every `/translation/*` route spends a paid provider key (DeepSeek, OpenAI,
+/// Grok). Without a caller identity the backend cannot tell a user from a
+/// stranger using it as a free translation gateway, so the token travels with
+/// each call. Guests and the web preview still get `null` here — the backend
+/// decides whether to accept that (see `TRANSLATION_REQUIRE_AUTH`), so an
+/// already-installed app keeps working until the flag is turned on.
+Map<String, String> _jsonAuthHeaders({String charset = ''}) {
+  final headers = <String, String>{
+    'Content-Type':
+        charset.isEmpty ? 'application/json' : 'application/json; $charset',
+  };
+  final token = _supabaseAccessToken();
+  if (token != null && token.isNotEmpty) {
+    headers['Authorization'] = 'Bearer $token';
+  }
+  return headers;
+}
+
 class TranslationApiException implements Exception {
   TranslationApiException(this.message, {this.statusCode});
   final String message;
@@ -327,7 +347,7 @@ Future<String> fetchTextTranslation({
     }
     final res = await http.post(
       uri,
-      headers: const {'Content-Type': 'application/json'},
+      headers: _jsonAuthHeaders(),
       body: jsonEncode(body),
     );
     if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -359,7 +379,7 @@ Future<List<String>> fetchReplySuggestions({
     final res = await http
         .post(
           Uri.parse(base),
-          headers: const {'Content-Type': 'application/json'},
+          headers: _jsonAuthHeaders(),
           body: jsonEncode({
             'lang': lang,
             'history': history.map((h) => h.toJson()).toList(),
@@ -482,7 +502,7 @@ Future<TranscriptFix> fetchTranscriptFix({
       // charset spelled out on purpose. Non-ASCII source languages are the whole
       // point of this route, and a transport that mangles them does not fail
       // loudly — the model receives mojibake, cannot read it, and declines.
-      headers: const {'Content-Type': 'application/json; charset=utf-8'},
+      headers: _jsonAuthHeaders(charset: 'charset=utf-8'),
       body: jsonEncode(body),
     );
     if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -559,7 +579,7 @@ Future<TranscriptFix> fetchTranscriptFixStream({
     if (ctx.isNotEmpty) body['context'] = ctx;
 
     final req = http.Request('POST', _translationUri('/translation/fix'))
-      ..headers['Content-Type'] = 'application/json; charset=utf-8'
+      ..headers.addAll(_jsonAuthHeaders(charset: 'charset=utf-8'))
       ..body = jsonEncode(body);
     final resp = await client.send(req).timeout(const Duration(seconds: 30));
     if (resp.statusCode < 200 || resp.statusCode >= 300) {

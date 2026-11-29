@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_config.dart';
 
@@ -41,6 +42,28 @@ abstract final class PushDispatcher {
     return Uri.parse('$b$path');
   }
 
+  /// Headers for a notify call, carrying the signed-in user's JWT when there
+  /// is one.
+  ///
+  /// `POST /api/notify` delivers a push that shows up under the Swayco name
+  /// and icon, so the backend has to know who asked for it — otherwise anyone
+  /// can address any account (see docs/SECURITY.md). Guests and a not-yet
+  /// restored session still send no token; the backend decides whether to
+  /// accept that (`NOTIFY_REQUIRE_AUTH`), so an already-installed app keeps
+  /// notifying until the flag is turned on.
+  static Map<String, String> _authHeaders() {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    try {
+      final token = Supabase.instance.client.auth.currentSession?.accessToken;
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+    } catch (_) {
+      // Supabase not initialised yet — send the call unauthenticated.
+    }
+    return headers;
+  }
+
   /// With [delaySeconds] AND [pendingFriendshipId] the backend holds the push
   /// and sends it only if that friendship (a like) is still pending by then —
   /// so a like taken back in the meantime never notifies. The wait is on the
@@ -61,7 +84,7 @@ abstract final class PushDispatcher {
       await http
           .post(
             _apiUri('/api/notify'),
-            headers: const {'Content-Type': 'application/json'},
+            headers: _authHeaders(),
             body: jsonEncode({
               'recipientUid': recipientUid,
               'title': title,

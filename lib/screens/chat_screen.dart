@@ -1251,6 +1251,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// the call's waiting room. Whoever opens the link joins with no account;
   /// the host (the caller) is the one billed for the call. Restored from
   /// 5c13f6c for the "Appelle n'importe qui" banner.
+  ///
+  /// Actuellement sans appelant : la bannière qui l'ouvrait n'est plus
+  /// affichée. Gardé volontairement — c'est une fonctionnalité en sommeil, pas
+  /// du code mort : le flux d'invitation d'invité (`/invite/create`, les salons
+  /// `guest-*` et leur signature HMAC) est complet et toujours en service côté
+  /// backend. Rebrancher la bannière suffit à la réactiver.
+  // ignore: unused_element
   Future<void> _shareCallInvite() async {
     if (_creatingInvite) return;
     setState(() => _creatingInvite = true);
