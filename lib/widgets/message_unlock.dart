@@ -26,7 +26,7 @@ Future<void> showMessageUnlockSheet(
     senders: senders,
     onWatchAd: () {
       watching = true;
-      unawaited(_openWithAd(context, myId, peerId, onUnlocked));
+      unawaited(openWithAd(context, myId, peerId, onUnlocked));
     },
   );
   // Fermée après un achat : tout est ouvert.
@@ -35,7 +35,7 @@ Future<void> showMessageUnlockSheet(
 
 /// Pub vue jusqu'au bout : la conversation s'ouvre. Pas de pub disponible : un
 /// message, rien n'est ouvert.
-Future<void> _openWithAd(
+Future<void> openWithAd(
   BuildContext context,
   String myId,
   String peerId,

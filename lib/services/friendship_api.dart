@@ -65,6 +65,9 @@ class Friendship {
   String peerOf(String meId) => requester == meId ? addressee : requester;
 }
 
+/// Ce que la page Activité remonte dans le temps.
+const Duration kActivityWindow = Duration(days: 7);
+
 abstract final class FriendshipApi {
   static SupabaseClient get _c => Supabase.instance.client;
 
@@ -132,6 +135,9 @@ abstract final class FriendshipApi {
         .select()
         .eq('addressee', meId)
         .inFilter('status', ['pending', 'accepted'])
+        // Au-delà de sept jours, la page ne les montre plus.
+        .gte('created_at',
+            DateTime.now().toUtc().subtract(kActivityWindow).toIso8601String())
         .order('created_at', ascending: false)
         .limit(100);
     final friendships = (rows as List)

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'friendship_api.dart' show kActivityWindow;
 import 'supabase_service.dart';
 
 /// Tracks the count of pending friend requests addressed TO the local
@@ -37,8 +38,14 @@ abstract final class FriendRequestUnread {
 
   static void _onRows(List<Map<String, dynamic>> rows) {
     var n = 0;
+    // La pastille ne compte que ce que la page Activité montre.
+    final since = DateTime.now().toUtc().subtract(kActivityWindow);
     for (final r in rows) {
-      if ((r['status']?.toString() ?? '') == 'pending') n++;
+      final at = DateTime.tryParse(r['created_at']?.toString() ?? '');
+      if ((r['status']?.toString() ?? '') == 'pending' &&
+          (at == null || at.isAfter(since))) {
+        n++;
+      }
     }
     if (n != count.value) count.value = n;
   }

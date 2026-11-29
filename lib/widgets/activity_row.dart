@@ -20,8 +20,8 @@ String activityAge(DateTime? at, {DateTime? now}) {
 }
 
 /// Une ligne de la page Activité : « Aiko vous a demandé en ami. 2 h » avec
-/// Accepter / ✕, « Claire vous a liké. 5 h » avec « Liker », ou « Ami » quand
-/// c'est fait.
+/// Accepter / ✕, « Claire vous a liké. 5 h » avec un cœur rouge (liker en
+/// retour), ou « Ami » quand c'est fait.
 class ActivityRow extends StatelessWidget {
   const ActivityRow({
     super.key,
@@ -30,7 +30,11 @@ class ActivityRow extends StatelessWidget {
     required this.onAccept,
     required this.onReject,
     this.leaving = false,
+    this.opened = 0,
   });
+
+  /// Change à chaque ouverture de la page : le cœur rejoue son rebond.
+  final int opened;
 
   final IncomingFriendRequest item;
   final bool leaving;
@@ -69,8 +73,8 @@ class ActivityRow extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onTap: onReject,
               child: Container(
-                width: 36,
-                height: 36,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: SC.textPrimary.withValues(alpha: 0.08),
@@ -85,11 +89,7 @@ class ActivityRow extends StatelessWidget {
         ],
       );
     } else {
-      action = _Pill(
-        label: AppStrings.t('activity_like'),
-        icon: Icons.favorite_border_rounded,
-        onTap: onAccept,
-      );
+      action = _LikeBack(trigger: opened, onTap: onAccept);
     }
 
     return AnimatedOpacity(
@@ -98,7 +98,7 @@ class ActivityRow extends StatelessWidget {
       child: InkWell(
         onTap: onOpenProfile,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 9, 16, 9),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
           child: Row(
             children: [
               ProfileAvatar(
@@ -133,12 +133,96 @@ class ActivityRow extends StatelessWidget {
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      color: SC.textPrimary, fontSize: 14, height: 1.3),
+                      color: SC.textPrimary, fontSize: 13.5, height: 1.35),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               action,
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Le rond au cœur rouge : il rebondit (0 → 1,35 → 0,9 → 1,12 → 1) un quart
+/// de seconde après l'ouverture de la page.
+class _LikeBack extends StatefulWidget {
+  const _LikeBack({required this.trigger, required this.onTap});
+
+  final int trigger;
+  final VoidCallback onTap;
+
+  @override
+  State<_LikeBack> createState() => _LikeBackState();
+}
+
+class _LikeBackState extends State<_LikeBack>
+    with SingleTickerProviderStateMixin {
+  // 250 ms d'attente puis 700 ms de rebond.
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 950),
+  );
+  late final Animation<double> _scale = TweenSequence<double>([
+    TweenSequenceItem(tween: ConstantTween(0), weight: 250),
+    TweenSequenceItem(tween: Tween(begin: 0, end: 1.35), weight: 315),
+    TweenSequenceItem(tween: Tween(begin: 1.35, end: 0.9), weight: 140),
+    TweenSequenceItem(tween: Tween(begin: 0.9, end: 1.12), weight: 105),
+    TweenSequenceItem(tween: Tween(begin: 1.12, end: 1), weight: 140),
+  ]).animate(_c);
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _play();
+  }
+
+  @override
+  void didUpdateWidget(_LikeBack old) {
+    super.didUpdateWidget(old);
+    if (old.trigger != widget.trigger) _play();
+  }
+
+  void _play() {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.value = 1;
+    } else {
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: AppStrings.t('activity_like'),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: Container(
+          width: 38,
+          height: 38,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: SC.textPrimary.withValues(alpha: 0.12),
+            border: Border.all(color: SC.textPrimary.withValues(alpha: 0.25)),
+          ),
+          child: ScaleTransition(
+            scale: _scale,
+            child: const Icon(Icons.favorite_rounded,
+                size: 22, color: Color(0xFFFF3B4E)),
           ),
         ),
       ),
@@ -149,14 +233,12 @@ class ActivityRow extends StatelessWidget {
 class _Pill extends StatelessWidget {
   const _Pill({
     required this.label,
-    this.icon,
     this.filled = false,
     this.muted = false,
     this.onTap,
   });
 
   final String label;
-  final IconData? icon;
   final bool filled;
   final bool muted;
   final VoidCallback? onTap;
@@ -170,7 +252,7 @@ class _Pill extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        height: 36,
+        height: 34,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
           gradient: filled
@@ -185,19 +267,13 @@ class _Pill extends StatelessWidget {
               : Border.all(
                   color: SC.textPrimary.withValues(alpha: muted ? 0.14 : 0.2)),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 16, color: ink),
-              const SizedBox(width: 5),
-            ],
-            Text(
-              label,
-              style: TextStyle(
-                  color: ink, fontSize: 13, fontWeight: FontWeight.w800),
-            ),
-          ],
+        child: Center(
+          widthFactor: 1,
+          child: Text(
+            label,
+            style: TextStyle(
+                color: ink, fontSize: 13, fontWeight: FontWeight.w800),
+          ),
         ),
       ),
     );

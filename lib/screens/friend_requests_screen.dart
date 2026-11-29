@@ -44,6 +44,9 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
   /// Cartes en train de sortir (accepte / refuse) : elles s'effacent avant
   /// que la grille se referme.
   final Set<String> _leaving = {};
+
+  /// Compte les arrivées sur l'onglet : les cœurs rebondissent à chacune.
+  int _opened = 0;
   /// Tout ce qu'on m'a envoyé : en attente (à traiter) et accepté.
   List<IncomingFriendRequest> _items = const [];
   List<IncomingFriendRequest> get _requests => [
@@ -80,6 +83,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
   void _onNavTabChanged() {
     if (!mounted) return;
     if (NavTab.index.value == NavTab.demandes) {
+      setState(() => _opened++);
       _reload(silent: true);
       _startLivePoll();
     } else {
@@ -399,9 +403,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
       final age = at == null ? const Duration(days: 30) : now.difference(at);
       final key = age < const Duration(hours: 24)
           ? 'activity_new'
-          : age < const Duration(days: 7)
-              ? 'activity_week'
-              : 'activity_earlier';
+          : 'activity_week';
       (sections[key] ??= []).add(r);
     }
     return RefreshIndicator(
@@ -428,19 +430,15 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
                 ),
               ),
             ),
-          for (final key in const [
-            'activity_new',
-            'activity_week',
-            'activity_earlier',
-          ])
+          for (final key in const ['activity_new', 'activity_week'])
             if (sections[key] != null) ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
                 child: Text(
                   AppStrings.t(key),
                   style: TextStyle(
                     color: SC.textPrimary,
-                    fontSize: 16,
+                    fontSize: 15,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
@@ -449,6 +447,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
                 ActivityRow(
                   key: ValueKey(r.friendship.id),
                   item: r,
+                  opened: _opened,
                   leaving: _leaving.contains(r.friendship.id),
                   onOpenProfile: () {
                     final p = r.requester;
