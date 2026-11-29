@@ -101,7 +101,7 @@ export type OnboardingReport = {
   days: number;
   created: number;
   completed: number;
-  /** Sessions ayant ouvert le premier écran (0 = pas encore de données de l'app). */
+  /** Sessions ayant vu au moins un écran (0 = pas encore de données). */
   startedSessions: number;
   stops: StopStep[];
   /** Sessions allées jusqu'au bout de l'assistant (onboarding_done). */
