@@ -187,58 +187,109 @@ Chemin de l'argent, correctement conçu :
 - `boost_purchases.transaction_id` est clé primaire, donc une redélivrance de
   webhook ne crédite pas deux fois.
 
-### Policies ouvertes `[À VÉRIFIER EN BASE]`
+### État réel des policies `[VÉRIFIÉ en base, 2026-11-29]`
 
-`0001` et `0002` déclarent, et n'ont jamais révisé :
+Relevé par `pg_policies` sur la base de production.
 
-```sql
-anon_read_messages   on messages    for select using (true)
-anon_insert_messages on messages    for insert with check (true)
-anon_read_profiles   on profiles    for select using (true)
-anon_insert_profiles on profiles    for insert with check (true)
-anon_update_profiles on profiles    for update using (true)
-anon_all_friendships on friendships for all    using (true) with check (true)
+**Correction d'une alerte excessive de ma première passe.** J'avais signalé,
+d'après `0001_messages.sql`, un risque de lecture de **tous les messages
+privés** (`anon_read_messages … using (true)`). **Cette policy n'est pas en
+production.** Les messages sont correctement protégés :
+
+```
+messages  SELECT  (sender = auth.uid()) OR (recipient = auth.uid())
+          SELECT  is_group_conversation_member(conversation_id)
+          INSERT  sender = auth.uid()
+          DELETE  sender = auth.uid()
+friendships       tout ancré sur requester / addressee = auth.uid()
+profiles  INSERT  id = auth.uid()
+          UPDATE  id = auth.uid()
 ```
 
-`using (true)` sans clause `TO` s'applique à `anon` **et** à `authenticated`.
-Si ces policies sont actives : lecture de tous les messages privés, scraping de
-tous les emails, et réécriture de n'importe quel profil.
+Les policies ouvertes de `0001` / `0002` ont été remplacées par des règles
+correctes qui n'ont jamais été reversées dans `supabase/migrations/`. **Les
+fichiers de migration ne sont pas la source de vérité du schéma** — c'est la
+leçon principale de cette passe. Voir `supabase/README.md`.
 
-**Pourquoi ce n'est pas classé confirmé.** Un sondage en lecture seule avec la
-clé publiable (compteurs seuls, aucun contenu extrait) renvoie `200 []` et
-count `0` sur `messages`, `profiles`, `friendships`, `reports` et
-`analytics_events`. Un refus RLS renvoyant `200` avec un ensemble vide, le rôle
-`anon` n'obtient donc **aucune ligne** : la base réelle est plus stricte que
-ses fichiers.
+### CONFIRMÉ — `profiles.email` moissonnable par tout compte connecté
 
-**Les fichiers de migration ne sont pas la source de vérité du schéma** — ils
-sont appliqués à la main et certains ne l'ont jamais été. Voir
-`supabase/README.md` pour les requêtes de constat.
+```
+profiles  SELECT  {authenticated}  using (true)
+```
 
-**Ce qui reste à établir, et qui est le vrai risque :** le rôle
-`authenticated`. Un compte est trivial à créer ; c'est lui, et non l'anonyme,
-qui menace une app sociale.
+La lecture de `profiles` est ouverte à tout utilisateur connecté, sans
+restriction de ligne **ni de colonne**. C'est nécessaire — une app de
+découverte doit montrer les profils des autres — mais la table porte une
+colonne `email` ajoutée par `0004_profile_email.sql` pour le seul confort de
+l'éditeur Supabase. Ce fichier prévenait lui-même du risque. Un compte étant
+trivial à créer, `select email from profiles` rend l'adresse de toute la base.
 
-Migration corrective prête, **non appliquée** :
-`0103_tighten_profiles_friendships_rls.sql`. Elle referme l'écriture sur
-`profiles` et `friendships` (vérifié : toute écriture cliente porte déjà sur sa
-propre ligne, donc `id = auth.uid()` ne change aucun comportement légitime).
-Elle laisse volontairement la **lecture** de `profiles` ouverte : Swayco est une
-app de découverte, les profils des autres doivent être lisibles.
+Le RLS agit sur les lignes, pas sur les colonnes : l'outil adapté est le
+privilège de colonne.
 
-### `profiles.email` reste exposé `[NON FAIT]`
+**Côté app, fait `[VÉRIFIÉ]` :** les quatre `select()` nus de
+`profile_api.dart` sont remplacés par `select(RemoteProfile.columns)`, une
+liste explicite de 40 colonnes **sans `email`** — nécessaire car un revoke de
+colonne fait échouer `select=*`. Aucune fonctionnalité ne perd quoi que ce
+soit : `RemoteProfile.fromMap` n'a jamais lu `email`. Gardé par
+`test/profile_columns_test.dart` (5 tests). Le backend garde l'accès par le
+service role, que les privilèges de colonne n'affectent pas.
 
-Si la lecture de `profiles` est ouverte, la colonne `email` l'est aussi —
-`0004_profile_email.sql:3-8` le documente lui-même.
+**Côté base, `[NON FAIT]` :** le `revoke select (email)` est dans
+`0103_tighten_profiles_friendships_rls.sql`, **non appliquée**. La fuite reste
+ouverte jusque-là.
 
-Le correctif propre est un `revoke select (email) on public.profiles from anon,
-authenticated` : le service role n'étant pas concerné, `backend/ai_agents.js`
-(lignes 175 et 187) continue de lire la colonne.
+#### Un second chemin, qui reste ouvert
 
-**Blocage :** un revoke de colonne casse `select=*`, et le client en fait deux
-(`profile_api.dart:989` et `:1038`). Il faut d'abord y passer une liste
-explicite de colonnes — fait à l'aveugle, l'oubli d'une colonne casse une
-fonctionnalité en silence. À faire avec l'app sous les yeux.
+`discover_feed()` est `security definer` et déclare
+`returns setof public.profiles` — soit **toutes** les colonnes, `email`
+comprise. Une fonction `security definer` s'exécutant avec les droits de son
+propriétaire, **le revoke de colonne ne la couvre pas**.
+
+Atténuation en place : l'appel RPC du client demande
+`select(RemoteProfile.columns)`, que PostgREST applique au résultat côté
+serveur — les adresses ne circulent plus pour l'usage normal. Et `0103`
+révoque l'exécution à `anon`.
+
+Mais qui appelle la RPC directement sans `select` reçoit encore tout. **Le
+correctif de fond — passer la fonction à un `returns table(...)` explicite —
+n'est pas fait** : c'est le cœur du fil Discover, l'opération exige de
+réécrire son `select p.*` en 40 colonnes dans le bon ordre, et une erreur
+casse la découverte entière. À faire sur une passe dédiée, avec un test réel
+du fil.
+
+**Donc la fuite d'e-mails est à moitié refermée, pas refermée.**
+
+### CONFIRMÉ — le destinataire peut réécrire un message reçu
+
+```
+messages  UPDATE  {authenticated}  using (recipient = auth.uid())   with_check ABSENT
+```
+
+En PostgreSQL, un UPDATE sans `with check` réutilise `using` comme contrôle de
+la ligne écrite. Le destinataire peut donc modifier une ligne qu'il a reçue
+pourvu qu'il en reste le destinataire — **`body` compris**. Il peut réécrire ce
+que l'autre a dit.
+
+Correctif dans `0103` : un trigger `protect_message_body()` qui, hors service
+role et hors auteur, restaure `body`, `sender`, `recipient` et `created_at`.
+L'expéditeur garde son droit d'édition.
+
+Vérifié avant d'écrire le trigger : les seules écritures sur `body` sont
+l'édition (`chat_api.dart:851`) et la suppression douce (`:876`), toutes deux
+par l'auteur. Réactions et accusés de lecture passent par d'autres tables.
+
+### Policies redondantes
+
+Chaque opération porte deux ou trois policies équivalentes
+(`requester = auth.uid()` et `auth.uid() = requester`), vestiges de passes
+successives. Ce n'est pas cosmétique : **plusieurs policies permissives se
+combinent en OU**, donc resserrer l'une ne resserre rien et l'oubli d'une
+seule rouvre la porte en silence. `0103` n'en garde qu'une par opération.
+
+Deux policies de `messages` visent le rôle `public` au lieu de
+`authenticated` — inoffensif (`auth.uid()` est NULL pour `anon`, donc
+`sender = NULL` n'est jamais vrai) mais corrigé par clarté.
 
 ---
 

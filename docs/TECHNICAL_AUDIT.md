@@ -134,7 +134,18 @@ l'appelant soit **l'une des deux moitiés du nom de salon**.
 > déploiement en deux temps — backend qui accepte et journalise l'absence de
 > JWT, puis exigence une fois les clients à jour.
 
-### CRITIQUE-2 — Policies RLS permissives dans les migrations `[À VÉRIFIER EN BASE]`
+> **⚠️ CETTE SECTION EST PÉRIMÉE — relevé `pg_policies` du 2026-11-29.**
+>
+> Les policies ouvertes décrites ci-dessous **ne sont pas en production**. Les
+> messages privés sont correctement protégés. Mon alerte était excessive, et
+> fondée sur des fichiers de migration en retard sur la base réelle.
+>
+> Ce qui est réellement confirmé, à la place : `profiles.email` est lisible par
+> tout compte connecté, et le destinataire d'un message peut en réécrire le
+> texte. Lire **`docs/SECURITY.md` § 4**, qui fait foi. La section ci-dessous
+> est conservée pour garder la trace du raisonnement et de son erreur.
+
+### CRITIQUE-2 — Policies RLS permissives dans les migrations `[INFIRMÉ EN BASE]`
 
 **Fichiers :** `supabase/migrations/0001_messages.sql:23-31`,
 `0002_profiles_friendships.sql:33-43` et `:70-71`.

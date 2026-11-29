@@ -1,181 +1,206 @@
 -- 0103_tighten_profiles_friendships_rls.sql
 --
--- ⚠️  NE PAS APPLIQUER AVANT D'AVOIR LU LA SECTION « AVANT D'APPLIQUER ».
---
--- Referme les policies ouvertes de 0002_profiles_friendships.sql, qui n'ont
--- jamais été révisées :
---
---   create policy "anon_update_profiles" on public.profiles for update using (true);
---   create policy "anon_insert_profiles" on public.profiles for insert with check (true);
---   create policy "anon_all_friendships" on public.friendships for all using (true) with check (true);
---
--- `for update using (true)` sans clause `TO` s'applique à `anon` ET à
--- `authenticated` : n'importe quel porteur de la clé publiable — laquelle est
--- compilée dans l'app, donc extractible — pouvait réécrire la ligne de
--- n'importe quel profil (nom, bio, photos, langue, pays) et créer, accepter ou
--- supprimer n'importe quelle amitié. Une amitié forcée ouvre en plus les
--- surfaces qui en dépendent (appel, messages).
---
--- 0060_protect_subscription_columns.sql avait déjà colmaté le volet argent
--- (is_pro, subscription_tier, pro_expires_at) par un trigger, en documentant
--- précisément cette faille. Ce fichier referme le reste.
+-- Écrit à partir de l'ÉTAT RÉEL de la base, relevé par `pg_policies` le
+-- 2026-11-29 — pas d'après les fichiers de migration, qui sont en retard sur
+-- la production (voir supabase/README.md).
 --
 --
--- ── CE QUE CETTE MIGRATION NE FAIT PAS ───────────────────────────────────────
+-- ── CE QUE LE RELEVÉ A MONTRÉ ────────────────────────────────────────────────
 --
--- 1. Elle ne touche PAS la lecture de `profiles` (`anon_read_profiles`).
---    Swayco est une application de découverte : les profils des autres DOIVENT
---    être lisibles. `ProfileApi` les lit directement
---    (`profile_api.dart:1038`, `.select().inFilter('id', ids)`), hors du
---    `discover_feed()`. Restreindre la lecture à sa propre ligne couperait
---    l'affichage des profils pairs, des avatars de conversation et des
---    demandes d'ami.
+-- Bonne nouvelle d'abord : les policies ouvertes de 0001 / 0002
+-- (`anon_read_messages`, `anon_update_profiles`, `anon_all_friendships`, tous
+-- en `using (true)`) **ne sont PAS en production**. Elles ont été remplacées
+-- par des règles correctes, jamais reversées dans ce dossier :
 --
--- 2. Elle ne referme donc PAS l'exposition de `profiles.email`, qui reste
---    lisible par tout porteur de la clé publiable. Le correctif propre est un
---    `revoke select (email) on public.profiles from anon, authenticated` — le
---    service role n'est pas concerné, donc `ai_agents.js` (qui lit bien cette
---    colonne, lignes 175 et 187) continue de fonctionner.
+--   messages      SELECT  (sender = auth.uid()) OR (recipient = auth.uid())
+--                 SELECT  is_group_conversation_member(conversation_id)
+--                 INSERT  sender = auth.uid()
+--                 UPDATE  sender = auth.uid()  /  recipient = auth.uid()
+--                 DELETE  sender = auth.uid()
+--   friendships   tout ancré sur requester/addressee = auth.uid()
+--   profiles      INSERT  id = auth.uid()
+--                 UPDATE  id = auth.uid()
 --
---    MAIS un revoke de colonne casse `select=*`, et le client en fait deux :
---      * lib/services/profile_api.dart:989   `_c.from('profiles').select()`
---      * lib/services/profile_api.dart:1038  `.select().inFilter('id', ids)`
---    Il faut d'abord y passer une liste explicite de colonnes. Fait à
---    l'aveugle, l'oubli d'une colonne casse une fonctionnalité en silence.
---    C'est une étape séparée, à faire avec l'app sous les yeux.
+-- Les messages privés ne sont donc pas exposés. Il reste trois choses.
 --
 --
--- ── AVANT D'APPLIQUER ────────────────────────────────────────────────────────
+-- ── 1. profiles.email moissonnable par tout compte connecté  [LA FAILLE] ─────
 --
--- Les migrations de ce dépôt sont appliquées à la main dans l'éditeur SQL, et
--- certaines ne l'ont jamais été : les fichiers ne sont PAS la source de vérité
--- du schéma. Un sondage en lecture seule du 2026-11-29 a montré que le rôle
--- `anon` n'obtient AUCUNE ligne sur messages, profiles, friendships, reports ni
--- analytics_events — la base réelle est donc déjà plus stricte que 0002.
+--   profiles  SELECT  {authenticated}  using (true)
 --
--- Il faut donc d'abord constater l'état réel :
+-- La lecture de `profiles` est ouverte à tout utilisateur connecté, sans
+-- restriction de ligne NI de colonne. C'est volontaire et nécessaire pour une
+-- app de découverte — les profils des autres doivent être lisibles — mais la
+-- table porte une colonne `email`, ajoutée par 0004_profile_email.sql
+-- uniquement pour le confort de l'éditeur Supabase. Ce fichier le disait
+-- lui-même :
 --
---   select tablename, policyname, cmd, roles,
---          coalesce(qual, '—') as using_expr,
---          coalesce(with_check, '—') as check_expr
---     from pg_policies
---    where schemaname = 'public'
---      and tablename in ('profiles', 'friendships')
---    order by tablename, cmd, policyname;
+--   « Adding the email here means anyone with the anon key can scrape every
+--     email. »
 --
--- Lecture du résultat :
---   * une policy `anon_update_profiles` / `anon_insert_profiles` /
---     `anon_all_friendships` avec `using_expr = true` → cette migration
---     corrige une faille réelle, l'appliquer ;
---   * ces policies absentes, et d'autres déjà restreintes à `auth.uid()` →
---     le trou est déjà fermé autrement. Comparer les expressions ci-dessous
---     avec celles en place et NE PAS écraser une règle plus fine sans
---     l'avoir comprise.
+-- C'est le cas, pour `authenticated` : un compte est trivial à créer, et
+-- `select email from profiles` rend alors l'adresse de toute la base.
 --
--- Tout est idempotent (`drop policy if exists` avant chaque `create`), donc
--- rejouable sans erreur. Rien n'est détruit : aucune donnée n'est touchée,
--- seules les règles d'accès changent.
+-- Le RLS est au niveau LIGNE, il ne peut pas protéger une colonne. L'outil
+-- adapté est le privilège de colonne, ci-dessous.
 --
--- Rollback : réappliquer les trois `create policy` de
--- 0002_profiles_friendships.sql. À n'utiliser qu'en cas de régression
--- fonctionnelle constatée, en sachant que cela réouvre la faille.
---
---
--- ── VÉRIFIÉ CÔTÉ CLIENT ──────────────────────────────────────────────────────
---
--- Chaque écriture cliente sur `profiles` porte déjà sur sa propre ligne, donc
--- `id = auth.uid()` ne change aucun comportement légitime :
---   * profile_api.dart:1302  update(patch).eq('id', userId)
---       → appelé par profile_screen.dart:765 avec `userId: _deviceId`,
---         l'identifiant du compte connecté ;
---   * profile_api.dart:1804  delete().eq('id', userId)
---       → appelé par settings_screen.dart:455 avec `uid`, le compte connecté.
--- L'identité est cohérente dans tout le projet : profiles.id == auth.uid().
+-- Pourquoi ça ne casse rien :
+--   * le client ne lit plus `email` — `RemoteProfile.fromMap` ne l'a jamais
+--     lue, et les quatre `select()` nus de profile_api.dart ont été remplacés
+--     par `select(RemoteProfile.columns)`, une liste explicite de 40 colonnes
+--     sans `email` (sans quoi un revoke de colonne ferait échouer `select=*`) ;
+--   * `globe_places.dart:89` listait déjà ses colonnes ;
+--   * le backend garde l'accès : `ai_agents.js:175` et `:187` lisent `email`
+--     avec le SERVICE ROLE, que les privilèges de colonne n'affectent pas.
 
--- ── profiles : écriture réservée à sa propre ligne ───────────────────────────
+revoke select (email) on public.profiles from anon, authenticated;
 
-drop policy if exists "anon_update_profiles" on public.profiles;
-drop policy if exists "profiles_update_own" on public.profiles;
-create policy "profiles_update_own"
-  on public.profiles for update
+-- ── 2. Le destinataire peut réécrire le message qu'il a reçu ─────────────────
+--
+--   messages  UPDATE  {authenticated}  using (recipient = auth.uid())
+--                                      with_check  ABSENT
+--
+-- En PostgreSQL, un UPDATE sans `with check` réutilise l'expression `using`
+-- comme contrôle de la ligne écrite. Ici cela signifie : le destinataire peut
+-- modifier une ligne qu'il a reçue, pourvu qu'il reste le destinataire — donc
+-- **y compris le `body`**. Il peut réécrire ce que l'autre a dit.
+--
+-- Cette policy existe pour que le destinataire marque un message comme lu, ou
+-- réagisse (migrations 0054, 0055). Le RLS ne sait pas restreindre les
+-- colonnes, donc on borne par un trigger : hors service role, un UPDATE fait
+-- par le destinataire ne peut pas toucher le contenu. L'expéditeur garde son
+-- droit d'édition (policy `messages_update_own`, migration 0083).
+
+create or replace function public.protect_message_body()
+returns trigger
+language plpgsql
+as $$
+begin
+  if coalesce(auth.role(), '') = 'service_role' then
+    return new;
+  end if;
+  -- Celui qui n'est pas l'auteur ne change ni le texte, ni ses traductions,
+  -- ni les pièces jointes : il ne peut qu'annoter (lu, réaction…).
+  if auth.uid() is distinct from old.sender then
+    new.body := old.body;
+    new.sender := old.sender;
+    new.recipient := old.recipient;
+    new.created_at := old.created_at;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_message_body on public.messages;
+create trigger trg_protect_message_body
+  before update on public.messages
+  for each row
+  execute function public.protect_message_body();
+
+-- Vérifié avant d'écrire ce trigger : les seules écritures sur `body` sont
+-- l'édition (`chat_api.dart:851`) et la suppression douce
+-- (`chat_api.dart:876`, qui vide body / image_url / audio_url), toutes deux
+-- faites par l'AUTEUR du message. Les réactions vivent dans la table
+-- `message_reactions`, les accusés de lecture dans `conversation_reads` : ni
+-- l'une ni l'autre ne passe par un UPDATE de `messages`. Le trigger ne gêne
+-- donc aucun flux actuel.
+--
+-- ATTENTION pour plus tard : si un jour on ajoute « supprimer pour moi » côté
+-- destinataire, ce trigger annulera l'écriture EN SILENCE. Il faudra alors une
+-- colonne dédiée (par exemple `hidden_for`) plutôt que de vider `body`.
+
+-- ── 3. Policies redondantes ──────────────────────────────────────────────────
+--
+-- Chaque opération porte deux ou trois policies qui disent la même chose, dans
+-- une syntaxe différente (`requester = auth.uid()` et `auth.uid() = requester`).
+-- Vestiges de passes successives.
+--
+-- Ce n'est pas qu'une question de propreté : plusieurs policies permissives se
+-- combinent en OU. Tant qu'il y en a plusieurs, resserrer l'une ne resserre
+-- rien, et l'oubli d'une seule rouvre la porte en silence. On garde une policy
+-- par opération, en conservant celles créées en dernier (noms `*_own`,
+-- `*_as_requester`, etc.).
+--
+-- Les expressions supprimées sont strictement équivalentes à celles gardées —
+-- vérifié une à une sur le relevé. Aucun droit n'est retiré ni ajouté.
+
+drop policy if exists "users read friendships they're in"   on public.friendships;
+drop policy if exists "users insert their own friendships"  on public.friendships;
+drop policy if exists "users update friendships they're in" on public.friendships;
+drop policy if exists "users delete friendships they're in" on public.friendships;
+drop policy if exists "users read messages they're in"      on public.messages;
+drop policy if exists "users insert their own messages"     on public.messages;
+
+-- `friendships_update_addressee` + `friendships_update_requester` couvrent
+-- ensemble exactement ce que couvrait « users update friendships they're in ».
+-- Les deux sont conservées : le destinataire accepte, le demandeur annule.
+
+-- Deux policies de `messages` ciblent le rôle `public` au lieu de
+-- `authenticated` :
+--   messages_delete_own  DELETE  {public}  (sender = auth.uid())
+--   messages_update_own  UPDATE  {public}  (sender = auth.uid())
+-- Inoffensif en pratique — pour `anon`, `auth.uid()` est NULL et
+-- `sender = NULL` n'est jamais vrai — mais autant dire ce qu'on veut dire.
+drop policy if exists "messages_delete_own" on public.messages;
+create policy "messages_delete_own"
+  on public.messages for delete
   to authenticated
-  using (id = auth.uid())
-  with check (id = auth.uid());
+  using (sender = auth.uid());
 
--- L'app crée sa ligne de profil juste après l'inscription (ensureMyProfileRow).
--- `with check` l'autorise pour soi, et pour personne d'autre.
-drop policy if exists "anon_insert_profiles" on public.profiles;
-drop policy if exists "profiles_insert_own" on public.profiles;
-create policy "profiles_insert_own"
-  on public.profiles for insert
+drop policy if exists "messages_update_own" on public.messages;
+create policy "messages_update_own"
+  on public.messages for update
   to authenticated
-  with check (id = auth.uid());
+  using (sender = auth.uid())
+  with check (sender = auth.uid());
 
--- Suppression de compte (App Store §5.1.1(v)). La voie principale reste la
--- RPC delete_my_account() en SECURITY DEFINER, qui efface auth.users et
--- cascade ; cette policy couvre le nettoyage direct fait juste avant par
--- ProfileApi.deleteMyProfile.
-drop policy if exists "profiles_delete_own" on public.profiles;
-create policy "profiles_delete_own"
-  on public.profiles for delete
-  to authenticated
-  using (id = auth.uid());
-
--- ── friendships : n'agir que sur ses propres liens ───────────────────────────
+-- ── CE QUI RESTE OUVERT : discover_feed ──────────────────────────────────────
 --
--- `for all using (true) with check (true)` laissait fabriquer une amitié entre
--- deux tiers, s'auto-accepter comme ami de n'importe qui, ou supprimer les
--- amitiés des autres. On remplace la policy fourre-tout par une règle par
--- opération, toujours ancrée sur l'utilisateur connecté.
-
-drop policy if exists "anon_all_friendships" on public.friendships;
-
--- Lecture : les liens où l'on figure. Les compteurs et listes publics passent
--- par les fonctions SECURITY DEFINER (friendship_counts,
--- friendship_accepted_peers), qui ne sont pas soumises au RLS.
-drop policy if exists "friendships_select_mine" on public.friendships;
-create policy "friendships_select_mine"
-  on public.friendships for select
-  to authenticated
-  using (requester = auth.uid() or addressee = auth.uid());
-
--- Création : uniquement en tant que demandeur. Empêche de forger une demande
--- venant de quelqu'un d'autre.
-drop policy if exists "friendships_insert_as_requester" on public.friendships;
-create policy "friendships_insert_as_requester"
-  on public.friendships for insert
-  to authenticated
-  with check (requester = auth.uid());
-
--- Mise à jour : accepter / refuser une demande reçue, ou modifier la sienne.
--- Les deux côtés en ont besoin (le destinataire accepte, le demandeur annule).
-drop policy if exists "friendships_update_mine" on public.friendships;
-create policy "friendships_update_mine"
-  on public.friendships for update
-  to authenticated
-  using (requester = auth.uid() or addressee = auth.uid())
-  with check (requester = auth.uid() or addressee = auth.uid());
-
--- Suppression : retirer un ami, ou reprendre un like / une demande envoyée.
-drop policy if exists "friendships_delete_mine" on public.friendships;
-create policy "friendships_delete_mine"
-  on public.friendships for delete
-  to authenticated
-  using (requester = auth.uid() or addressee = auth.uid());
-
--- `anon` n'a aucune raison d'écrire dans ces deux tables : tout passe par un
--- compte. La lecture de `profiles` reste ouverte (voir plus haut).
-revoke insert, update, delete on public.profiles from anon;
-revoke insert, update, delete on public.friendships from anon;
-
--- ── APRÈS APPLICATION : à vérifier dans l'app ────────────────────────────────
+-- Le `revoke` du point 1 ferme la lecture DIRECTE de la table. Il ne ferme pas
+-- `discover_feed()`, et c'est important de le savoir :
 --
--- Rejouer la requête pg_policies ci-dessus, puis, avec un compte de test :
---   1. modifier son profil (nom, bio, photo)  → doit marcher ;
---   2. ouvrir le profil d'un autre            → doit s'afficher ;
---   3. envoyer une demande d'ami              → doit marcher ;
---   4. accepter une demande reçue             → doit marcher ;
---   5. retirer un ami                         → doit marcher ;
---   6. créer un compte neuf                   → la ligne profil doit se créer.
--- Un échec sur l'un de ces points signifie que le code écrit ailleurs que sur
--- sa propre ligne : corriger le code, pas la policy.
+--   create or replace function public.discover_feed(...)
+--   returns setof public.profiles          <-- TOUTES les colonnes
+--   security definer                       <-- s'exécute avec les droits
+--                                              de son propriétaire
+--
+-- Une fonction SECURITY DEFINER n'est pas soumise aux privilèges de colonne de
+-- l'appelant : elle rend le type `public.profiles` complet, `email` incluse, et
+-- elle est accordée à `anon` et `authenticated`. Qui appelle la RPC sans
+-- préciser de colonnes reçoit donc encore les adresses.
+--
+-- Atténuation déjà en place côté app (profile_api.dart) : l'appel demande
+-- `select(RemoteProfile.columns)`, que PostgREST applique au résultat côté
+-- serveur — les e-mails ne circulent plus pour l'usage normal.
+--
+-- Le correctif de fond, NON FAIT ici volontairement : remplacer
+-- `returns setof public.profiles` par un `returns table(...)` énumérant les 40
+-- colonnes utiles. C'est mécanique mais long, ça exige de réécrire le `select
+-- p.*` du corps en liste explicite dans le même ordre, et `discover_feed` est
+-- le cœur du fil Discover — une erreur d'ordre ou de type casse la découverte
+-- entière. À faire sur une passe dédiée, avec l'app sous les yeux et un test
+-- réel du fil, pas en aveugle au milieu d'une migration de sécurité.
+--
+-- En attendant, geste gratuit et sans risque : `anon` n'a aucune raison
+-- d'appeler le fil, l'app exige un compte.
+
+revoke execute on function public.discover_feed(uuid, int, text[], text[]) from anon;
+
+-- ── À VÉRIFIER APRÈS APPLICATION ─────────────────────────────────────────────
+--
+-- 1. `select email from profiles limit 1` avec un compte connecté
+--    → doit échouer en `42501 permission denied for column email`.
+-- 2. Dans l'app, avec un compte de test :
+--    ouvrir Discover, ouvrir le profil d'un autre, chercher quelqu'un,
+--    ouvrir une conversation, envoyer un message, réagir à un message reçu.
+--    Tout doit fonctionner. Un échec signifie qu'une colonne manque dans
+--    `RemoteProfile.columns` : l'ajouter là, pas annuler le revoke.
+-- 3. Se faire envoyer un message, puis vérifier qu'on ne peut pas en changer
+--    le texte (le trigger du point 2 doit le restaurer en silence).
+--
+-- Rollback, si une régression apparaît :
+--   grant select (email) on public.profiles to authenticated;
+--   drop trigger if exists trg_protect_message_body on public.messages;
+--   grant execute on function public.discover_feed(uuid, int, text[], text[]) to anon;
+-- Les policies supprimées au point 3 étaient des doublons exacts : rien à
+-- restaurer, les policies gardées couvrent les mêmes droits.

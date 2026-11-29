@@ -262,6 +262,34 @@ class RemoteProfile {
     return int.tryParse(v.toString().trim());
   }
 
+  /// Les colonnes de `profiles` que [RemoteProfile.fromMap] lit réellement.
+  ///
+  /// Pourquoi une liste explicite plutôt qu'un `select()` qui prend tout :
+  /// `profiles` contient une colonne `email`, et la policy réelle de la base
+  /// est `profiles_select_authed … using (true)` pour le rôle
+  /// `authenticated`. Tout compte connecté pouvait donc moissonner l'adresse
+  /// e-mail de tous les utilisateurs. Le correctif côté base est
+  /// `revoke select (email) on profiles from authenticated`
+  /// (migration 0103), mais un revoke de colonne fait échouer `select=*` :
+  /// il faut donc demander les colonnes nommément.
+  ///
+  /// `email` n'y figure pas, et aucune fonctionnalité ne la perd : ce
+  /// constructeur ne l'a jamais lue. Le backend, lui, continue d'y accéder
+  /// par le service role, que les privilèges de colonne n'affectent pas
+  /// (`backend/ai_agents.js`).
+  ///
+  /// **À tenir à jour** : ajouter une colonne à ce constructeur sans l'ajouter
+  /// ici la ferait arriver nulle, en silence. Les deux listes vont ensemble.
+  static const String columns =
+      'id, handle, display_name, language, avatar_color, avatar_url, '
+      'discover_photo_url, photos, bio, emojis, interests, country, city, '
+      'age, height_cm, job, zodiac, looking_for, persona_category, '
+      'nationality, origin_mother, origin_father, dream_country, gender, '
+      'hide_online_status, hide_from_country, email_notifications, is_pro, '
+      'subscription_tier, pro_expires_at, last_seen, display_name_changed_at, '
+      'boosted_until, is_ai, is_verified, created_at, voice_intro_url, '
+      'voice_intro_duration_ms, voice_intro_transcript, voice_intro_lang';
+
   factory RemoteProfile.fromMap(Map<String, dynamic> m) => RemoteProfile(
     id: m['id']?.toString() ?? '',
     handle: m['handle']?.toString() ?? '',
@@ -986,7 +1014,7 @@ abstract final class ProfileApi {
     // d'abord ce qui COMMENCE par la saisie, puis ce qui la contient, et on
     // classe : nom exact, puis vrais utilisateurs, puis le reste.
     Future<List<Map<String, dynamic>>> run(String pattern) async {
-      final builder = _c.from('profiles').select();
+      final builder = _c.from('profiles').select(RemoteProfile.columns);
       final filtered = handleOnly
           ? builder.ilike('handle', pattern)
           : builder.or('display_name.ilike.$pattern,handle.ilike.$pattern');
@@ -1035,7 +1063,10 @@ abstract final class ProfileApi {
   /// Bulk fetch by ids (used to resolve friendship rows into people).
   static Future<List<RemoteProfile>> fetchByIds(List<String> ids) async {
     if (ids.isEmpty) return const [];
-    final rows = await _c.from('profiles').select().inFilter('id', ids);
+    final rows = await _c
+        .from('profiles')
+        .select(RemoteProfile.columns)
+        .inFilter('id', ids);
     return (rows as List)
         .map((r) => RemoteProfile.fromMap(Map<String, dynamic>.from(r as Map)))
         .toList(growable: false);
@@ -1049,7 +1080,7 @@ abstract final class ProfileApi {
     // still coming back up right after a cold launch from a killed app.
     final row = await _c
         .from('profiles')
-        .select()
+        .select(RemoteProfile.columns)
         .eq('id', id)
         .maybeSingle()
         .timeout(const Duration(seconds: 10));
@@ -1664,7 +1695,18 @@ abstract final class ProfileApi {
       if (unlimited) limit = max(limit, kDiscoverProDeckSize);
       final fetchLimit =
           unfiltered ? max(limit * 2, kDiscoverFetchSize) : limit;
-      Future<dynamic> feedRows(int count, List<String> only) => _c.rpc(
+      // `.select(...)` sur une RPC est appliqué par PostgREST au résultat de la
+      // fonction, côté serveur : seules ces colonnes quittent la base.
+      // `discover_feed` retourne `setof public.profiles`, donc TOUTES les
+      // colonnes, `email` comprise. La restreindre ici évite de promener les
+      // adresses e-mail de 50 profils à chaque ouverture du fil.
+      //
+      // Ce n'est PAS la fermeture complète de la fuite : la fonction étant
+      // SECURITY DEFINER, qui appelle la RPC sans `select` reçoit encore tout.
+      // Le correctif de fond est côté base (voir migration 0103, section
+      // « discover_feed »).
+      Future<dynamic> feedRows(int count, List<String> only) => _c
+          .rpc(
             'discover_feed',
             params: {
               'p_user_id': myId,
@@ -1672,7 +1714,8 @@ abstract final class ProfileApi {
               if (langs.isNotEmpty) 'p_languages': langs,
               if (only.isNotEmpty) 'p_countries': only,
             },
-          );
+          )
+          .select(RemoteProfile.columns);
       // Le lot général est tiré au hasard : pour être sûr d'avoir des personnes
       // du pays rêvé et du sien, on les demande à part. Un échec ici ne bloque
       // pas le fil.
@@ -1774,7 +1817,7 @@ abstract final class ProfileApi {
     if (!isSupabaseReady) return const [];
     final rows = await _c
         .from('profiles')
-        .select()
+        .select(RemoteProfile.columns)
         .neq('id', myId)
         .neq('discover_photo_url', '')
         .eq('is_ai', false)
