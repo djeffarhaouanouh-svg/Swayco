@@ -10,11 +10,11 @@ import '../services/user_prefs.dart';
 /// demander avant de décrocher ne faisait que retarder l'appel — et pendant ce
 /// temps-là, l'autre attend.
 ///
-/// L'ordre reste celui du dialogue : la dernière langue réellement utilisée en
-/// appel d'abord, la langue du compte ensuite. Le dernier choix gagne parce
-/// qu'il est la déclaration d'intention la plus récente — qui a passé son
-/// dernier appel en japonais a plus de chances de recommencer que de revenir à
-/// la langue de son profil.
+/// La dernière langue réellement utilisée en appel d'abord : le dernier choix
+/// est la déclaration d'intention la plus récente. Sinon la langue de
+/// l'interface, qui suit le compte : [preselect] (la langue du compte) la donne
+/// même avant que l'interface soit synchronisée ; si l'application n'a pas de
+/// textes dans cette langue, c'est l'interface affichée qui compte.
 ///
 /// Ce que ça pilote est inchangé : le tag est minté dans le token LiveKit (donc
 /// l'app d'en face sait depuis quelle langue traduire) et il choisit le
@@ -22,14 +22,16 @@ import '../services/user_prefs.dart';
 Future<String> resolveSpokenLanguage({required String preselect}) async {
   final saved = await UserPrefs.loadCallSpokenLang();
   // `pt` nu → `pt-BR` ou `pt-PT` (la ligne de la roue) selon l'interface.
-  // Sans choix fait pour les appels : la langue de l'interface.
-  final ui = AppStrings.currentBcp47.value;
   final wanted = callLanguageCode(saved.lang.isNotEmpty
       ? saved.lang
-      : (ui.isNotEmpty ? ui : preselect));
+      : (AppStrings.hasLanguage(preselect)
+          ? preselect
+          : AppStrings.currentBcp47.value));
   // Toujours une langue du catalogue : le reste de la chaîne (recogniser, voix)
   // n'en connaît pas d'autres.
-  return callLanguages.any((l) => l.code == wanted)
-      ? wanted
-      : callLanguages.first.code;
+  // « ja-JP » vaut « ja » : le compte peut porter la région.
+  for (final code in [wanted, wanted.split(RegExp('[-_]')).first.toLowerCase()]) {
+    if (callLanguages.any((l) => l.code == code)) return code;
+  }
+  return callLanguages.first.code;
 }

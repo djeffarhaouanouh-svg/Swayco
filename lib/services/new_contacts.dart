@@ -26,10 +26,12 @@ abstract final class NewContacts {
   }
 
   /// Puis-je écrire à [peerId] ? Si oui et que c'est quelqu'un de nouveau, la
-  /// personne est comptée tout de suite (réessayer après un échec est gratuit).
+  /// personne est comptée (réessayer après un échec est gratuit). [count] faux :
+  /// on demande seulement, rien n'est compté (le champ s'ouvre, rien n'est parti).
   static Future<bool> take({
     required String meId,
     required String peerId,
+    bool count = true,
   }) async {
     if (meId.isEmpty || peerId.isEmpty) return true;
     if (RevenueCat.proActive.value) return true;
@@ -41,6 +43,7 @@ abstract final class NewContacts {
       final known = await ChatApi.hasMessage('dm-${ids[0]}-${ids[1]}');
       if (known != false) return true;
       if (done.length >= freeLimit) return false;
+      if (!count) return true;
       final p = await SharedPreferences.getInstance();
       await p.setStringList(_key(meId), [_today(), ...done, peerId]);
       return true;

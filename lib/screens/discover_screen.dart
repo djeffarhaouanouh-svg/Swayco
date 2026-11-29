@@ -34,6 +34,7 @@ import '../services/local_notifications.dart';
 import '../services/match_celebration.dart';
 import '../services/persona_categories.dart';
 import '../services/nav_chrome.dart';
+import '../services/new_contacts.dart';
 import '../services/nav_tab.dart';
 import '../services/profile_api.dart';
 import '../services/revenue_cat.dart';
@@ -418,6 +419,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       meId: _myId,
       peerId: peer.id,
       source: 'discover_feed',
+      // Ouvrir le champ ne compte pas : [_sendFromCard] compte à l'envoi.
+      count: false,
     );
   }
 
@@ -425,6 +428,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     try {
       final mine = await ProfileApi.fetchById(_myId);
       final ids = [_myId, peer.id]..sort();
+      // Compté AVANT l'envoi : après, la personne n'est plus « nouvelle ».
+      await NewContacts.take(meId: _myId, peerId: peer.id);
       await ChatApi.sendMessage(
         conversationId: 'dm-${ids[0]}-${ids[1]}',
         senderId: _myId,

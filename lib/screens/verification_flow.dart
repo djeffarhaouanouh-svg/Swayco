@@ -145,9 +145,10 @@ class _VerificationFlowState extends State<VerificationFlow> {
             ? _CardIntro(onStart: _start, onSkip: widget.onSkip)
             : _Intro(onStart: _start, onSkip: widget.onSkip);
       case _Stage.sending:
-        return const Center(
-          heightFactor: 4,
-          child: CircularProgressIndicator(color: Colors.white),
+        return Center(
+          // Dans la pop-up seulement : elle n'a pas de hauteur à remplir.
+          heightFactor: widget.onCard ? 4 : null,
+          child: const CircularProgressIndicator(color: Colors.white),
         );
       case _Stage.sent:
         // Dans la pop-up, l'inscription passe tout de suite à la suite.

@@ -39,22 +39,63 @@ export type StopStep = {
   label: string;
   /** Sessions qui ont affiché cet écran. */
   count: number;
-  /** Part de ceux qui sont arrivés sur le premier écran. */
+  /** Part des sessions de la même version arrivées dans l'assistant. */
   pct: number;
-  /** Sessions arrêtées ici : vues de cet écran moins celles de l'écran suivant. */
+  /** Sessions non terminées dont c'est l'écran le plus avancé. */
   lost: number;
 };
 
-/** Écrans de l'assistant, dans l'ordre où ils s'affichent. */
-const STOP_STEPS: { key: string; label: string }[] = [
+type Screen = { key: string; label: string };
+
+/** Les pop-ups (apps récentes), dans l'ordre où elles s'affichent. */
+const STOP_STEPS: Screen[] = [
+  { key: "hello", label: "Langue et genre" },
+  { key: "account", label: "Prénom et pays" },
+  { key: "persona", label: "Catégorie" },
+  { key: "photo", label: "Photo" },
+  { key: "verification", label: "Vérification" },
+  { key: "success", label: "Compte créé" },
+  { key: "dream_country", label: "Pays rêvé" },
+];
+
+/** L'assistant d'avant, tant que d'anciennes versions sont utilisées. */
+const OLD_STOP_STEPS: Screen[] = [
   { key: "welcome", label: "Bienvenue (prénom)" },
   { key: "language", label: "Langue" },
   { key: "location", label: "Pays" },
   { key: "gender", label: "Genre" },
-  { key: "persona", label: "Catégorie" },
-  { key: "photo", label: "Photo" },
-  { key: "verification", label: "Vérification" },
+  { key: "persona", label: "Catégorie (ancienne version)" },
+  { key: "photo", label: "Photo (ancienne version)" },
+  { key: "verification", label: "Vérification (ancienne version)" },
 ];
+
+/** Ces écrans n'existent que dans l'ancien assistant. */
+const OLD_ONLY = ["welcome", "language", "location", "gender"];
+
+/** Les lignes d'une version : chaque session arrêtée est comptée sur l'écran le
+ *  plus avancé qu'elle a vu (des écrans sont sautés quand la réponse est connue
+ *  ou sans photo). */
+function stopsFor(screens: Screen[], sessions: Set<string>[], done: Set<string>, ids: string[]): StopStep[] {
+  const seenBy = new Map<string, number>();
+  const lostAt = new Map<string, number>();
+  sessions.forEach((steps, i) => {
+    let last = "";
+    for (const st of screens) {
+      if (!steps.has(st.key)) continue;
+      seenBy.set(st.key, (seenBy.get(st.key) ?? 0) + 1);
+      last = st.key;
+    }
+    if (last && !done.has(ids[i])) lostAt.set(last, (lostAt.get(last) ?? 0) + 1);
+  });
+  return screens
+    .filter((st) => seenBy.has(st.key))
+    .map((st) => ({
+      label: st.label,
+      count: seenBy.get(st.key)!,
+      pct: pct(seenBy.get(st.key)!, sessions.length),
+      lost: lostAt.get(st.key) ?? 0,
+    }));
+}
 
 export type OnboardingReport = {
   days: number;
@@ -108,8 +149,8 @@ export async function getOnboardingReport(days = 30): Promise<OnboardingReport> 
     s(b.created_at).localeCompare(s(a.created_at)),
   );
 
-  // Sessions distinctes par écran de l'assistant.
-  const bySession = new Map<string, Set<string>>();
+  // Les écrans vus par chaque session.
+  const screensOf = new Map<string, Set<string>>();
   const doneSet = new Set<string>();
   const skipSet = new Set<string>();
   for (const e of wizard) {
@@ -121,26 +162,19 @@ export async function getOnboardingReport(days = 30): Promise<OnboardingReport> 
     else {
       const step = s(((e.props ?? {}) as Record<string, unknown>).step);
       if (!step) continue;
-      if (!bySession.has(step)) bySession.set(step, new Set());
-      bySession.get(step)!.add(sid);
+      if (!screensOf.has(sid)) screensOf.set(sid, new Set());
+      screensOf.get(sid)!.add(step);
     }
   }
-  const startedSessions = bySession.get("welcome")?.size ?? 0;
-  // Écrans réellement vus au moins une fois (location/genre/… peuvent être
-  // sautés quand la réponse est déjà connue) : on compare chaque écran au
-  // suivant ÉCRAN VU, pas au suivant théorique.
-  const seen = STOP_STEPS.filter((st) => (bySession.get(st.key)?.size ?? 0) > 0);
-  const stops: StopStep[] = seen.map((st, i) => {
-    const count = bySession.get(st.key)!.size;
-    const nextCount =
-      i + 1 < seen.length ? bySession.get(seen[i + 1].key)!.size : doneSet.size;
-    return {
-      label: st.label,
-      count,
-      pct: pct(count, startedSessions),
-      lost: Math.max(0, count - nextCount),
-    };
-  });
+  const entries = [...screensOf.entries()];
+  const isOld = ([, steps]: [string, Set<string>]) => OLD_ONLY.some((k) => steps.has(k));
+  const startedSessions = entries.length;
+  const recentOnes = entries.filter((e) => !isOld(e));
+  const oldOnes = entries.filter(isOld);
+  const stops: StopStep[] = [
+    ...stopsFor(STOP_STEPS, recentOnes.map(([, v]) => v), doneSet, recentOnes.map(([id]) => id)),
+    ...stopsFor(OLD_STOP_STEPS, oldOnes.map(([, v]) => v), doneSet, oldOnes.map(([id]) => id)),
+  ];
 
   // Profils de test exclus.
   const people = profiles.filter((p) => !s(p.handle).startsWith("seed_"));

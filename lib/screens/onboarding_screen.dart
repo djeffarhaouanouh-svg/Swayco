@@ -879,7 +879,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             onCard: true,
             onDone: () {},
             // Parti, ou passé : la suite, sans autre écran.
-            onSent: _advance,
+            onSent: () {
+              if (_step != _Step.verification) return;
+              // Envoyée : revenir en arrière ne la redemande pas.
+              _verificationAlreadySent = true;
+              _advance();
+            },
             onSkip: _advance,
           ),
         );
@@ -907,7 +912,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         );
     }
     return PopScope(
-      canPop: false,
+      // Sur la première pop-up, le retour quitte l'application.
+      canPop: _history.isEmpty,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _previous();
       },
@@ -925,11 +931,20 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 260),
                 switchInCurve: Curves.easeOutCubic,
-                transitionBuilder: (child, a) => FadeTransition(
-                  opacity: a,
-                  child: ScaleTransition(
-                    scale: Tween<double>(begin: 0.96, end: 1).animate(a),
-                    child: child,
+                // Une carte qui arrive ou qui part ne se touche pas : un
+                // double toucher ne saute pas une pop-up.
+                transitionBuilder: (child, a) => AnimatedBuilder(
+                  animation: a,
+                  builder: (_, shown) => IgnorePointer(
+                    ignoring: a.status != AnimationStatus.completed,
+                    child: shown,
+                  ),
+                  child: FadeTransition(
+                    opacity: a,
+                    child: ScaleTransition(
+                      scale: Tween<double>(begin: 0.96, end: 1).animate(a),
+                      child: child,
+                    ),
                   ),
                 ),
                 child: KeyedSubtree(key: ValueKey(step), child: card),

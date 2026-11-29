@@ -1730,12 +1730,12 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   /// dit).
   Future<void> _sendVideoFile(XFile file) async {
     if (!mounted) return;
-    if (!await _mayWrite() || !mounted) return;
     final size = await file.length();
     if (size > ChatApi.maxVideoBytes) {
       if (mounted) setState(() => _error = AppStrings.t('chat_video_too_big'));
       return;
     }
+    if (!mounted || !await _mayWrite() || !mounted) return;
     final lowerName = file.name.toLowerCase();
     final ext = lowerName.endsWith('.mov') ? 'mov' : 'mp4';
     setState(() {
@@ -1798,9 +1798,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       setState(() => _error = AppStrings.t('chat_send_failed'));
       return;
     }
-    if (!await _mayWrite() || !mounted) return;
     final gif = await showGifPicker(context);
     if (gif == null || !mounted) return;
+    if (!await _mayWrite() || !mounted) return;
     setState(() => _sending = true);
     try {
       await ChatApi.sendGif(

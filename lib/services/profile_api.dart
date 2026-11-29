@@ -1199,10 +1199,6 @@ abstract final class ProfileApi {
     }
   }
 
-  /// Save the single "what defines you most" persona category (one of
-  /// `kPersonaCategories`, persona_categories.dart) — picked once at
-  /// onboarding, editable later from the profile. Returns the saved value on
-  /// success, null on failure.
   /// Le pays que la personne rêve de visiter (libellé de `profiles.country`),
   /// migration 0101. Un échec est ignoré : l'inscription ne s'arrête jamais là.
   static Future<void> updateMyDreamCountry({
@@ -1220,6 +1216,10 @@ abstract final class ProfileApi {
     }
   }
 
+  /// Save the single "what defines you most" persona category (one of
+  /// `kPersonaCategories`, persona_categories.dart) — picked once at
+  /// onboarding, editable later from the profile. Returns the saved value on
+  /// success, null on failure.
   static Future<String?> updateMyCategory({
     required String userId,
     required String category,
@@ -1651,10 +1651,8 @@ abstract final class ProfileApi {
           .where((c) => c.isNotEmpty)
           .toSet()
           .toList();
-      // Sans filtre : on demande un lot PLUS GRAND ([kDiscoverFetchSize]), puis
-      // on garde [limit] cartes dont au moins [kDiscoverMinMenShare] d'hommes.
-      // Les hommes ne sont que ~14 % des profils : le lot de 50 tiré au hasard
-      // n'en contenait que 7 environ.
+      // Sans filtre : on demande un lot PLUS GRAND ([kDiscoverFetchSize]), dans
+      // lequel [mixDiscoverDeck] compose les [limit] cartes.
       final unfiltered = countryList.isEmpty && langs.isEmpty;
       // Gratuit : [limit] swipes par jour (50). Pro : paquet beaucoup plus long,
       // illimité en pratique. Le plafond est AUSSI posé côté base (migration 0085).
@@ -1767,7 +1765,8 @@ abstract final class ProfileApi {
   }
 
   /// Quelques profils à montrer derrière l'inscription : le compte n'a pas
-  /// encore de ligne `profiles`, que `discover_feed` exige.
+  /// encore de ligne `profiles`, que `discover_feed` exige. Sa langue n'est pas
+  /// encore connue : toute personne masquée à certaines langues est écartée.
   static Future<List<RemoteProfile>> fetchBackdropProfiles({
     required String myId,
     int limit = 6,
@@ -1779,6 +1778,7 @@ abstract final class ProfileApi {
         .neq('id', myId)
         .neq('discover_photo_url', '')
         .eq('is_ai', false)
+        .not('hide_from_country', 'is', true)
         .order('last_seen', ascending: false, nullsFirst: false)
         .limit(limit);
     return (rows as List)
@@ -1814,9 +1814,8 @@ const int kDiscoverDailySwipes = 50;
 const int kDiscoverProDeckSize = 400;
 
 /// Taille MINIMALE du lot demandé à la base pour un Discover SANS filtre ; on
-/// demande en fait le double du paquet voulu (100 cartes → 200). Mesuré sur 60
-/// spectateurs : 100 profils contiennent 13 hommes en moyenne (au moins 12
-/// dans 75 % des cas) ; 160 en donnent 21 mais chargent 60 % de plus.
+/// demande en fait le double du paquet voulu (50 cartes → 100), pour que le
+/// mélange ait le choix.
 const int kDiscoverFetchSize = 100;
 
 /// Lot demandé en plus pour le pays rêvé, et pour son propre pays.
