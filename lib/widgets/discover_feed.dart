@@ -665,7 +665,7 @@ class _FeedCard extends StatelessWidget {
                       // La place de l'éventail, quand il y en a un.
                       right: !writing && entry.photos.length > 1 ? 76 : 16,
                       // Au-dessus des boutons qui chevauchent le bas.
-                      bottom: writing ? 14 : 30,
+                      bottom: writing ? 14 : 42,
                       child:
                           _CardInfo(profile: entry.profile, chips: !writing),
                     ),
