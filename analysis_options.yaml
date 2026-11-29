@@ -28,8 +28,12 @@ analyzer:
     # erreurs, toutes venues de ces dossiers, et AUCUNE de `lib/`. Le garde-fou
     # était donc inutilisable : on ne voyait pas un vrai problème dans le bruit.
     #
-    # Les motifs à préfixe couvrent les livraisons futures ; un nouveau dossier
-    # au nom inédit doit être ajouté ici (et `flutter analyze` le dira).
+    # Les 88 dossiers qui existaient ont été supprimés le 2026-11-29. Ces
+    # motifs RESTENT : les livraisons de design arrivent régulièrement à la
+    # racine sous ces noms, et sans eux la prochaine ferait repasser
+    # `flutter analyze` de 20 s à 145 s, avec des centaines d'erreurs qui ne
+    # concernent pas l'application. Un nouveau dossier au nom inédit doit être
+    # ajouté ici — `flutter analyze` le signalera.
     - implementation_*/**
     - fond*/**
     - globe*/**
