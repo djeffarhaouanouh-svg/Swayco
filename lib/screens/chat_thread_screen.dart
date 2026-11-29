@@ -196,6 +196,9 @@ enum _MediaChoice { photoCamera, photoGallery, videoCamera, gif }
 class _ChatThreadScreenState extends State<ChatThreadScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final _inputCtrl = TextEditingController();
+
+  /// Chaque incrément donne la main au champ d'écriture.
+  final _focusComposer = ValueNotifier<int>(0);
   final _scrollCtrl = ScrollController();
 
   /// Plays a one-shot white shimmer sweep across the whole chat whenever the
@@ -1843,6 +1846,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       peerDeviceId: widget.peerDeviceId,
       translation: widget.translation,
       startWithCamera: true,
+      // Après la fermeture du pop-up, sinon le champ ne prend pas la main.
+      onWriteInstead: () => WidgetsBinding.instance
+          .addPostFrameCallback((_) => _focusComposer.value++),
     );
   }
 
@@ -2293,6 +2299,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           _Composer(
+                            focusSignal: _focusComposer,
                             controller: _inputCtrl,
                             sending: _sending,
                             onSend: _send,
@@ -4831,6 +4838,7 @@ class _BlockedAction extends StatelessWidget {
 
 class _Composer extends StatefulWidget {
   const _Composer({
+    required this.focusSignal,
     required this.controller,
     required this.sending,
     required this.onSend,
@@ -4883,6 +4891,7 @@ class _Composer extends StatefulWidget {
   final String peerLang;
   final String peerFirstName;
 
+  final Listenable focusSignal;
   final TextEditingController controller;
   final bool sending;
   final VoidCallback onSend;
@@ -5128,14 +5137,20 @@ class _ComposerState extends State<_Composer>
       ..onLimit = () => unawaited(_finishAndSend());
     widget.controller.addListener(_onTextChanged);
     _focus.addListener(_onFocusChanged);
+    widget.focusSignal.addListener(_takeFocus);
     _hasText = widget.controller.text.trim().isNotEmpty;
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _startHintWhenSettled(),
     );
   }
 
+  void _takeFocus() {
+    if (mounted) _focus.requestFocus();
+  }
+
   @override
   void dispose() {
+    widget.focusSignal.removeListener(_takeFocus);
     WidgetsBinding.instance.removeObserver(this);
     _voice
       ..removeListener(_onVoiceChanged)

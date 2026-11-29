@@ -5,7 +5,11 @@ import 'package:flutter/material.dart';
 
 import '../screens/call_screen.dart';
 import '../swayco/realtime_translation_port.dart';
+import '../widgets/night_call_dialog.dart';
+import '../widgets/profile_avatar.dart' show profileFlagIso;
 import '../widgets/spoken_language_gate.dart';
+import 'analytics.dart';
+import 'peer_local_time.dart';
 import 'call_alert.dart';
 import 'call_audio.dart';
 import 'app_strings.dart';
@@ -82,6 +86,8 @@ abstract final class CallLauncher {
     required String peerDeviceId,
     required RealtimeTranslationPort translation,
     bool startWithCamera = true,
+    // « Envoyer un message » au pop-up de nuit : mène à l'écriture.
+    VoidCallback? onWriteInstead,
   }) async {
     // AVANT le moindre `await`, sans quoi ça ne sert à rien : le navigateur
     // n'ouvre ses sorties audio que depuis un geste de l'utilisateur, et le
@@ -124,6 +130,32 @@ abstract final class CallLauncher {
           ),
         );
         return false;
+      }
+
+      // Il fait nuit chez la personne appelée (22 h – 8 h) : on le dit avant
+      // de la réveiller. Heure inconnue ou lecture ratée : l'appel part.
+      RemoteProfile? peer;
+      try {
+        peer = await ProfileApi.fetchById(peerDeviceId);
+      } catch (_) {}
+      final clock = peer == null
+          ? null
+          : resolvePeerLocalTime(city: peer.city, country: peer.country);
+      if (peer != null && clock != null && isNightHour(clock.local.hour)) {
+        if (!context.mounted) return false;
+        final choice = await showNightCallDialog(
+          context,
+          name: peer.displayName,
+          place: peer.city.trim().isNotEmpty
+              ? peer.city.trim()
+              : peer.country.trim(),
+          hhmm: clock.hhmm,
+          countryIso: profileFlagIso(
+              country: peer.country, language: peer.language),
+        );
+        Analytics.track('night_call_prompt', props: {'choice': choice.name});
+        if (choice == NightCallChoice.message) onWriteInstead?.call();
+        if (choice != NightCallChoice.call) return false;
       }
 
       final me = await resolveMyIdentity();

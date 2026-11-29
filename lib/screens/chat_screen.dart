@@ -938,6 +938,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       peerDeviceId: peer.id,
       translation: widget.translation,
       startWithCamera: true,
+      onWriteInstead: () => unawaited(_openThread(peer)),
     );
   }
 
