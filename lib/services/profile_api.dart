@@ -1197,6 +1197,23 @@ abstract final class ProfileApi {
   /// `kPersonaCategories`, persona_categories.dart) — picked once at
   /// onboarding, editable later from the profile. Returns the saved value on
   /// success, null on failure.
+  /// Le pays que la personne rêve de visiter (libellé de `profiles.country`),
+  /// migration 0101. Un échec est ignoré : l'inscription ne s'arrête jamais là.
+  static Future<void> updateMyDreamCountry({
+    required String userId,
+    required String country,
+  }) async {
+    if (!isSupabaseReady || userId.isEmpty) return;
+    try {
+      await _c.from('profiles').update({
+        'dream_country': country.trim(),
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', userId);
+    } catch (e) {
+      debugPrint('ProfileApi.updateMyDreamCountry failed: $e');
+    }
+  }
+
   static Future<String?> updateMyCategory({
     required String userId,
     required String category,

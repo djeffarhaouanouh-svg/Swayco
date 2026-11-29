@@ -12,6 +12,7 @@ import '../services/app_strings.dart';
 import '../services/profile_api.dart';
 import '../services/user_prefs.dart';
 import '../theme/swayco_theme.dart';
+import '../widgets/onb_popups.dart';
 import '../widgets/sway_onb_kit.dart';
 
 /// Un geste à faire sur le selfie, et l'emoji qui le montre. La CLÉ voyage avec
@@ -74,7 +75,11 @@ class VerificationFlow extends StatefulWidget {
     this.onSent,
     this.capture,
     this.submit,
+    this.onCard = false,
   });
+
+  /// Dans une pop-up de l'inscription : titre centré, « Commencer » en jaune.
+  final bool onCard;
 
   /// Fin du parcours, depuis l'écran « envoyé ».
   final VoidCallback onDone;
@@ -136,12 +141,17 @@ class _VerificationFlowState extends State<VerificationFlow> {
   Widget build(BuildContext context) {
     switch (_stage) {
       case _Stage.intro:
-        return _Intro(onStart: _start, onSkip: widget.onSkip);
+        return widget.onCard
+            ? _CardIntro(onStart: _start, onSkip: widget.onSkip)
+            : _Intro(onStart: _start, onSkip: widget.onSkip);
       case _Stage.sending:
         return const Center(
+          heightFactor: 4,
           child: CircularProgressIndicator(color: Colors.white),
         );
       case _Stage.sent:
+        // Dans la pop-up, l'inscription passe tout de suite à la suite.
+        if (widget.onCard) return const SizedBox.shrink();
         return _Sent(
           doneLabelKey: widget.doneLabelKey,
           onDone: widget.onDone,
@@ -237,6 +247,73 @@ class _GlassCloseButton extends StatelessWidget {
         ),
         child: const Icon(Icons.close_rounded, size: 22, color: Colors.white),
       ),
+    );
+  }
+}
+
+/// L'intro dans la pop-up : elle défile avec la carte.
+class _CardIntro extends StatelessWidget {
+  const _CardIntro({required this.onStart, required this.onSkip});
+
+  final VoidCallback onStart;
+  final VoidCallback? onSkip;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OnbTitle(
+          AppStrings.t('onb_verify_card_title'),
+          subtitle: AppStrings.t('verif_intro_sub'),
+        ),
+        const SizedBox(height: 30),
+        for (final (i, icon) in const [
+          Icons.waving_hand_rounded,
+          Icons.photo_camera_rounded,
+          Icons.how_to_reg_rounded,
+        ].indexed) ...[
+          if (i > 0) const SizedBox(height: 22),
+          _VerifStep(
+            icon: icon,
+            titleKey: 'verif_step${i + 1}_t',
+            subKey: 'verif_step${i + 1}_s',
+            number: i + 1,
+          ),
+        ],
+        const SizedBox(height: 36),
+        OnbButton(
+          label: AppStrings.t('verif_start'),
+          icon: Icons.photo_camera_rounded,
+          onTap: onStart,
+        ),
+        if (onSkip != null) ...[
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 52,
+            child: TextButton(
+              onPressed: onSkip,
+              style: TextButton.styleFrom(
+                backgroundColor: SC.brandBlueDeep,
+                foregroundColor: Colors.white,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.45),
+                    width: 1.5,
+                  ),
+                ),
+              ),
+              child: Text(
+                AppStrings.t('verif_skip'),
+                style: GoogleFonts.plusJakartaSans(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

@@ -18,17 +18,32 @@ import '../services/languages.dart';
 import '../services/local_notifications.dart';
 import '../services/onboarding_location.dart';
 import '../services/permission_priming.dart';
-import '../services/persona_categories.dart';
 import '../services/profile_api.dart';
 import '../services/supabase_service.dart';
 import '../services/user_prefs.dart';
 import '../theme/swayco_theme.dart';
 import '../widgets/glass.dart';
 import '../widgets/location_picker_sheet.dart';
+import '../widgets/onb_popups.dart';
 import '../widgets/sway_onb_kit.dart';
 import 'discover_screen.dart' show discoverCardAspect;
 import 'photo_crop_screen.dart';
 import 'verification_flow.dart';
+
+/// Les pop-ups du premier lancement, dans l'ordre.
+enum _Step {
+  hello('hello'),
+  account('account'),
+  persona('persona'),
+  photo('photo'),
+  verification('verification'),
+  success('success'),
+  dream('dream_country');
+
+  const _Step(this.analyticsName);
+
+  final String analyticsName;
+}
 
 /// First-run flow: first name + the user's own spoken language (stored locally).
 /// The remote participant's language is discovered from their LiveKit metadata
@@ -51,7 +66,6 @@ class OnboardingScreen extends StatefulWidget {
 
 class _OnboardingScreenState extends State<OnboardingScreen>
     with WidgetsBindingObserver {
-  final _pageController = PageController();
 
   /// Flips true the instant onboarding is actually completed — stops the
   /// "finish your profile" reminder from being (re)scheduled on the way out.
@@ -85,10 +99,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// [_genderAlreadySet].
   bool _personaAlreadySet = false;
 
-  /// Set in [_prefill] from [UserPrefs.isLocationSet]. When true the
-  /// location page is omitted from the flow, mirroring [_genderAlreadySet].
-  bool _locationAlreadySet = false;
-
   /// True while [OnboardingLocation.detectCountry] is running, so the
   /// location step can show a spinner instead of a dead tap target.
   bool _locating = false;
@@ -120,7 +130,69 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// twice meanwhile.
   bool _finishing = false;
 
-  int _page = 0;
+  // ── Les pop-ups du premier lancement ─────────────────────────────────────
+
+  _Step? _step;
+  final List<_Step> _history = [];
+
+  /// Langue et genre déjà connus ; prénom et pays déjà connus.
+  bool _helloKnown = false;
+  bool _accountKnown = false;
+
+  /// Le pays que la personne rêve de visiter (`dbName`).
+  String? _dreamCountry;
+
+  bool _needs(_Step s) => switch (s) {
+        _Step.hello => !_helloKnown,
+        _Step.account => !_accountKnown,
+        _Step.persona => !_personaAlreadySet,
+        _Step.photo => !_photoAlreadySet,
+        _Step.verification => _showVerificationStep,
+        // « Compte créé » : seulement quand une photo vient d'être ajoutée.
+        _Step.success => _photoBytes != null,
+        _Step.dream => true,
+      };
+
+  _Step? _following(_Step? from) {
+    for (final s in _Step.values) {
+      if (from != null && s.index <= from.index) continue;
+      if (_needs(s)) return s;
+    }
+    return null;
+  }
+
+  /// La pop-up suivante, ou la fin.
+  void _advance() {
+    final current = _step;
+    if (current == null) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final next = _following(current);
+    if (next == null) {
+      _finish();
+      return;
+    }
+    HapticFeedback.selectionClick();
+    SwaycoSounds.play(SwSound.stepNext);
+    // On ne revient pas sur la vérification ni sur « compte créé ».
+    if (current != _Step.verification && current != _Step.success) {
+      _history.add(current);
+    }
+    setState(() => _step = next);
+    _trackStep(next.analyticsName);
+  }
+
+  /// Retour du système : la pop-up d'avant.
+  void _previous() {
+    if (_history.isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _step = _history.removeLast());
+  }
+
+  void _need(String key) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(AppStrings.t(key))));
+  }
 
   /// Steps already reported to the admin dashboard, so going back and forth
   /// never counts a step twice in one session.
@@ -133,20 +205,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     if (widget.editing || !_trackedSteps.add(step)) return;
     Analytics.track('onboarding_step', props: {'step': step});
   }
-
-  /// Total pages shown in the first-run wizard:
-  ///   Welcome(0) · Language(1) · [Location] · [Gender] · [PersonaCategory]
-  ///   · [Photo] · [Verification]
-  /// Location, Gender, PersonaCategory and Photo are each omitted once
-  /// already known, so the count flexes; Verification only follows a photo.
-  /// Interests are edited later from the profile, not here.
-  int get _pageCount =>
-      2 +
-      (_locationAlreadySet ? 0 : 1) +
-      (_personaAlreadySet ? 0 : 1) +
-      (_genderAlreadySet ? 0 : 1) +
-      (_photoAlreadySet ? 0 : 1) +
-      (_showVerificationStep ? 1 : 0);
 
   @override
   void initState() {
@@ -231,12 +289,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       setState(() {
         _genderAlreadySet = genderAlready;
         _personaAlreadySet = personaAlready;
-        _locationAlreadySet = locationAlready;
         _photoAlreadySet = photoAlready;
         _verificationAlreadySent = verificationSent;
+        _helloKnown =
+            genderAlready && (snap?.sourceLang.trim().isNotEmpty ?? false);
+        _accountKnown = locationAlready &&
+            (snap?.firstName.trim().isNotEmpty ?? false);
         _prefillDone = true;
+        if (!widget.editing) _step = _following(null);
       });
-      _trackStep('welcome');
+      final first = _step;
+      if (first != null) _trackStep(first.analyticsName);
     }
     if (!widget.editing || !isSupabaseReady) return;
     try {
@@ -291,6 +354,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       builder: (ctx) => LocationPickerSheet(
         initialCountry: _countryCtrl.text.trim(),
         initialCity: _cityCtrl.text.trim(),
+        countryOnly: !widget.editing,
       ),
     );
     if (result == null || !mounted) return;
@@ -327,7 +391,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   @override
   void dispose() {
     if (!widget.editing) WidgetsBinding.instance.removeObserver(this);
-    _pageController.dispose();
     _nameCtrl.dispose();
     _bioCtrl.dispose();
     _countryCtrl.dispose();
@@ -438,6 +501,13 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           category: personaCategoryToSave,
         );
       }
+      final dream = _dreamCountry;
+      if (dream != null) {
+        await ProfileApi.updateMyDreamCountry(
+          userId: deviceId,
+          country: dream,
+        );
+      }
       // The photo goes up last: it updates the `profiles` row the upsert
       // above just made sure exists.
       await _uploadOnboardingPhoto(deviceId);
@@ -506,7 +576,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       await _pickPhoto();
     } else if (choice == false) {
       if (!widget.editing) Analytics.track('onboarding_photo_skipped');
-      await _finish();
+      _advance();
     }
   }
 
@@ -693,288 +763,190 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       );
     }
 
-    final showPersonaStep = !_personaAlreadySet;
-    final showGenderStep = !_genderAlreadySet;
-    final showLocationStep = !_locationAlreadySet;
-    final showPhotoStep = !_photoAlreadySet;
-    final showVerificationStep = _showVerificationStep;
-    // Une étape suit la persona, la position, le genre… tant que la photo ou la
-    // vérification n'est pas passée.
-    final stepAfterPersona = showPhotoStep || showVerificationStep;
+    return _popups(context);
+  }
 
-    // Same order as [pages] below, for the admin's "where do they stop" funnel.
-    final stepNames = <String>[
-      'welcome',
-      'language',
-      if (showLocationStep) 'location',
-      if (showGenderStep) 'gender',
-      if (showPersonaStep) 'persona',
-      if (showPhotoStep) 'photo',
-      if (showVerificationStep) 'verification',
-    ];
-
-    return SwayOnbShell(
-      page: _page,
-      pageCount: _pageCount,
-      controller: _pageController,
-      onPageChanged: (i) {
-        // Après le prénom, plus aucune saisie : le clavier se range (il restait
-        // ouvert et cachait les choix et les boutons).
-        if (i > 0) FocusManager.instance.primaryFocus?.unfocus();
-        setState(() => _page = i);
-        if (i >= 0 && i < stepNames.length) _trackStep(stepNames[i]);
-      },
-      pages: [
-        SwayStepWelcome(
-          nameCtrl: _nameCtrl,
-          onNext: () {
-            if (_nameCtrl.text.trim().isEmpty) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(AppStrings.t('onb_need_name'))),
-              );
-              return;
-            }
-            _next();
-          },
-        ),
-        _StepLanguageKeepPicker(
-          selected: _selectedLang == null
-              ? null
-              : interfacePickerCode(_selectedLang!),
-          onSelect: _onLanguageSelected,
-          onBack: _back,
-          onFinish: _goFromLanguage,
-          // Last page when every step after it is skipped.
-          finishLabelKey: (showLocationStep ||
-                  showGenderStep ||
-                  showPersonaStep ||
-                  stepAfterPersona)
-              ? 'onb_next'
-              : 'onb_finish',
-        ),
-        if (showLocationStep)
-          SwayStepLocation(
-            country: _countryCtrl.text,
-            detecting: _locating,
-            onAutoDetect: _requestLocationAuto,
-            onManual: _openLocationPicker,
-            onBack: _back,
-            onFinish: _goFromLocation,
-            // Last page when every step after it is skipped.
-            finishLabelKey: (showGenderStep || showPersonaStep || stepAfterPersona)
-                ? 'onb_next'
-                : 'onb_finish',
+  Widget _popups(BuildContext context) {
+    final step = _step ?? _Step.dream;
+    final Widget card;
+    switch (step) {
+      case _Step.hello:
+        card = OnbCard(
+          shape: OnbShape.centered,
+          step: 1,
+          footer: OnbButton(
+            label: AppStrings.t('onb_next'),
+            ready: _selectedLang != null && _selectedGender != null,
+            onTap: () {
+              if (_selectedLang == null) return _need('onb_need_language');
+              if (_selectedGender == null) return _need('onb_need_gender');
+              _advance();
+            },
           ),
-        if (showGenderStep)
-          SwayStepGender(
-            selected: _selectedGender,
-            onSelect: (g) => setState(() => _selectedGender = g),
-            onBack: _back,
-            onFinish: _goFromGender,
-            // Last page when every step after it is skipped.
-            finishLabelKey: (showPersonaStep || stepAfterPersona)
-                ? 'onb_next'
-                : 'onb_finish',
+          child: OnbHello(
+            language: _selectedLang == null
+                ? null
+                : interfacePickerCode(_selectedLang!),
+            gender: _selectedGender,
+            onLanguage: _onLanguageSelected,
+            onGender: (g) => setState(() => _selectedGender = g),
           ),
-        if (showPersonaStep)
-          SwayStepPersonaCategory(
+        );
+      case _Step.account:
+        void submit() {
+          if (_nameCtrl.text.trim().isEmpty) return _need('onb_need_name');
+          if (_countryCtrl.text.trim().isEmpty) {
+            return _need('onb_pick_country');
+          }
+          _advance();
+        }
+        card = OnbCard(
+          shape: OnbShape.centered,
+          step: 2,
+          footer: ListenableBuilder(
+            listenable: _nameCtrl,
+            builder: (_, _) => OnbButton(
+              label: AppStrings.t('onb_next'),
+              ready: _nameCtrl.text.trim().isNotEmpty &&
+                  _countryCtrl.text.trim().isNotEmpty,
+              onTap: submit,
+            ),
+          ),
+          child: OnbAccount(
+            nameCtrl: _nameCtrl,
+            country: _countryCtrl.text.trim(),
+            locating: _locating,
+            onPickCountry: _openLocationPicker,
+            onLocate: _requestLocationAuto,
+            onSubmit: () => FocusManager.instance.primaryFocus?.unfocus(),
+          ),
+        );
+      case _Step.persona:
+        card = OnbCard(
+          shape: OnbShape.tall,
+          step: 3,
+          footer: OnbButton(
+            label: AppStrings.t('onb_next'),
+            ready: _selectedPersonaCategory != null,
+            onTap: () {
+              if (_selectedPersonaCategory == null) {
+                return _need('onb_need_persona');
+              }
+              _advance();
+            },
+          ),
+          child: OnbPersona(
             selected: _selectedPersonaCategory,
             // Retoucher le choix le décoche.
             onSelect: (c) => setState(() => _selectedPersonaCategory =
                 _selectedPersonaCategory == c ? null : c),
-            onBack: _back,
-            // The photo step follows whenever it hasn't been done yet, then
-            // the verification one.
-            onFinish: stepAfterPersona ? _next : _finish,
-            finishLabelKey: stepAfterPersona ? 'onb_next' : 'onb_finish',
           ),
-        if (showPhotoStep)
-          SwayStepPhoto(
-            photo: _photoBytes,
-            name: _nameCtrl.text.trim(),
-            country: _countryCtrl.text,
-            city: _cityCtrl.text,
-            onPick: _pickPhoto,
-            onSkip: _skipPhoto,
-            onBack: _back,
-            // With a photo, the verification page comes next; without one it
-            // never exists, and this button is "add a photo" anyway.
-            onFinish: showVerificationStep ? _next : _finish,
-            finishLabelKey: showVerificationStep ? 'onb_next' : 'onb_finish',
-            busy: _finishing,
-          ),
-        // Last page: the selfie with a gesture. "Passer" ends the onboarding
-        // without sending anything.
-        if (showVerificationStep)
-          VerificationFlow(onDone: _finish, onSkip: _finish),
-      ],
-    );
-  }
-
-  /// Advance one page with the shared transition.
-  void _next() {
-    // Le clavier du prénom se ferme dès qu'on avance.
-    FocusManager.instance.primaryFocus?.unfocus();
-    HapticFeedback.selectionClick();
-    SwaycoSounds.play(SwSound.stepNext);
-    _pageController.nextPage(
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
-  }
-
-  /// Go back one page with the shared transition.
-  void _back() => _pageController.previousPage(
-    duration: const Duration(milliseconds: 280),
-    curve: Curves.easeOutCubic,
-  );
-
-  /// Language → next, but guard the required language pick first.
-  void _goFromLanguage() {
-    if (_selectedLang == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppStrings.t('onb_need_language'))),
-      );
-      return;
-    }
-    // Location comes right after language whenever it's still unknown.
-    if (_locationAlreadySet &&
-        _personaAlreadySet &&
-        _genderAlreadySet &&
-        _photoAlreadySet &&
-        !_showVerificationStep) {
-      _finish();
-      return;
-    }
-    _next();
-  }
-
-  /// Location → next, but skip straight to the end if gender and persona
-  /// category are the only things left and both are already known. Mirrors
-  /// [_goFromLanguage]'s "skip to the end if what follows is already known"
-  /// pattern. No need to re-validate the country here — [SwayStepLocation]
-  /// already disables its own CTA until one is known.
-  void _goFromLocation() {
-    if (_genderAlreadySet &&
-        _personaAlreadySet &&
-        _photoAlreadySet &&
-        !_showVerificationStep) {
-      _finish();
-      return;
-    }
-    _next();
-  }
-
-  /// Gender → next, but skip straight to the end if persona category is the
-  /// only thing left and it's already known. Mirrors [_goFromLanguage]'s
-  /// "skip to the end if what follows is already known" pattern. No need to
-  /// re-validate [_selectedGender] here — [SwayStepGender] already disables
-  /// its own CTA until an option is picked.
-  void _goFromGender() {
-    if (_personaAlreadySet && _photoAlreadySet && !_showVerificationStep) {
-      _finish();
-      return;
-    }
-    _next();
-  }
-}
-
-/// Language step for the first-run wizard — same halo/title shell as the
-/// other [SwayOnbShell] pages, but keeps the existing dropdown [_LanguageGrid]
-/// instead of the kit's SwayPickRow list.
-class _StepLanguageKeepPicker extends StatelessWidget {
-  const _StepLanguageKeepPicker({
-    required this.selected,
-    required this.onSelect,
-    required this.onBack,
-    required this.onFinish,
-    this.finishLabelKey = 'onb_finish',
-  });
-
-  final String? selected;
-  final ValueChanged<String> onSelect;
-  final VoidCallback onBack;
-  final VoidCallback onFinish;
-
-  /// AppStrings key for the right-hand CTA. Defaults to "Commencer"; when
-  /// the gender step follows, the parent passes `onb_next` instead.
-  final String finishLabelKey;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              SwayOnb.gutter,
-              48,
-              SwayOnb.gutter,
-              8,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SwayTitle(AppStrings.t('onb_language_title')),
-                const SizedBox(height: 16),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 310),
+        );
+      case _Step.photo:
+        final has = _photoBytes != null;
+        card = OnbCard(
+          shape: OnbShape.tall,
+          step: 4,
+          footer: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: OnbButton(
+                  label: AppStrings.t(has ? 'onb_next' : 'onb_add_pick'),
+                  busy: _finishing,
+                  onTap: has ? _advance : _pickPhoto,
+                ),
+              ),
+              if (!has)
+                TextButton(
+                  onPressed: _skipPhoto,
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
                   child: Text(
-                    AppStrings.t('onb_language_subtitle'),
-                    style: SwayOnb.body,
+                    AppStrings.t('onb_add_later'),
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w600),
                   ),
                 ),
-                const SizedBox(height: 30),
-                _LanguageGrid(
-                  selected: selected,
-                  onSelect: onSelect,
-                  onBlue: true,
-                ),
-              ],
-            ),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            SwayOnb.gutter,
-            8,
-            SwayOnb.gutter,
-            40,
-          ),
-          child: Row(
-            children: [
-              SwayGhostButton(
-                label: AppStrings.t('onb_back'),
-                onPressed: onBack,
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: SwayCta(
-                  label: AppStrings.t(finishLabelKey),
-                  onPressed: onFinish,
-                ),
-              ),
             ],
           ),
+          child: OnbPhoto(photo: _photoBytes, onPick: _pickPhoto),
+        );
+      case _Step.verification:
+        card = OnbCard(
+          shape: OnbShape.tall,
+          child: VerificationFlow(
+            onCard: true,
+            onDone: () {},
+            // Parti, ou passé : la suite, sans autre écran.
+            onSent: _advance,
+            onSkip: _advance,
+          ),
+        );
+      case _Step.success:
+        card = OnbCard(
+          shape: OnbShape.small,
+          child: OnbSuccess(onOk: _advance),
+        );
+      case _Step.dream:
+        card = OnbCard(
+          shape: OnbShape.tall,
+          footer: OnbButton(
+            label: AppStrings.t('onb_dream_done'),
+            ready: _dreamCountry != null,
+            busy: _finishing,
+            onTap: () {
+              if (_dreamCountry == null) return _need('onb_dream_need');
+              _finish();
+            },
+          ),
+          child: OnbDream(
+            selected: _dreamCountry,
+            onSelect: (c) => setState(() => _dreamCountry = c),
+          ),
+        );
+    }
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _previous();
+      },
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0E0E0E),
+        // Le fond ne bouge pas ; la carte, elle, s'écarte du clavier.
+        resizeToAvoidBottomInset: false,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const OnbBackdrop(),
+            Padding(
+              padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                switchInCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, a) => FadeTransition(
+                  opacity: a,
+                  child: ScaleTransition(
+                    scale: Tween<double>(begin: 0.96, end: 1).animate(a),
+                    child: child,
+                  ),
+                ),
+                child: KeyedSubtree(key: ValueKey(step), child: card),
+              ),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
 
 class _LanguageGrid extends StatelessWidget {
-  const _LanguageGrid({
-    required this.selected,
-    required this.onSelect,
-    this.onBlue = false,
-  });
+  const _LanguageGrid({required this.selected, required this.onSelect});
 
   final String? selected;
   final ValueChanged<String> onSelect;
-
-  /// Posé sur le dégradé de l'onboarding : champ blanc, texte foncé (comme
-  /// [SwayInput]). Sinon, le champ sombre de l'édition du profil.
-  final bool onBlue;
 
   @override
   Widget build(BuildContext context) {
@@ -982,18 +954,15 @@ class _LanguageGrid extends StatelessWidget {
         (selected != null && interfaceLanguages.any((l) => l.code == selected))
         ? selected
         : null;
-    final fill = onBlue ? Colors.white : SC.dMenu;
-    final ink = onBlue ? SC.bgDeep : SC.dTextPrimary;
+    final fill = SC.dMenu;
+    final ink = SC.dTextPrimary;
     return Container(
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: BorderRadius.circular(onBlue ? SwayOnb.radius : 14),
-        border: onBlue ? null : Border.all(color: SC.dGlassBorder),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: SC.dGlassBorder),
       ),
-      padding: EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: onBlue ? 6 : 0,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
       child: DropdownButtonHideUnderline(
         child: DropdownButton<String>(
           isExpanded: true,
@@ -1004,7 +973,7 @@ class _LanguageGrid extends StatelessWidget {
           hint: Text(
             AppStrings.t('onb_language_picker_label'),
             style: TextStyle(
-              color: onBlue ? SwayOnb.hintOnWhite : SC.dTextMuted,
+              color: SC.dTextMuted,
               fontSize: 15,
             ),
           ),

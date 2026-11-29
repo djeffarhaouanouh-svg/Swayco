@@ -15,7 +15,11 @@ class LocationPickerSheet extends StatefulWidget {
     required this.initialCountry,
     required this.initialCity,
     this.showDetect = false,
+    this.countryOnly = false,
   });
+
+  /// Le pays seul : le toucher referme la feuille.
+  final bool countryOnly;
   final String initialCountry;
   final String initialCity;
   final bool showDetect;
@@ -59,6 +63,13 @@ class _LocationPickerSheetState extends State<LocationPickerSheet> {
   }
 
   void _pickCountry(Country c) {
+    if (widget.countryOnly) {
+      Navigator.of(context).pop((
+        c.name,
+        c.name == widget.initialCountry ? widget.initialCity : '',
+      ));
+      return;
+    }
     setState(() {
       _country = c;
       _onCityStep = true;
@@ -222,18 +233,41 @@ class _LocationPickerSheetState extends State<LocationPickerSheet> {
         Expanded(
           child: ListView.builder(
             controller: sc,
-            padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             itemCount: list.length,
             itemBuilder: (_, i) {
               final c = list[i];
-              return ListTile(
-                leading: Text(c.flag, style: const TextStyle(fontSize: 22)),
-                title: Text(
-                  c.name,
-                  style: SCText.subtitle.copyWith(fontWeight: FontWeight.w700),
+              final chosen = c.name == widget.initialCountry;
+              // Une case par pays : on voit qu'elle se touche.
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Material(
+                  color: PopupTokens.ghost,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    side: BorderSide(
+                      color: chosen ? SC.accentFg : PopupTokens.ghostBorder,
+                      width: chosen ? 2.5 : 1.2,
+                    ),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    leading:
+                        Text(c.flag, style: const TextStyle(fontSize: 24)),
+                    title: Text(
+                      c.name,
+                      style:
+                          SCText.subtitle.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    trailing: Icon(
+                      chosen
+                          ? Icons.check_circle_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      color: chosen ? SC.accentFg : SC.textMuted,
+                    ),
+                    onTap: () => _pickCountry(c),
+                  ),
                 ),
-                trailing: Icon(Icons.chevron_right, color: SC.textMuted),
-                onTap: () => _pickCountry(c),
               );
             },
           ),

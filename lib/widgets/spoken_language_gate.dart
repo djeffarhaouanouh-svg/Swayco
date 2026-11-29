@@ -1,4 +1,5 @@
 import '../services/languages.dart';
+import '../services/app_strings.dart';
 import '../services/user_prefs.dart';
 
 /// Quelle langue on va parler pendant l'appel — répondu SANS rien demander.
@@ -21,7 +22,11 @@ import '../services/user_prefs.dart';
 Future<String> resolveSpokenLanguage({required String preselect}) async {
   final saved = await UserPrefs.loadCallSpokenLang();
   // `pt` nu → `pt-BR` ou `pt-PT` (la ligne de la roue) selon l'interface.
-  final wanted = callLanguageCode(saved.lang.isNotEmpty ? saved.lang : preselect);
+  // Sans choix fait pour les appels : la langue de l'interface.
+  final ui = AppStrings.currentBcp47.value;
+  final wanted = callLanguageCode(saved.lang.isNotEmpty
+      ? saved.lang
+      : (ui.isNotEmpty ? ui : preselect));
   // Toujours une langue du catalogue : le reste de la chaîne (recogniser, voix)
   // n'en connaît pas d'autres.
   return callLanguages.any((l) => l.code == wanted)
