@@ -100,32 +100,24 @@ class AudioController extends ChangeNotifier {
   /// l'écouteur.
   Future<void> bind(Room room, {bool video = false}) async {
     _room = room;
-    // Make LiveKit's own iOS audio-session config use mixWithOthers too, so it
-    // doesn't override the AppDelegate's mix config when the call connects.
-    // BOTH configurators must agree for iOS to actually mix the two WebRTC
-    // flows (LiveKit original + the live engine translation) instead of silencing one.
+    // Make LiveKit's own native audio-session config cooperate with the rest
+    // of the call's audio instead of fighting it — on iOS with the system's
+    // original voice (mixWithOthers), on Android with the device's TTS engine
+    // (audio focus).
     //
-    // iOS ONLY. `AudioSessionOptions.communication(apple: ...)` laisse
-    // `android:` à son défaut (`AndroidAudioSessionConfiguration.communication`),
-    // mais l'appeler reste un `setAudioSessionOptions` global qui fait basculer
-    // LiveKit en mode MANUEL — y compris sur Android, où ce problème n'existe
-    // pas : le callback d'origine ne concernait que la session Apple. Posé
-    // derrière `!kIsWeb` seul (sans filtrer la plateforme), ce correctif a
-    // cassé la réception audio pendant un appel Android (régression constatée
-    // le 2026-11-29, corrigée ici) : le son d'appel sur Android est connu pour
-    // être fragile à toute reconfiguration de session (voir CLAUDE.md,
-    // "Call audio: don't tinker").
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
-      // livekit_client 2.14 a supprimé le callback global
-      // `onConfigureNativeAudio` : la configuration passe maintenant par
-      // `AudioManager.setAudioSessionOptions`.
+    // livekit_client 2.14 a supprimé le callback global
+    // `onConfigureNativeAudio` : la configuration passe maintenant par
+    // `AudioManager.setAudioSessionOptions`, qui bascule LiveKit en mode
+    // MANUEL — il cesse de gérer la session native tout seul, globalement
+    // (`_managementMode` n'est pas scindé par plateforme dans le SDK), d'où le
+    // bloc unique ci-dessous plutôt que deux blocs indépendants.
+    if (!kIsWeb) {
+      // ── iOS : mixWithOthers ──────────────────────────────────────────────
       //
-      // ATTENTION, ce n'est pas une simple traduction d'API. En mode
-      // AUTOMATIQUE, la 2.14 construit elle-même la configuration Apple et
-      // IGNORE celle qu'on lui donne (voir `ResolvedAudioSessionPolicy
-      // .appleConfiguration`) : `mixWithOthers` n'y survivrait pas. Poser des
-      // options fait donc basculer LiveKit en mode MANUEL, où il cesse de
-      // gérer la session Apple tout seul.
+      // En mode AUTOMATIQUE, la 2.14 construit elle-même la configuration
+      // Apple et IGNORE celle qu'on lui donne (voir
+      // `ResolvedAudioSessionPolicy.appleConfiguration`) : `mixWithOthers` n'y
+      // survivrait pas, d'où le passage en mode manuel.
       //
       // C'est assumé : `mixWithOthers` est indispensable. Sans lui, la session
       // audio de LiveKit écrase celle de l'AppDelegate et la voix de la
@@ -138,12 +130,40 @@ class AudioController extends ChangeNotifier {
       // `mixWithOthers`. Le départ sur le haut-parleur est une décision
       // produit, détaillée juste en dessous.
       //
-      // L'ancien garde-fou sur `soloAmbient` disparaît avec le callback : on
-      // ne reçoit plus une configuration de base à amender, on l'écrit en
-      // entier, et `playAndRecord` accepte `mixWithOthers`.
+      // ── Android : ne pas accaparer le focus audio ────────────────────────
+      //
+      // RÉGRESSION RÉELLE constatée le 2026-11-29, en deux temps :
+      //   1. Une première version de ce correctif gardait ce bloc derrière
+      //      `defaultTargetPlatform == TargetPlatform.iOS` sans toucher à
+      //      Android. Android restait alors sur le préréglage AUTOMATIQUE de
+      //      la 2.14 — `AndroidAudioSessionConfiguration.communication`, qui
+      //      porte `manageAudioFocus: true` avec `focusMode: gain` (lu dans
+      //      audio_session.dart du SDK). C'est une fonctionnalité NOUVELLE de
+      //      la 2.14 (changelog : « Automatically configure audio mode for
+      //      Android », « Use initialization audio options as the default
+      //      Android session policy ») — 2.7.0 ne gérait pas le focus audio
+      //      Android tout seul.
+      //   2. Conséquence observée : le message de traduction arrivait bien
+      //      (le canal de données n'est pas concerné par le focus audio),
+      //      mais AUCUN son n'en sortait. LiveKit gardait le focus `gain` en
+      //      continu pendant tout l'appel, donc le moteur de synthèse vocale
+      //      Android (flutter_tts, sur son propre flux) ne pouvait plus
+      //      jamais l'obtenir pour parler.
+      //
+      // Le correctif reprend donc le préréglage `.communication` tel quel —
+      // même mode d'appel, même routage voix — et ne change QUE
+      // `manageAudioFocus: false` : LiveKit garde sa configuration audio mais
+      // laisse l'app (et donc le TTS) gérer le focus, comme en 2.7.0.
+      //
+      // Le son d'appel sur Android est connu pour être fragile à toute
+      // reconfiguration de session (voir CLAUDE.md, « Call audio: don't
+      // tinker ») : ce changement est volontairement le plus étroit possible,
+      // une seule valeur, justifiée par la lecture du SDK plutôt que par un
+      // essai-erreur. Non vérifié en conditions réelles au-delà du test qui a
+      // révélé la régression — à reconfirmer après ce correctif.
       await AudioManager.instance.setAudioSessionOptions(
-        const AudioSessionOptions.communication(
-          apple: AppleAudioSessionConfiguration(
+        AudioSessionOptions.communication(
+          apple: const AppleAudioSessionConfiguration(
             category: AppleAudioCategory.playAndRecord,
             categoryOptions: {
               AppleAudioCategoryOption.allowBluetooth,
@@ -153,6 +173,9 @@ class AudioController extends ChangeNotifier {
               AppleAudioCategoryOption.mixWithOthers,
             },
             mode: AppleAudioMode.videoChat,
+          ),
+          android: AndroidAudioSessionConfiguration.communication.copyWith(
+            manageAudioFocus: const ValueOrAbsent.value(false),
           ),
         ),
       );
