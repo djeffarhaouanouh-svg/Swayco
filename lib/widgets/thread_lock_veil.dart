@@ -10,7 +10,8 @@ import '../theme/swayco_theme.dart';
 class ThreadLockVeil extends StatelessWidget {
   const ThreadLockVeil({super.key, required this.onOpen});
 
-  final VoidCallback onOpen;
+  /// Null : on vérifie encore, il n'y a que le flou.
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +35,7 @@ class ThreadLockVeil extends StatelessWidget {
                         onPressed: () => Navigator.of(context).maybePop(),
                       ),
                     ),
+                    if (onOpen != null)
                     Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,

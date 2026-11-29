@@ -275,7 +275,11 @@ abstract final class FriendshipApi {
           mine.status == 'pending' &&
           !mine.isFriendRequest) {
         try {
-          await _c.from('friendships').update({'kind': kind}).eq('id', mine.id);
+          await _c.from('friendships').update({
+            'kind': kind,
+            // La page Activité classe et filtre par cette date.
+            'created_at': DateTime.now().toUtc().toIso8601String(),
+          }).eq('id', mine.id);
           unawaited(_notifyNewFollower(meId, peerId,
               friendshipId: mine.id, kind: kind));
         } catch (e) {
@@ -568,7 +572,7 @@ abstract final class FriendshipApi {
         body: AppStrings.tIn(lang,
             kind == 'friend' ? 'push_friend_request_body' : 'push_like_body'),
         type: 'friend_request',
-        data: {'requesterId': meId},
+        data: {'requesterId': meId, 'kind': kind},
         imageUrl: myProfile?.bestAvatarUrl,
         delaySeconds: delay.inSeconds,
         pendingFriendshipId: friendshipId,
@@ -670,7 +674,8 @@ abstract final class FriendshipApi {
         if (f.status == 'accepted') {
           matched = true;
         } else if (f.status == 'pending') {
-          if (iSentToPeer) iLiked = true;
+          // Un simple like ne grise pas le bouton ami.
+          if (iSentToPeer && f.isFriendRequest) iLiked = true;
           if (peerSentToMe) peerLikedMe = true;
         }
       }

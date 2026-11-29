@@ -26,9 +26,19 @@ class MessageLock {
   final bool accountPro;
   final Set<String> unlocked;
 
+  /// La dernière lecture, pour trancher sans attendre les cas évidents.
+  static MessageLock? _last;
+
+  /// Déjà connu comme libre (Pro, femme, conversation ouverte).
+  static bool knownOpen(String myId, String peerId) {
+    if (RevenueCat.proActive.value) return true;
+    final l = _last;
+    return l != null && l.myId == myId && l.isOpen(peerId);
+  }
+
   static Future<MessageLock> load(String myId) async {
     final me = await ProfileApi.fetchById(myId);
-    return MessageLock(
+    return _last = MessageLock(
       myId,
       // Profil illisible : on ne verrouille rien.
       alwaysOpen: me == null || me.gender == 'f',
@@ -45,7 +55,11 @@ class MessageLock {
 
   /// La conversation avec [peerId] est-elle sous cadenas ? Au moindre doute
   /// (lecture ratée), non.
-  static Future<bool> isLocked(String myId, String peerId) async {
+  static Future<bool> isLocked(String myId, String peerId) =>
+      _isLocked(myId, peerId)
+          .timeout(const Duration(seconds: 8), onTimeout: () => false);
+
+  static Future<bool> _isLocked(String myId, String peerId) async {
     if (myId.isEmpty || peerId.isEmpty || myId == peerId) return false;
     try {
       final lock = await load(myId);

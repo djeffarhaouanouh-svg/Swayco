@@ -233,18 +233,39 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   /// Réponse de [MessageLock.isLocked] ; null tant qu'on ne sait pas.
   bool? _lockAnswer;
 
-  /// Le fil est caché : on ne m'a que des messages reçus, et la réponse n'est
-  /// pas « libre ».
-  bool get _threadLocked =>
+  /// On ne m'a que des messages reçus (un fil à moi n'est jamais sous cadenas).
+  bool get _receivedOnly =>
       !_isGroup &&
-      _lockAnswer != false &&
       _messages.isNotEmpty &&
       _messages.every((m) => m.senderId != _myId);
+
+  /// Le voile est posé : tant qu'on ne sait pas (flou seul), ou sous cadenas.
+  /// Pro, femmes et conversations déjà ouvertes : jamais.
+  bool get _threadLocked =>
+      _receivedOnly &&
+      _lockAnswer != false &&
+      !MessageLock.knownOpen(_myId, widget.peerDeviceId);
+
+  /// Je peux dire « lu » : rien n'est caché.
+  bool get _mayMarkRead =>
+      _isGroup ||
+      _lockAnswer == false ||
+      MessageLock.knownOpen(_myId, widget.peerDeviceId) ||
+      _messages.any((m) => m.senderId == _myId);
+
+  /// Le point de lecture, le mien et celui que le pair voit.
+  void _markSeen() {
+    if (!_mayMarkRead) return;
+    unawaited(ChatUnread.markConversationSeen(widget.conversationId));
+    _publishRead();
+  }
 
   Future<void> _checkLock() async {
     if (_isGroup) return;
     final locked = await MessageLock.isLocked(_myId, widget.peerDeviceId);
-    if (mounted) setState(() => _lockAnswer = locked);
+    if (!mounted) return;
+    setState(() => _lockAnswer = locked);
+    if (!locked) _markSeen();
   }
 
   void _unlockThread() => unawaited(showMessageUnlockSheet(
@@ -253,7 +274,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         peerId: widget.peerDeviceId,
         senders: [_peer],
         onUnlocked: () {
-          if (mounted) setState(() => _lockAnswer = false);
+          if (!mounted) return;
+          setState(() => _lockAnswer = false);
+          _markSeen();
         },
       ));
 
@@ -677,7 +700,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   /// [ChatUnread.markConversationSeen], qui ne sort jamais du téléphone.
   void _publishRead() {
     // Sous cadenas : rien n'a été lu.
-    if (_threadLocked) return;
+    if (!_mayMarkRead) return;
     if (_myId.isEmpty) return;
     unawaited(ChatReads.markRead(
       conversationId: widget.conversationId,
@@ -1079,15 +1102,16 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         );
       } catch (_) {}
     }
-    // Opening this thread = peer's messages here are now "seen". Clears
-    // the per-row dot on the chat list for this conversation.
-    unawaited(ChatUnread.markConversationSeen(widget.conversationId));
-    // Et la moitié PARTAGÉE : le pair doit voir son « Lu ». `id` plutôt que
-    // [_myId], qui n'est posé que par le setState juste en dessous.
-    unawaited(ChatReads.markRead(
-      conversationId: widget.conversationId,
-      meId: id,
-    ));
+    // Ouvrir le fil vaut lecture, sauf sous cadenas : [_markSeen] s'en charge
+    // dès que le cadenas a répondu et à chaque arrivée de messages. Un groupe
+    // n'a pas de cadenas : tout de suite.
+    if (_isGroup) {
+      unawaited(ChatUnread.markConversationSeen(widget.conversationId));
+      unawaited(ChatReads.markRead(
+        conversationId: widget.conversationId,
+        meId: id,
+      ));
+    }
     final specialHandled = await SpecialRequest.handled(id);
     var matchedWithPeer = false;
     if (isSupabaseReady && id.isNotEmpty && widget.peerDeviceId.isNotEmpty) {
@@ -1245,8 +1269,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         // posé qu'à l'ouverture : un message reçu pendant qu'on lisait
         // rallumait le badge de la barre de nav derrière l'écran ouvert, et il
         // fallait ressortir puis revenir pour l'éteindre.
-        unawaited(ChatUnread.markConversationSeen(widget.conversationId));
-        _publishRead();
+        _markSeen();
         // If auto-translate is on, kick translations for the new arrivals.
         if (_autoTranslate) {
           for (final m in rows) {
@@ -1407,8 +1430,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         _messagesLoaded = true;
       });
       _dropDeadTargets(rows);
-      unawaited(ChatUnread.markConversationSeen(widget.conversationId));
-      _publishRead();
+      _markSeen();
       if (_autoTranslate) {
         for (final m in rows) {
           _maybeFetchTranslation(m);
@@ -2054,7 +2076,11 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       fit: StackFit.expand,
       children: [
         _buildThread(context),
-        if (_threadLocked) ThreadLockVeil(onOpen: _unlockThread),
+        if (_threadLocked)
+          ThreadLockVeil(
+            // Tant qu'on ne sait pas : le flou seul, sans bouton.
+            onOpen: _lockAnswer == true ? _unlockThread : null,
+          ),
       ],
     );
   }

@@ -259,8 +259,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     try {
       // Un like parti il y a un instant doit être écrit avant d'être changé.
       await _likeUndo.turn(peer.id);
-      final res = await FriendshipApi.like(
-          meId: _myId, peerId: peer.id, kind: 'friend');
+      final res = await _inTurn(
+          peer.id,
+          () => FriendshipApi.like(
+              meId: _myId, peerId: peer.id, kind: 'friend'));
       Analytics.track('friend_request_sent', props: {
         'source': 'discover',
         'kind': res.matched ? 'match' : 'friend',
@@ -498,9 +500,21 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   // ── Le cœur ───────────────────────────────────────────────────────────────
 
+  /// Les écritures en cours par personne : like et demande d'ami passent l'un
+  /// après l'autre, jamais deux insertions à la fois.
+  final Map<String, Future<void>> _writes = {};
+
+  Future<T> _inTurn<T>(String peerId, Future<T> Function() write) {
+    final before = _writes[peerId] ?? Future<void>.value();
+    final next = before.then((_) => write());
+    _writes[peerId] = next.then<void>((_) {}, onError: (_) {});
+    return next;
+  }
+
   void _toggleLike(RemoteProfile peer) {
-    // Déjà amis : le cœur reste plein.
-    if (_friendIds.contains(peer.id)) return;
+    // Déjà amis, ou demande d'ami envoyée : le cœur reste plein, et le retirer
+    // effacerait la demande (c'est la même ligne).
+    if (_requestedIds.contains(peer.id)) return;
     if (_likedIds.contains(peer.id)) {
       HapticFeedback.lightImpact();
       SwaycoSounds.play(SwSound.undo);
@@ -521,10 +535,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final slot = _likeUndo.begin(peer.id);
     try {
       await _likeUndo.turn(peer.id);
-      final res = await FriendshipApi.like(
-        meId: _myId,
-        peerId: peer.id,
-        notifyDelay: _kLikePushDelay,
+      final res = await _inTurn(
+        peer.id,
+        () => FriendshipApi.like(
+          meId: _myId,
+          peerId: peer.id,
+          notifyDelay: _kLikePushDelay,
+        ),
       );
       slot.complete(res.created && !res.matched ? res.friendship?.id : null);
       Analytics.track(

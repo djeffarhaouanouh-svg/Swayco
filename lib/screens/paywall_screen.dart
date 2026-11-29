@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/ad_service.dart';
 import '../services/analytics.dart';
 import '../services/app_strings.dart';
 import '../services/swayco_sounds.dart';
@@ -1407,6 +1408,7 @@ class _MessagesSheetState extends State<_MessagesSheet> with _PaywallPurchase {
                         ),
                       ),
                       const SizedBox(height: 14),
+                      if (AdService.isSupported)
                       _WatchAdButton(
                         label: AppStrings.t('msg_lock_watch'),
                         onTap: () {

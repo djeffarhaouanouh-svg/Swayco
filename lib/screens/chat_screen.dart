@@ -533,8 +533,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       var lockedIds = <String>{};
       try {
         final lock = await MessageLock.load(id);
-        if (!lock.opensAll) {
-          final matched = {for (final p in matches) p.id};
+        // La liste des amis ratée se lit « aucun ami » : on la relit avec une
+        // lecture qui sait dire l'échec, et sans elle on ne verrouille rien.
+        final friendIds =
+            lock.opensAll ? null : await FriendshipApi.fetchMatchIds(id);
+        if (friendIds != null) {
+          final matched = {...friendIds, for (final p in matches) p.id};
           final candidates = <String, String>{
             for (final p in friends)
               if (!matched.contains(p.id) &&
@@ -742,7 +746,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// Le « + » jaune : « Nouveau groupe », puis on ouvre le groupe créé.
   Future<void> _openNewGroup() async {
     HapticFeedback.lightImpact();
-    final gid = await showNewGroupSheet(context, friends: _friends);
+    final gid = await showNewGroupSheet(context, friends: [
+      for (final p in _friends)
+        if (!_isLocked(p)) p,
+    ]);
     if (gid == null || gid.isEmpty || !mounted) return;
     if (!mounted) return;
     // On relit le groupe qu'on vient de créer (la liste, elle, n'est pas encore
@@ -2137,7 +2144,8 @@ class _FriendChatRow extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        onLongPress: () => _showRowActions(context),
+        // Le menu nomme la personne : sous cadenas, il propose d'ouvrir.
+        onLongPress: locked ? onTap : () => _showRowActions(context),
         child: Container(
         // Non lu : un voile cyan qui s'éteint vers la droite. Il remplace le
         // aplat uniforme — la ligne se signale du coin de l'œil, sans devenir

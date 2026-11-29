@@ -235,7 +235,7 @@ async function resolveActorFlag(sb, payload, recipientUid) {
  * Les appels (CallKit / sonnerie) restent tels quels.
  */
 function withActorFlag(payload, flag) {
-  if (!flag) return payload;
+  if (!flag || payload.locked) return payload;
   const t = payload.type;
   if (t === 'incoming_call' || t === 'call_cancel') return payload;
   const d = payload.data || {};
@@ -581,7 +581,8 @@ function scheduleNotify(recipientUid, payload, { delaySeconds, friendshipId }, d
     try {
       const { data: row, error } = await sb
         .from('friendships')
-        .select('status')
+        // `*` : la colonne `kind` peut ne pas exister encore.
+        .select('*')
         .eq('id', friendshipId)
         .maybeSingle();
       // A failed lookup sends: better a push for a like just withdrawn than none.
@@ -590,6 +591,12 @@ function scheduleNotify(recipientUid, payload, { delaySeconds, friendshipId }, d
           `[notify] held ${payload.type} for ${recipientUid} dropped: ` +
             `like ${row ? row.status : 'withdrawn'}`,
         );
+        return;
+      }
+      // Le like est devenu une demande d'ami entre-temps : sa notification est
+      // déjà partie, celle du like ne suit pas.
+      if (!error && row && row.kind === 'friend' &&
+          (payload.data || {}).kind === 'like') {
         return;
       }
       await send(recipientUid, payload);
