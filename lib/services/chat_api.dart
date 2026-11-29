@@ -389,6 +389,39 @@ abstract final class ChatApi {
     }
   }
 
+  /// Parmi [conversationIds], celles où [senderId] a écrit au moins une fois.
+  /// Une lecture ratée lève.
+  static Future<Set<String>> conversationsWrittenBy(
+    String senderId,
+    List<String> conversationIds,
+  ) async {
+    if (!isSupabaseReady || conversationIds.isEmpty) return const {};
+    final out = <String>{};
+    for (var i = 0; i < conversationIds.length; i += 100) {
+      final part = conversationIds.sublist(
+          i, i + 100 > conversationIds.length ? conversationIds.length : i + 100);
+      final rows = await _client
+          .from('messages')
+          .select('conversation_id')
+          .eq('sender', senderId)
+          .inFilter('conversation_id', part)
+          .limit(_kWindow) as List;
+      for (final r in rows) {
+        out.add((r as Map)['conversation_id']?.toString() ?? '');
+      }
+      // Fenêtre pleine : une conversation bavarde a pu en cacher d'autres.
+      if (rows.length >= _kWindow) {
+        for (final id in part) {
+          if (!out.contains(id) &&
+              await hasMessage(id, from: senderId) != false) {
+            out.add(id);
+          }
+        }
+      }
+    }
+    return out;
+  }
+
   /// Taille de la fenêtre de messages (la même pour la lecture directe et le
   /// flux temps réel, sinon la liste changerait de taille à chaque relecture).
   static const int _kWindow = 1000;

@@ -33,6 +33,7 @@ import '../services/locations.dart';
 import '../services/local_notifications.dart';
 import '../services/match_celebration.dart';
 import '../services/persona_categories.dart';
+import '../services/message_lock.dart';
 import '../services/nav_chrome.dart';
 import '../services/new_contacts.dart';
 import '../services/nav_tab.dart';
@@ -400,7 +401,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final sent =
         await ChatApi.countSent(conv, _myId, upTo: _kCardMessages);
     if (!mounted) return false;
-    if (sent >= _kCardMessages) {
+    // Son message est sous cadenas : on ouvre le fil, qui propose de l'ouvrir.
+    final locked =
+        sent == 0 && await MessageLock.isLocked(_myId, peer.id);
+    if (!mounted) return false;
+    if (locked || sent >= _kCardMessages) {
       final name = peer.displayName.trim();
       unawaited(Navigator.of(context).push<void>(
         chatThreadRoute(

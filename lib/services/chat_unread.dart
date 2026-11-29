@@ -8,6 +8,7 @@ import 'app_strings.dart';
 import 'chat_api.dart' show isGifUrl, isVideoUrl, kGifLabel;
 import 'chat_reads.dart';
 import 'message_banner.dart';
+import 'message_lock.dart';
 import 'message_reactions.dart';
 import 'supabase_service.dart';
 
@@ -168,7 +169,7 @@ abstract final class ChatUnread {
     final imageUrl = row['image_url']?.toString() ?? '';
     final audioUrl = row['audio_url']?.toString() ?? '';
     final body = row['body']?.toString().trim() ?? '';
-    MessageBanner.offer(MessageBannerIntent(
+    unawaited(_offerUnlessLocked(MessageBannerIntent(
       conversationId: convId,
       peerId: senderId,
       senderName: row['sender_name']?.toString().trim() ?? '',
@@ -181,7 +182,20 @@ abstract final class ChatUnread {
               ? kGifLabel
               : AppStrings.t(isVideoUrl(imageUrl) ? 'push_video' : 'push_photo')
               : body,
-    ));
+    )));
+  }
+
+  static Future<void> _offerUnlessLocked(MessageBannerIntent intent) async {
+    final locked = intent.conversationId.startsWith('dm-') &&
+        await MessageLock.isLocked(_meId, intent.peerId);
+    MessageBanner.offer(locked
+        ? MessageBannerIntent(
+            conversationId: intent.conversationId,
+            peerId: '',
+            senderName: AppStrings.t('msg_lock_push_title'),
+            preview: AppStrings.t('msg_lock_push_body'),
+          )
+        : intent);
   }
 
   /// False until the first reaction snapshot is in — that emission is the

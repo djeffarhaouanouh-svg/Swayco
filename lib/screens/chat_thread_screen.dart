@@ -27,6 +27,9 @@ import '../services/friendship_api.dart';
 import '../services/special_request.dart';
 import '../widgets/new_contact_gate.dart';
 import '../services/message_reactions.dart';
+import '../widgets/thread_lock_veil.dart';
+import '../widgets/message_unlock.dart';
+import '../services/message_lock.dart';
 import '../services/device_id.dart';
 import '../services/languages.dart';
 import '../services/open_thread.dart';
@@ -226,6 +229,33 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   /// without the user reopening the thread.
   Timer? _clockTimer;
   List<ChatMessage> _messages = const [];
+
+  /// Réponse de [MessageLock.isLocked] ; null tant qu'on ne sait pas.
+  bool? _lockAnswer;
+
+  /// Le fil est caché : on ne m'a que des messages reçus, et la réponse n'est
+  /// pas « libre ».
+  bool get _threadLocked =>
+      !_isGroup &&
+      _lockAnswer != false &&
+      _messages.isNotEmpty &&
+      _messages.every((m) => m.senderId != _myId);
+
+  Future<void> _checkLock() async {
+    if (_isGroup) return;
+    final locked = await MessageLock.isLocked(_myId, widget.peerDeviceId);
+    if (mounted) setState(() => _lockAnswer = locked);
+  }
+
+  void _unlockThread() => unawaited(showMessageUnlockSheet(
+        context,
+        myId: _myId,
+        peerId: widget.peerDeviceId,
+        senders: [_peer],
+        onUnlocked: () {
+          if (mounted) setState(() => _lockAnswer = false);
+        },
+      ));
 
   /// First snapshot received: only then does an empty list mean "you've never
   /// written to each other" (the empty-thread screen), not "still loading".
@@ -646,6 +676,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   /// Publie MA lecture pour que le pair voie son « Lu ». Séparé de
   /// [ChatUnread.markConversationSeen], qui ne sort jamais du téléphone.
   void _publishRead() {
+    // Sous cadenas : rien n'a été lu.
+    if (_threadLocked) return;
     if (_myId.isEmpty) return;
     unawaited(ChatReads.markRead(
       conversationId: widget.conversationId,
@@ -1177,6 +1209,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         debugPrint('quiz watch failed: $e');
       }
     }
+
+    unawaited(_checkLock());
 
     _sub = ChatApi.subscribeMessages(widget.conversationId).listen(
       (rows) {
@@ -2015,6 +2049,17 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
 
   @override
   Widget build(BuildContext context) {
+    // Le voile du cadenas couvre tout, champ de saisie compris.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        _buildThread(context),
+        if (_threadLocked) ThreadLockVeil(onOpen: _unlockThread),
+      ],
+    );
+  }
+
+  Widget _buildThread(BuildContext context) {
     final peerClock = _peerClock;
     final safeTop = MediaQuery.paddingOf(context).top;
     // Conversation 1b : la liste occupe TOUT l'écran ; header et footer sont

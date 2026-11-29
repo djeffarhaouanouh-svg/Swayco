@@ -26,6 +26,10 @@ import '../services/device_id.dart';
 import '../services/last_interaction.dart';
 import '../services/muted_calls.dart';
 import '../widgets/online_bubbles.dart';
+import '../services/revenue_cat.dart';
+import '../widgets/message_unlock.dart';
+import '../services/rewarded_video.dart';
+import '../services/message_lock.dart';
 import '../services/friendship_api.dart';
 import '../services/guest_invite_api.dart';
 import '../services/nav_tab.dart';
@@ -81,6 +85,9 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String _myId = '';
   List<RemoteProfile> _friends = const [];
+
+  /// Les personnes dont la conversation est sous cadenas (voir [MessageLock]).
+  Set<String> _lockedIds = const {};
   /// Peer ids with an accepted friendship — drives "Supprimer le match".
   Set<String> _matchedIds = const {};
   Map<String, ChatMessage> _latestByConv = const {};
@@ -521,6 +528,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (lb == null) return -1;
           return lb.compareTo(la); // most recent first
         });
+      // Le cadenas : elles m'ont écrit, on n'est pas amis, je n'ai rien écrit.
+      var lockedIds = <String>{};
+      try {
+        final lock = await MessageLock.load(id);
+        if (!lock.opensAll) {
+          final matched = {for (final p in matches) p.id};
+          final candidates = <String, String>{
+            for (final p in friends)
+              if (!matched.contains(p.id) &&
+                  !lock.unlocked.contains(p.id) &&
+                  latest[convIdFor(p.id)]?.senderId == p.id)
+                convIdFor(p.id): p.id,
+          };
+          final wrote = await ChatApi.conversationsWrittenBy(
+              id, candidates.keys.toList());
+          lockedIds = {
+            for (final e in candidates.entries)
+              if (!wrote.contains(e.key)) e.value,
+          };
+          if (lockedIds.isNotEmpty) unawaited(RewardedVideo.preload());
+        }
+      } catch (e) {
+        debugPrint('chat list: lock failed: $e');
+      }
       final specialHandled = await SpecialRequest.handled(id);
       // Groupes et compte officiel : deux lectures de plus, chacune isolée (une
       // table pas encore migrée ne doit jamais vider la liste des amis).
@@ -582,6 +613,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _specialHandled = specialHandled;
         _myId = id;
         _friends = friends;
+        _lockedIds = lockedIds;
         _activityById = {
           for (final p in friends)
             if (lastTouch(p.id) != null) p.id: lastTouch(p.id)!,
@@ -1403,7 +1435,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       // rangée « Friends » ci-dessous.)
                       // « Friends » : les amis en ligne, en bulles (appui long = menu).
                       OnlineBubblesRow(
-                        friends: _friends,
+                        // Pas de visage en bulle pour une conversation
+                        // sous cadenas.
+                        friends: [
+                          for (final p in _friends)
+                            if (!_isLocked(p)) p,
+                        ],
                         lastTalk: {
                           for (final p in _friends)
                             if (_latestByConv[_conversationIdFor(p.id)] != null)
@@ -1504,8 +1541,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                     _myId,
                                 unread: _isUnread(p),
                                 unreadCount: _unreadCountFor(p),
-                                onTap: () => _openThread(p),
-                                onViewProfile: () => _viewProfile(p),
+                                locked: _isLocked(p),
+                                onTap: () => _isLocked(p)
+                                    ? _unlock(p)
+                                    : _openThread(p),
+                                onViewProfile: () => _isLocked(p)
+                                    ? _unlock(p)
+                                    : _viewProfile(p),
                                 isMatched: _matchedIds.contains(p.id),
                                 onUnmatch: () => _unmatchPeer(p),
                                 onBlock: () => _blockPeer(p),
@@ -1536,9 +1578,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  bool _isLocked(RemoteProfile p) =>
+      !RevenueCat.proActive.value && _lockedIds.contains(p.id);
+
+  /// La feuille Pro / vidéo ; la conversation s'ouvre dès qu'elle est libre.
+  Future<void> _unlock(RemoteProfile p) => showMessageUnlockSheet(
+        context,
+        myId: _myId,
+        peerId: p.id,
+        senders: [
+          for (final f in _friends)
+            if (f.id == p.id) f,
+          for (final f in _friends)
+            if (f.id != p.id && _lockedIds.contains(f.id)) f,
+        ],
+        onUnlocked: () {
+          if (!mounted) return;
+          setState(() => _lockedIds = {..._lockedIds}..remove(p.id));
+          unawaited(_openThread(p));
+        },
+      );
+
   /// Message special recu, pas encore accepte ni refuse, hors match : la
   /// conversation va dans la section « Message special ».
   bool _isSpecialPending(RemoteProfile p) {
+    // Sous cadenas : une ligne floutée comme les autres.
+    if (_isLocked(p)) return false;
     final last = _latestByConv[_conversationIdFor(p.id)];
     return last != null &&
         last.isSpecial &&
@@ -1812,7 +1877,11 @@ class _FriendChatRow extends StatelessWidget {
     required this.canWave,
     required this.waving,
     this.wavedMeAt,
+    this.locked = false,
   });
+
+  /// Sous cadenas : photo, prénom et message floutés, cadenas jaune à droite.
+  final bool locked;
   final RemoteProfile profile;
   final ChatMessage? lastMessage;
   final bool isMine;
@@ -2043,12 +2112,25 @@ class _FriendChatRow extends StatelessWidget {
                   : lastMessage!.body,
         ));
       }
-      dateSuffix = ' · ${_formatTime(lastMessage!.createdAt)}';
+      // Sous cadenas, l'heure passe à droite, au-dessus du cadenas.
+      if (!locked) {
+        dateSuffix = ' · ${_formatTime(lastMessage!.createdAt)}';
+      }
     } else {
       // Jamais un mot échangé : on le dit, au lieu d'inviter à toucher — la
       // ligne entière est déjà la touche.
       subtitleParts.add(TextSpan(text: AppStrings.t('chat_tap_to_chat')));
     }
+
+    Widget veiled(Widget child) => locked
+        ? ExcludeSemantics(
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                  sigmaX: 6, sigmaY: 6, tileMode: TileMode.decal),
+              child: child,
+            ),
+          )
+        : child;
 
     return Material(
       color: Colors.transparent,
@@ -2078,7 +2160,7 @@ class _FriendChatRow extends StatelessWidget {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onViewProfile,
-              child: Stack(
+              child: veiled(Stack(
                 // La pastille déborde de 3 px en bas à droite.
                 clipBehavior: Clip.none,
                 children: [
@@ -2108,11 +2190,11 @@ class _FriendChatRow extends StatelessWidget {
                       ),
                     ),
                 ],
-              ),
+              )),
             ),
             const SizedBox(width: 14),
             Expanded(
-              child: Column(
+              child: veiled(Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -2177,7 +2259,7 @@ class _FriendChatRow extends StatelessWidget {
                     ],
                   ),
                 ],
-              ),
+              )),
             ),
             const SizedBox(width: 12),
             // La colonne de droite : l'heure, puis le compte non-lu OU la
@@ -2191,7 +2273,24 @@ class _FriendChatRow extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (unreadCount > 0)
+                if (locked) ...[
+                  if (lastMessage != null)
+                    Text(
+                      _formatTime(lastMessage!.createdAt),
+                      style: TextStyle(color: SC.textMuted, fontSize: 12),
+                    ),
+                  const SizedBox(height: 6),
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: const BoxDecoration(
+                      color: SC.accent,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.lock_rounded,
+                        size: 15, color: SC.onAccent),
+                  ),
+                ] else if (unreadCount > 0)
                   _UnreadBadge(count: unreadCount)
                 else if (unread)
                   Container(
