@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'presence_service.dart';
 import 'profile_api.dart';
 
@@ -19,29 +21,29 @@ enum DiscoverSlot {
   free,
 }
 
-/// Le début du fil : le pays rêvé y est prioritaire.
+/// Après la première carte (nouveau ou populaire), les neuf suivantes : le pays
+/// rêvé y est prioritaire. Leur ORDRE est tiré au hasard à chaque fois.
 const List<DiscoverSlot> kDiscoverOpening = [
-  DiscoverSlot.top,
+  DiscoverSlot.dream,
+  DiscoverSlot.dream,
+  DiscoverSlot.dream,
   DiscoverSlot.dream,
   DiscoverSlot.dream,
   DiscoverSlot.mine,
-  DiscoverSlot.dream,
   DiscoverSlot.opposite,
-  DiscoverSlot.dream,
-  DiscoverSlot.top,
-  DiscoverSlot.dream,
+  DiscoverSlot.opposite,
   DiscoverSlot.free,
 ];
 
-/// Ensuite, ce motif se répète.
-const List<DiscoverSlot> kDiscoverCycle = [
+/// Ensuite, par paquets de huit, eux aussi mélangés au hasard.
+const List<DiscoverSlot> kDiscoverBlock = [
   DiscoverSlot.dream,
-  DiscoverSlot.opposite,
+  DiscoverSlot.dream,
   DiscoverSlot.top,
   DiscoverSlot.mine,
-  DiscoverSlot.free,
   DiscoverSlot.opposite,
-  DiscoverSlot.dream,
+  DiscoverSlot.opposite,
+  DiscoverSlot.free,
   DiscoverSlot.free,
 ];
 
@@ -49,7 +51,8 @@ const List<DiscoverSlot> kDiscoverCycle = [
 /// score contient le hasard qui rebat les cartes à chaque ouverture).
 ///
 /// * Les profils boostés sont tout en haut.
-/// * Chaque place suit le motif [kDiscoverOpening] puis [kDiscoverCycle].
+/// * La première carte est nouvelle ou populaire ; la suite est un mélange au
+///   hasard ([kDiscoverOpening] puis des [kDiscoverBlock]).
 /// * Pour une place : un VRAI compte avant un compte IA, puis le sexe opposé
 ///   (sauf place libre), puis qui cumule pays rêvé et nouveau / populaire, puis
 ///   une personne en ligne, puis le score.
@@ -63,6 +66,7 @@ List<RemoteProfile> mixDiscoverDeck(
   String myCountry = '',
   String dreamCountry = '',
   bool Function(RemoteProfile) isOnline = isPeerOnline,
+  Random? rng,
 }) {
   String norm(String s) => s.trim().toLowerCase();
   final home = norm(myCountry);
@@ -123,12 +127,17 @@ List<RemoteProfile> mixDiscoverDeck(
     return found;
   }
 
+  final random = rng ?? Random();
+  final slots = <DiscoverSlot>[
+    DiscoverSlot.top,
+    ...[...kDiscoverOpening]..shuffle(random),
+  ];
   var place = 0;
   while (deck.length < limit && pool.isNotEmpty) {
-    final slot = place < kDiscoverOpening.length
-        ? kDiscoverOpening[place]
-        : kDiscoverCycle[
-            (place - kDiscoverOpening.length) % kDiscoverCycle.length];
+    if (place == slots.length) {
+      slots.addAll([...kDiscoverBlock]..shuffle(random));
+    }
+    final slot = slots[place];
     final next = best(slot) ??
         best(DiscoverSlot.opposite) ??
         best(DiscoverSlot.free)!;

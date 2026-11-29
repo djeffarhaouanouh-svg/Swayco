@@ -47,6 +47,7 @@ void main() {
     String dream = 'Japon',
     Set<String> online = const {},
     int limit = 50,
+    int seed = 1,
   }) =>
       mixDiscoverDeck(
         pool,
@@ -55,13 +56,18 @@ void main() {
         myCountry: 'France',
         dreamCountry: dream,
         isOnline: (p) => online.contains(p.id),
+        rng: Random(seed),
       );
 
   test('le début donne la priorité au pays rêvé, avec une personne du pays', () {
-    final head = mix(lot(1)).take(10).toList();
-    expect(head.where((p) => p.country == 'Japon').length, greaterThanOrEqualTo(5));
-    expect(head[3].country, 'France');
-    expect(head.map((p) => p.country).toSet().length, greaterThanOrEqualTo(3));
+    for (var seed = 0; seed < 100; seed++) {
+      final head = mix(lot(1), seed: seed).take(10).toList();
+      expect(head.where((p) => p.country == 'Japon').length,
+          greaterThanOrEqualTo(5));
+      expect(head.map((p) => p.country), contains('France'));
+      expect(head.map((p) => p.country).toSet().length,
+          greaterThanOrEqualTo(3));
+    }
   });
 
   test('un homme voit surtout des femmes, une femme surtout des hommes', () {
@@ -73,6 +79,16 @@ void main() {
     expect(woman.where((p) => p.gender == 'f'), isNotEmpty);
   });
 
+  test('l’ordre est au hasard : les mêmes personnes, des places différentes',
+      () {
+    // Où tombe la personne de son pays dans les dix premières cartes.
+    final places = {
+      for (var seed = 0; seed < 100; seed++)
+        mix(lot(1), seed: seed).indexWhere((p) => p.country == 'France'),
+    };
+    expect(places.length, greaterThan(5));
+  });
+
   test('un vrai compte passe avant les comptes IA de sa catégorie', () {
     final pool = [
       ...lot(3),
@@ -81,7 +97,7 @@ void main() {
     ];
     final deck = mix(pool);
     // Même du même sexe : la place « pays rêvé » prend d'abord le vrai compte.
-    expect(deck.take(2).map((p) => p.id), containsAll(['jp', 'fr']));
+    expect(deck.take(10).map((p) => p.id), containsAll(['jp', 'fr']));
   });
 
   test('nouveau ou populaire en haut, boost avant tout', () {
@@ -111,7 +127,7 @@ void main() {
   test('en ligne d’abord, dans la même catégorie', () {
     // a5 : Japon (5 % 5 == 0), femme.
     final deck = mix(lot(5), online: {'a5'});
-    expect(deck.take(2).map((p) => p.id), contains('a5'));
+    expect(deck.take(10).map((p) => p.id), contains('a5'));
   });
 
   test('sans pays rêvé : le fil se remplit quand même, sans doublon', () {
