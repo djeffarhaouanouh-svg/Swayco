@@ -104,7 +104,18 @@ class AudioController extends ChangeNotifier {
     // doesn't override the AppDelegate's mix config when the call connects.
     // BOTH configurators must agree for iOS to actually mix the two WebRTC
     // flows (LiveKit original + the live engine translation) instead of silencing one.
-    if (!kIsWeb) {
+    //
+    // iOS ONLY. `AudioSessionOptions.communication(apple: ...)` laisse
+    // `android:` à son défaut (`AndroidAudioSessionConfiguration.communication`),
+    // mais l'appeler reste un `setAudioSessionOptions` global qui fait basculer
+    // LiveKit en mode MANUEL — y compris sur Android, où ce problème n'existe
+    // pas : le callback d'origine ne concernait que la session Apple. Posé
+    // derrière `!kIsWeb` seul (sans filtrer la plateforme), ce correctif a
+    // cassé la réception audio pendant un appel Android (régression constatée
+    // le 2026-11-29, corrigée ici) : le son d'appel sur Android est connu pour
+    // être fragile à toute reconfiguration de session (voir CLAUDE.md,
+    // "Call audio: don't tinker").
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) {
       // livekit_client 2.14 a supprimé le callback global
       // `onConfigureNativeAudio` : la configuration passe maintenant par
       // `AudioManager.setAudioSessionOptions`.
