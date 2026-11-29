@@ -45,20 +45,13 @@ if (-not (Test-Path $Defines)) {
   exit 1
 }
 
-# Flutter 3.47 ne compile plus livekit_client 2.7.0 : le package lit
-# publishOptions.videoCodec apres un await et Dart 3.13 ne conserve plus la
-# promotion non-null a travers un point de suspension. On builde donc avec le
-# worktree 3.41.2 - la version que la CI iOS epingle - quand il est la.
-$Pinned = Join-Path (Split-Path $Root -Parent) "flutter-3.41.2\bin\flutter.bat"
-if (Test-Path $Pinned) {
-  $Flutter = $Pinned
-  Write-Host "Flutter epingle : $Flutter" -ForegroundColor Green
-} else {
-  $Flutter = "flutter"
-  Write-Host "Worktree flutter-3.41.2 absent : on tente le Flutter global." -ForegroundColor Yellow
-  Write-Host "Si la compilation echoue sur livekit_client/local.dart, recree-le :" -ForegroundColor Yellow
-  Write-Host "  git -C <sdk-flutter> worktree add ..\flutter-3.41.2 3.41.2" -ForegroundColor Yellow
-}
+# Le Flutter global suffit desormais. Le projet etait epingle en 3.41.2 parce
+# que livekit_client 2.7.0 ne compilait pas sur Dart 3.13 (il lisait
+# publishOptions.videoCodec apres un await, et la promotion non-null ne survit
+# plus au point de suspension). livekit_client 2.14.0 leve ce blocage, et la CI
+# comme les builds de release tournent maintenant en 3.47.1 - voir CLAUDE.md.
+$Flutter = "flutter"
+Write-Host "Flutter global (3.47.1 attendu)" -ForegroundColor Green
 
 Write-Host "==> flutter clean" -ForegroundColor Cyan
 & $Flutter clean

@@ -3,14 +3,20 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
+// La configuration de session audio de livekit_client 2.14 est publiée comme
+// `@experimental` : l'API peut bouger d'une version à l'autre. On l'assume en
+// connaissance de cause, parce qu'il n'existe aucune autre façon d'imposer
+// `mixWithOthers` sur iOS — sans lui la voix de traduction est muette pendant
+// un appel. Ce `ignore_for_file` est donc volontairement étroit : ce fichier
+// est le seul du projet à toucher cette API, et c'est ici qu'il faudra
+// repasser si une future version la renomme.
+//
+// (Les deux `implementation_imports` d'avant — native_audio.dart et
+// audio_management.dart — ont disparu avec le callback global
+// `onConfigureNativeAudio` qu'ils servaient : tout est désormais exporté par
+// le barrel public.)
+// ignore_for_file: experimental_member_use
 import 'package:livekit_client/livekit_client.dart';
-// Not re-exported by livekit's barrel, but we need them to make LiveKit's own
-// iOS audio-session config use mixWithOthers too (it otherwise overrides the
-// AppDelegate's mix config when the call connects).
-// ignore: implementation_imports
-import 'package:livekit_client/src/support/native_audio.dart';
-// ignore: implementation_imports
-import 'package:livekit_client/src/track/audio_management.dart';
 
 import '../swayco/realtime_translation_port.dart';
 import 'livekit_web_audio.dart';
@@ -99,18 +105,46 @@ class AudioController extends ChangeNotifier {
     // BOTH configurators must agree for iOS to actually mix the two WebRTC
     // flows (LiveKit original + the live engine translation) instead of silencing one.
     if (!kIsWeb) {
-      onConfigureNativeAudio = (AudioTrackState state) async {
-        final base = await defaultNativeAudioConfigurationFunc(state);
-        if (base.appleAudioCategory == AppleAudioCategory.soloAmbient) {
-          return base; // mixWithOthers is invalid for soloAmbient
-        }
-        return base.copyWith(
-          appleAudioCategoryOptions: {
-            ...?base.appleAudioCategoryOptions,
-            AppleAudioCategoryOption.mixWithOthers,
-          },
-        );
-      };
+      // livekit_client 2.14 a supprimé le callback global
+      // `onConfigureNativeAudio` : la configuration passe maintenant par
+      // `AudioManager.setAudioSessionOptions`.
+      //
+      // ATTENTION, ce n'est pas une simple traduction d'API. En mode
+      // AUTOMATIQUE, la 2.14 construit elle-même la configuration Apple et
+      // IGNORE celle qu'on lui donne (voir `ResolvedAudioSessionPolicy
+      // .appleConfiguration`) : `mixWithOthers` n'y survivrait pas. Poser des
+      // options fait donc basculer LiveKit en mode MANUEL, où il cesse de
+      // gérer la session Apple tout seul.
+      //
+      // C'est assumé : `mixWithOthers` est indispensable. Sans lui, la session
+      // audio de LiveKit écrase celle de l'AppDelegate et la voix de la
+      // traduction est MUETTE sur iPhone — les deux configurateurs doivent
+      // s'accorder pour que les deux flux WebRTC coexistent.
+      //
+      // Les valeurs reprennent exactement ce que la 2.14 aurait posé en
+      // automatique avec `preferSpeakerOutput` (playAndRecord, Bluetooth +
+      // A2DP + AirPlay, defaultToSpeaker, mode videoChat), plus
+      // `mixWithOthers`. Le départ sur le haut-parleur est une décision
+      // produit, détaillée juste en dessous.
+      //
+      // L'ancien garde-fou sur `soloAmbient` disparaît avec le callback : on
+      // ne reçoit plus une configuration de base à amender, on l'écrit en
+      // entier, et `playAndRecord` accepte `mixWithOthers`.
+      await AudioManager.instance.setAudioSessionOptions(
+        const AudioSessionOptions.communication(
+          apple: AppleAudioSessionConfiguration(
+            category: AppleAudioCategory.playAndRecord,
+            categoryOptions: {
+              AppleAudioCategoryOption.allowBluetooth,
+              AppleAudioCategoryOption.allowBluetoothA2DP,
+              AppleAudioCategoryOption.allowAirPlay,
+              AppleAudioCategoryOption.defaultToSpeaker,
+              AppleAudioCategoryOption.mixWithOthers,
+            },
+            mode: AppleAudioMode.videoChat,
+          ),
+        ),
+      );
     }
     _prefs = await UserPrefs.loadAudio();
     // Chaque appel démarre pareil : TOUS les volumes au maximum, quoi qu'on ait

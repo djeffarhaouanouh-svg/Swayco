@@ -16,36 +16,26 @@ node --test
 129 tests, moins d'une seconde. Aucun secret, aucun réseau : les clients
 Supabase et les fournisseurs sont injectés en double.
 
-### Flutter — attention au SDK
+### Flutter — un seul SDK
 
 ```bash
-rm -rf build/unit_test_assets
-../flutter-3.41.2/bin/flutter test
+flutter test
 ```
 
-**Les deux étapes comptent, et ce n'est pas du zèle.**
+Le projet tourne désormais entièrement en **3.47.1** : machine de dev, CI et
+builds de release. Plus de worktree épinglé.
 
-Le SDK global de la machine est en 3.47, les releases en 3.41.2. Les deux
-SDK écrivent dans le même `build/`, et `build/unit_test_assets/` est régénéré
-par le dernier qui a tourné. Le 3.47 y place un shader au format v2 que le
-moteur 3.41.2 refuse :
-
-```
-Asset 'shaders/ink_sparkle.frag' manifest could not be decoded:
-Unsupported runtime stages format version. Expected 1, got 2.
-```
-
-Des tests sans aucun rapport échouent alors — `night_call_dialog_test.dart` et
-`nav_auto_hide_test.dart` sont les deux premiers à tomber. Ce ne sont pas des
-bugs. Purger le dossier suffit.
-
-Et la réciproque : **ne pas tester avec le 3.47.** Les tests qui importent
-LiveKit n'y compilent pas du tout (`livekit_client 2.7.0`,
-`local.dart:379`, `videoCodec` sur un `VideoPublishOptions?`). Ils échouent
-au chargement, pas sur une assertion.
-
-La CI (`.github/workflows/ci.yml`) fait les deux : SDK épinglé à 3.41.2 et
-purge du dossier.
+> **Historique, utile si tu retombes dessus sur une vieille branche.** Le
+> projet était bloqué en 3.41.2 parce que `livekit_client 2.7.0` ne compilait
+> pas sur Dart 3.13. Les deux SDK coexistaient donc, et se polluaient par
+> `build/unit_test_assets/`, régénéré par le dernier qui avait tourné : le
+> 3.47 y plaçait un shader au format v2 que le moteur 3.41.2 refusait
+> (« Unsupported runtime stages format version. Expected 1, got 2 »), et des
+> tests sans rapport échouaient. `livekit_client 2.14.0` a levé le blocage ;
+> le piège a disparu avec le second SDK.
+>
+> Si un `flutter test` échoue un jour sur un shader, le remède reste
+> `rm -rf build/unit_test_assets`.
 
 ### Tests d'intégration (sur appareil)
 

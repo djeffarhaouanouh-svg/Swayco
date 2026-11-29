@@ -183,7 +183,10 @@ abstract final class FriendshipApi {
           .toSet()
           .toList(growable: false);
       if (peerIds.isEmpty) return const [];
-      return ProfileApi.fetchByIds(peerIds);
+      // `await` obligatoire : sans lui un échec réseau dans fetchByIds
+      // échappe au catch ci-dessous (la Future est rendue avant d'être
+      // résolue) et casse l'écran au lieu de rendre une liste vide.
+      return await ProfileApi.fetchByIds(peerIds);
     } catch (e) {
       debugPrint('FriendshipApi.fetchAcceptedPeers failed: $e');
       return const [];

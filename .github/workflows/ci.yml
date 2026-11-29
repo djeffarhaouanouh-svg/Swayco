@@ -24,11 +24,13 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # MÊME version que ios-release.yml. Le SDK global d'une machine de dev est en
-  # 3.47, mais `livekit_client 2.7.0` ne compile pas sur son Dart (voir
-  # CLAUDE.md) : tester en 3.47 ferait échouer au chargement tous les tests qui
-  # importent LiveKit. La CI doit tester ce qui est RÉELLEMENT publié.
-  FLUTTER_VERSION: 3.41.2
+  # MÊME version que ios-release.yml et que le SDK des machines de dev : un
+  # seul Flutter partout, pour que ce qu'on analyse soit ce qu'on publie.
+  #
+  # Le projet était bloqué en 3.41.2 parce que `livekit_client 2.7.0` ne
+  # compilait pas sur Dart 3.13. `livekit_client 2.14.0` lève ce blocage
+  # (voir CLAUDE.md).
+  FLUTTER_VERSION: 3.47.1
 
 jobs:
   flutter:
@@ -46,12 +48,12 @@ jobs:
       - name: flutter pub get
         run: flutter pub get
 
-      # `build/unit_test_assets/` est régénéré par le dernier SDK qui a tourné.
-      # Sur un poste de dev où le 3.47 est passé, il contient un shader au
-      # format v2 que le moteur 3.41.2 refuse (« Unsupported runtime stages
-      # format version. Expected 1, got 2 »), et des tests sans rapport
-      # échouent. Un runner part propre, donc c'est ici une ceinture : si un
-      # jour le dossier arrive par un cache, l'erreur ne reviendra pas.
+      # `build/unit_test_assets/` est régénéré par le dernier SDK qui a tourné,
+      # et un shader compilé par un SDK que le moteur courant refuse fait
+      # échouer des tests sans rapport (« Unsupported runtime stages format
+      # version »). Le projet n'a plus qu'un SDK, donc le cas ne devrait plus
+      # se produire — gardé comme ceinture, au cas où le dossier arriverait par
+      # un cache.
       - name: Purger les assets de test d'un autre SDK
         run: rm -rf build/unit_test_assets
 

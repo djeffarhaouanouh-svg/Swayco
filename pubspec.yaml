@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 6.1.18+237
+version: 6.1.18+238
 
 environment:
   sdk: ^3.11.0
@@ -38,8 +38,13 @@ dependencies:
   # police du système (et n'existe pas du tout sous Windows) ; ceux-ci sont des
   # SVG embarqués (flag-icons), rendus à l'identique partout.
   country_flags: ^4.1.2
-  livekit_client: 2.7.0
-  flutter_webrtc: 1.4.0
+  # Épinglés à l'exact : la couche WebRTC porte l'audio d'appel, la partie la
+  # plus fragile du projet. livekit_client 2.14.0 exige flutter_webrtc 1.6.3.
+  # 2.7.0 ne compilait pas sur Dart 3.13 (il lisait `publishOptions.videoCodec`
+  # après un `await`, et la promotion non-null ne survit plus au point de
+  # suspension) : c'est ce qui bloquait la montée du SDK Flutter.
+  livekit_client: 2.14.0
+  flutter_webrtc: 1.6.3
   web: ^1.1.0
   http: ^1.6.0
   connectivity_plus: ^7.1.1

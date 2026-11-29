@@ -1324,7 +1324,12 @@ class _CallScreenState extends State<CallScreen> {
       }
       await Future<void>.delayed(_kVoiceLoadGap);
       if (!mounted) return;
-      return _loadDeviceVoiceLangs(attempt: attempt + 1);
+      // `await` : sans lui, le `finally` ci-dessous s'exécute dès que la
+      // tentative suivante est PLANIFIÉE, pas quand elle est finie. Le verrou
+      // `_loadingVoiceLangs` était donc relâché alors que la chaîne de
+      // réessais tournait encore, et un second chargement pouvait démarrer en
+      // parallèle. Signalé par un lint apparu en Flutter 3.47.
+      return await _loadDeviceVoiceLangs(attempt: attempt + 1);
     } finally {
       if (attempt == 1) _loadingVoiceLangs = false;
     }

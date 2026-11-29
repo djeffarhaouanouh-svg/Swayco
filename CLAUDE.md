@@ -1,37 +1,55 @@
 # Swayco — consignes projet
 
-## Écris pour Flutter 3.41.2, pas pour celui qui est installé
+## Flutter 3.47.1 — le verrou du 3.41.2 est levé
 
-**La règle : n'utilise aucune API Flutter/Dart ajoutée après la 3.41.2.**
+**Un seul SDK partout : le 3.47.1 global.** Plus de worktree épinglé, plus de
+double version, plus de divergence entre ce qu'on analyse et ce qu'on publie.
 
-Le Flutter global de cette machine est en **3.47.1**. Les builds de release,
-eux, tournent en **3.41.2** — le worktree `../flutter-3.41.2` en local, et
-`FLUTTER_VERSION: 3.41.2` dans `.github/workflows/ios-release.yml`.
+### Ce qui bloquait, et comment c'est réglé
 
-Pourquoi on ne peut pas monter : `livekit_client 2.7.0` ne compile pas sur
-Dart 3.13 (il lit `publishOptions.videoCodec` après un `await`, et la
-promotion non-null ne survit plus au point de suspension). Monter la
-librairie touche la couche WebRTC, donc l'audio d'appel — chantier à faire
-à froid, sur une branche, avec un vrai appel testé dans les deux sens.
+`livekit_client 2.7.0` ne compilait pas sur Dart 3.13 : il lisait
+`publishOptions.videoCodec` après un `await`, et la promotion non-null ne
+survit plus au point de suspension. **`livekit_client 2.14.0` corrige cela**
+(il exige Dart ≥ 3.10), avec `flutter_webrtc 1.6.3`.
 
-**Le piège :** `flutter analyze` et `flutter run` utilisent le 3.47 global.
-Ils acceptent sans broncher une API trop récente. Elle ne casse qu'au build
-de release, c'est-à-dire au pire moment. Un exemple réel : `onReorderItem`
-sur `ReorderableListView` (Flutter ≥ 3.47) a fait échouer Android **et** iOS
-en pleine release ; l'équivalent 3.41.2 est `onReorder`, avec un
-`if (newIndex > oldIndex) newIndex -= 1`.
+Une seule rupture d'API à la migration, dans `lib/services/audio_controller.dart` :
+le callback global `onConfigureNativeAudio` a disparu au profit de
+`AudioManager.instance.setAudioSessionOptions`.
 
-**Comment vérifier avant de pousser :**
+**Attention si tu y touches.** En mode *automatique*, la 2.14 construit
+elle-même la configuration Apple et **ignore** celle qu'on lui passe : poser
+des options fait basculer LiveKit en mode *manuel*, où il ne gère plus la
+session Apple tout seul. C'est assumé, parce que `mixWithOthers` est
+indispensable — sans lui la session audio de LiveKit écrase celle de
+l'AppDelegate et **la voix de traduction est muette sur iPhone**. Le fichier
+porte une `ignore_for_file: experimental_member_use` : cette API est publiée
+comme expérimentale et peut encore bouger.
+
+### Ce que la montée a révélé
+
+Le 3.47 a des lints que le 3.41.2 n'avait pas, et deux ont trouvé de vrais
+défauts : `block_api.dart` et `friendship_api.dart` rendaient une `Future`
+sans `await` à l'intérieur d'un `try`, donc **le `catch` ne rattrapait rien**
+et un échec réseau remontait au lieu de rendre une liste vide.
+
+Ne pas se laisser avoir, en revanche, par le lint `valid_regexps` sur
+`chat_thread_screen.dart` : la regex emoji est **valide**, vérifiée par
+exécution (emojis, drapeaux, familles ZWJ, teints). L'analyseur ne connaît
+simplement pas `\p{Extended_Pictographic}`.
+
+### Comment vérifier avant de pousser
 
 ```bash
-../flutter-3.41.2/bin/flutter analyze lib/le_fichier_touche.dart
+flutter analyze
+flutter test
 ```
 
-Si le worktree manque, le recréer :
+Le SDK global suffit désormais pour les deux. Référence actuelle :
+**0 erreur, 0 warning, 184 tests verts.**
 
-```bash
-git -C <sdk-flutter> worktree add ../flutter-3.41.2 3.41.2
-```
+`onReorder` sur `ReorderableListView` est maintenant déprécié au profit de
+`onReorderItem` — l'inverse exact de la contrainte d'avant. Pas urgent, ça
+fonctionne encore.
 
 ## Ne jamais builder sans la configuration client
 
