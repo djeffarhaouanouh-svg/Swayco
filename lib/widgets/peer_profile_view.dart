@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../services/app_strings.dart';
 import '../services/peer_local_time.dart';
+import '../services/persona_categories.dart';
 import '../services/profile_api.dart';
 import '../theme/swayco_theme.dart';
 import 'interest_chip.dart';
@@ -994,7 +995,8 @@ class _RoundAction extends StatelessWidget {
 // ════════════════════════════════════════════════════════════════════════════
 
 /// Carte « BIO » : la présentation vocale ou le texte, puis les centres
-/// d'intérêt.
+/// d'intérêt. Sans bio, la carte devient celle des centres d'intérêt (avec la
+/// catégorie choisie à l'inscription).
 class PeerBioCard extends StatelessWidget {
   const PeerBioCard({super.key, required this.profile});
 
@@ -1004,6 +1006,15 @@ class PeerBioCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final light = SC.light;
     final bio = profile.bio.trim();
+    final noBio = bio.isEmpty && !profile.hasVoiceIntro;
+    final persona = personaCategoryByLabel(profile.personaCategory);
+    final pills = <String>[
+      if (noBio && persona != null)
+        '${persona.emoji} ${personaCategoryLabel(profile.personaCategory)}',
+      for (final tag in profile.interests) interestPillText(tag),
+    ];
+    // Les pins à la place de la bio ; « Pas encore de bio » s'il n'y a rien.
+    final pillsOnly = noBio && pills.isNotEmpty;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
       decoration: BoxDecoration(
@@ -1033,7 +1044,10 @@ class PeerBioCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            AppStrings.t('profile_bio_section').toUpperCase(),
+            AppStrings.t(pillsOnly
+                    ? 'profile_interests_section'
+                    : 'profile_bio_section')
+                .toUpperCase(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: GoogleFonts.ibmPlexMono(
@@ -1052,7 +1066,9 @@ class PeerBioCard extends StatelessWidget {
             ),
             if (profile.voiceIntroTranscript.trim().isNotEmpty)
               VoiceIntroTranslation(profile: profile),
-          ] else if (bio.isEmpty)
+          ] else if (pillsOnly)
+            const SizedBox.shrink()
+          else if (bio.isEmpty)
             Text(
               AppStrings.t('peer_bio_empty'),
               style: TextStyle(color: _ink(0.5), fontSize: 14, height: 1.4),
@@ -1068,13 +1084,13 @@ class PeerBioCard extends StatelessWidget {
               textAlign: TextAlign.start,
               style: TextStyle(color: _ink(1), fontSize: 15, height: 1.4),
             ),
-          if (profile.interests.isNotEmpty) ...[
-            const SizedBox(height: 14),
+          if (pills.isNotEmpty) ...[
+            if (!pillsOnly) const SizedBox(height: 14),
             Wrap(
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final tag in profile.interests)
+                for (final pill in pills)
                   Container(
                     padding: const EdgeInsets.symmetric(
                         horizontal: 13, vertical: 8),
@@ -1090,7 +1106,7 @@ class PeerBioCard extends StatelessWidget {
                       ),
                     ),
                     child: Text(
-                      interestPillText(tag),
+                      pill,
                       style: TextStyle(
                         color: _ink(1),
                         fontSize: 13,
