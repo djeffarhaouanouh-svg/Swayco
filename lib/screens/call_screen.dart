@@ -192,6 +192,12 @@ class _CallScreenState extends State<CallScreen> {
   static const Duration _kEndedAutoCloseAfter = Duration(seconds: 7);
   Timer? _endedAutoCloseTimer;
 
+  /// Panneau de diagnostic (voir [DebugOverlay.showOnScreenInRelease]),
+  /// inséré après la première frame dans [initState] et retiré dans
+  /// [dispose] — jamais laissé pendre sur l'Overlay après avoir quitté
+  /// l'écran.
+  OverlayEntry? _debugOverlayEntry;
+
   /// Wraps the shareable part of the summary card so it can be captured to a
   /// PNG and shared ("partager la page").
   final GlobalKey _shareCardKey = GlobalKey();
@@ -1919,6 +1925,26 @@ class _CallScreenState extends State<CallScreen> {
       // that used to skip it.
       _ringTimeout = Timer(const Duration(seconds: 25), _onRingTimeout);
     }
+    // Panneau de diagnostic (DebugOverlay.showOnScreenInRelease) — via un
+    // OverlayEntry indépendant plutôt qu'un enfant de plus dans le Stack
+    // principal de cet écran, pour ne risquer aucune casse dans son
+    // imbrication existante. Posé après la première frame (l'Overlay de la
+    // route n'est pas garanti prêt dès initState), retiré dans dispose().
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _debugOverlayEntry != null) return;
+      final overlay = Overlay.maybeOf(context, rootOverlay: true);
+      if (overlay == null) return;
+      _debugOverlayEntry = OverlayEntry(
+        builder: (_) => const Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: EdgeInsets.only(top: 4, left: 8, right: 8),
+            child: DebugOverlayPanel(),
+          ),
+        ),
+      );
+      overlay.insert(_debugOverlayEntry!);
+    });
   }
 
   /// Ring window elapsed with no one joining — the callee declined (and the
@@ -3542,6 +3568,8 @@ class _CallScreenState extends State<CallScreen> {
     _splashTimer?.cancel();
     _ringTimeout?.cancel();
     _endedAutoCloseTimer?.cancel();
+    _debugOverlayEntry?.remove();
+    _debugOverlayEntry = null;
     // call_ended is emitted here, not in _hangUp(), because dispose()
     // runs on every exit path (hang-up, peer-left auto-hangup, system
     // back) â€” so the call is counted exactly once with its duration.
