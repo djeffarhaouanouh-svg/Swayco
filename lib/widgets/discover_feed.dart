@@ -1104,9 +1104,9 @@ class _CardInfo extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 20,
+                  fontSize: 24,
                   fontWeight: FontWeight.w900,
-                  letterSpacing: -0.4,
+                  letterSpacing: -0.5,
                   height: 1.15,
                   shadows: _shadow,
                 ),
@@ -1115,8 +1115,8 @@ class _CardInfo extends StatelessWidget {
             if (p.isVerified) ...[
               const SizedBox(width: 8),
               Container(
-                width: 19,
-                height: 19,
+                width: 22,
+                height: 22,
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
@@ -1126,7 +1126,7 @@ class _CardInfo extends StatelessWidget {
                   ),
                 ),
                 child: const Icon(Icons.check_rounded,
-                    size: 13, color: Colors.white),
+                    size: 15, color: Colors.white),
               ),
             ],
           ],
@@ -1135,7 +1135,7 @@ class _CardInfo extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              RoundFlag(country: country, language: p.language, size: 20),
+              RoundFlag(country: country, language: p.language, size: 23),
               const SizedBox(width: 7),
               Flexible(
                 child: Text(
@@ -1144,7 +1144,7 @@ class _CardInfo extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 13,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w800,
                     shadows: _shadow,
                   ),
