@@ -185,6 +185,13 @@ class _CallScreenState extends State<CallScreen> {
   RemoteProfile? _peerProfile;
   Duration? _finalDuration;
 
+  /// La carte de fin d'appel se ferme toute seule après ce délai — sans ça
+  /// l'utilisateur reste bloqué dessus s'il ne pense pas à taper la croix.
+  /// Annulé dans [dispose] : un `pop()` manuel plus tôt (croix, bouton
+  /// retour) détruit déjà l'écran avant qu'il ne se déclenche.
+  static const Duration _kEndedAutoCloseAfter = Duration(seconds: 7);
+  Timer? _endedAutoCloseTimer;
+
   /// Wraps the shareable part of the summary card so it can be captured to a
   /// PNG and shared ("partager la page").
   final GlobalKey _shareCardKey = GlobalKey();
@@ -3004,6 +3011,10 @@ class _CallScreenState extends State<CallScreen> {
       _releaseCallSignal();
       setState(() => _ended = true);
       unawaited(_prepareEndedCard());
+      _endedAutoCloseTimer?.cancel();
+      _endedAutoCloseTimer = Timer(_kEndedAutoCloseAfter, () {
+        if (mounted) Navigator.of(context).pop();
+      });
       return;
     }
     if (mounted) Navigator.of(context).pop();
@@ -3530,6 +3541,7 @@ class _CallScreenState extends State<CallScreen> {
     _chatFocus.dispose();
     _splashTimer?.cancel();
     _ringTimeout?.cancel();
+    _endedAutoCloseTimer?.cancel();
     // call_ended is emitted here, not in _hangUp(), because dispose()
     // runs on every exit path (hang-up, peer-left auto-hangup, system
     // back) â€” so the call is counted exactly once with its duration.
