@@ -22,21 +22,43 @@
  *   --out <dossier>    destination (defaut : ./backups/<horodatage>)
  *   --tables a,b,c     n'exporter que celles-ci
  *   --page <n>         lignes par requete (defaut 1000, le plafond PostgREST)
+ *   --storage          TELECHARGER les fichiers (photos, vocaux). Sans ce
+ *                      drapeau, le script se contente de les INVENTORIER :
+ *                      nombre de fichiers et poids par bucket, sans rien
+ *                      telecharger. Utile pour savoir ce que ca represente
+ *                      avant de lancer un transfert qui peut peser des Go.
+ *   --no-tables        ne faire que le Storage
  *
  * ── Où trouver la clé ───────────────────────────────────────────────────────
  *
  * Supabase → Settings → API → « service_role ». Elle contourne toutes les
  * protections : ne jamais la commiter, ne jamais la mettre dans l'app.
  *
- * ── Ce que le script NE fait pas ────────────────────────────────────────────
+ * ── Pourquoi le Storage compte particulièrement ─────────────────────────────
+ *
+ * Vérifié dans la console Supabase le 2026-11-29, onglet Database → Backups :
+ *
+ *   « Storage objects are not included. Database backups do not include
+ *     objects stored via the Storage API […]. Restoring an old backup does
+ *     not restore objects that have been deleted since then. »
+ *
+ * Autrement dit : les sauvegardes quotidiennes de Supabase couvrent les
+ * TABLES, pas les FICHIERS. Les photos de profil, les messages vocaux, les
+ * intros audio et les selfies de vérification ne sont sauvegardés NULLE PART.
+ * Pour une application sociale, c'est la moitié du contenu — et la base
+ * restaurée ne contiendrait plus que des liens morts.
+ *
+ * C'est exactement le trou que `--storage` comble.
+ *
+ * ── Ce que le script NE fait toujours pas ───────────────────────────────────
  *
  *   * il n'exporte pas le schéma (tables, policies, fonctions) — celui-ci vit
  *     dans supabase/migrations/, mais ATTENTION : ces fichiers sont en retard
  *     sur la base réelle (voir supabase/README.md) ;
- *   * il n'exporte pas les fichiers du Storage (photos, vocaux) ;
  *   * il n'exporte pas auth.users : l'API REST n'y donne pas accès. Les
  *     comptes eux-mêmes ne sont donc PAS dans cette copie, seulement les
- *     profils publics.
+ *     profils publics. Les utilisateurs ne pourraient pas se reconnecter à
+ *     partir de cette seule copie.
  *
  * Autrement dit : c'est un filet, pas une stratégie complète. Le lire comme
  * tel.
@@ -106,6 +128,8 @@ if (key.startsWith('sb_publishable_') || key.includes('anon')) {
   );
 }
 
+const wantStorage = process.argv.includes('--storage');
+const noTables = process.argv.includes('--no-tables');
 const pageSize = Number(arg('page', '1000')) || 1000;
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const outDir = arg('out', join('backups', stamp));
@@ -140,6 +164,107 @@ async function dumpTable(table) {
   return { rows, skipped: null };
 }
 
+/** Les buckets du projet. */
+async function listBuckets() {
+  const res = await fetch(`${url}/storage/v1/bucket`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+  });
+  if (!res.ok) throw new Error(`buckets: HTTP ${res.status}`);
+  return res.json();
+}
+
+/**
+ * Tous les objets d'un bucket, dossiers compris.
+ *
+ * L'API `list` ne descend pas d'elle-même : une entrée sans `id` est un
+ * dossier, qu'il faut redemander avec son préfixe. D'où la récursion.
+ */
+async function listObjects(bucket, prefix = '') {
+  const out = [];
+  for (let offset = 0; ; offset += 100) {
+    const res = await fetch(`${url}/storage/v1/object/list/${bucket}`, {
+      method: 'POST',
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ prefix, limit: 100, offset }),
+    });
+    if (!res.ok) throw new Error(`${bucket}: HTTP ${res.status}`);
+    const page = await res.json();
+    for (const entry of page) {
+      const path = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.id === null || entry.id === undefined) {
+        out.push(...(await listObjects(bucket, path)));
+      } else {
+        out.push({ path, size: entry.metadata?.size ?? 0 });
+      }
+    }
+    if (page.length < 100) break;
+  }
+  return out;
+}
+
+async function dumpStorage(manifest, download) {
+  console.log('\n  Storage');
+  let buckets;
+  try {
+    buckets = await listBuckets();
+  } catch (e) {
+    console.log(`  ✗ buckets illisibles : ${e.message}`);
+    manifest.storage = { error: String(e.message) };
+    return 1;
+  }
+
+  manifest.storage = { downloaded: download, buckets: {} };
+  let failures = 0;
+
+  for (const b of buckets) {
+    process.stdout.write(`  ${b.name.padEnd(26)}`);
+    try {
+      const objects = await listObjects(b.name);
+      const bytes = objects.reduce((n, o) => n + (Number(o.size) || 0), 0);
+      const mo = (bytes / 1024 / 1024).toFixed(1);
+      manifest.storage.buckets[b.name] = {
+        files: objects.length,
+        megabytes: Number(mo),
+        public: b.public === true,
+      };
+
+      if (!download) {
+        console.log(`${String(objects.length).padStart(7)} fichiers  ${mo} Mo  (inventaire seul)`);
+        continue;
+      }
+
+      let done = 0;
+      for (const o of objects) {
+        const r = await fetch(
+          `${url}/storage/v1/object/${b.name}/${o.path.split('/').map(encodeURIComponent).join('/')}`,
+          { headers: { apikey: key, Authorization: `Bearer ${key}` } },
+        );
+        if (!r.ok) continue;
+        const dest = join(outDir, 'storage', b.name, ...o.path.split('/'));
+        await mkdir(join(dest, '..'), { recursive: true });
+        await writeFile(dest, Buffer.from(await r.arrayBuffer()));
+        done += 1;
+      }
+      manifest.storage.buckets[b.name].downloaded = done;
+      const missed = objects.length - done;
+      console.log(
+        `${String(done).padStart(7)} / ${objects.length} fichiers  ${mo} Mo` +
+        (missed > 0 ? `  ✗ ${missed} manquants` : ''),
+      );
+      if (missed > 0) failures += 1;
+    } catch (e) {
+      failures += 1;
+      console.log(`✗ ${e.message}`);
+      manifest.storage.buckets[b.name] = { error: String(e.message) };
+    }
+  }
+  return failures;
+}
+
 async function main() {
   await mkdir(outDir, { recursive: true });
   console.log(`\n  Export de ${url}`);
@@ -152,14 +277,16 @@ async function main() {
     // Ce que l'export NE contient pas : écrit dans le fichier lui-même, pour
     // que quiconque le retrouve dans deux ans sache ce qui manque.
     not_included: [
-      'auth.users (comptes) — inaccessible par l\'API REST',
-      'Storage (photos, vocaux, intros)',
+      'auth.users (comptes) — inaccessible par l\'API REST : les utilisateurs '
+        + 'ne pourraient pas se reconnecter à partir de cette seule copie',
       'schéma : tables, policies, fonctions, triggers',
+      ...(wantStorage ? [] : ['Storage (photos, vocaux) — relancer avec --storage']),
     ],
   };
 
   let failures = 0;
-  for (const table of tables) {
+  if (noTables) console.log('  (tables ignorées : --no-tables)');
+  for (const table of (noTables ? [] : tables)) {
     process.stdout.write(`  ${table.padEnd(26)}`);
     try {
       const { rows, skipped } = await dumpTable(table);
@@ -182,6 +309,12 @@ async function main() {
     }
   }
 
+  // Le Storage N'EST PAS couvert par les sauvegardes Supabase (constaté dans
+  // leur console : « Storage objects are not included »). Sans `--storage` on
+  // se contente de l'inventorier, pour que le poids soit connu avant de
+  // lancer un transfert qui peut peser des gigaoctets.
+  failures += await dumpStorage(manifest, wantStorage);
+
   await writeFile(
     join(outDir, '_manifest.json'),
     JSON.stringify(manifest, null, 2),
@@ -191,10 +324,14 @@ async function main() {
   const total = Object.values(manifest.tables)
     .reduce((n, t) => n + (t.rows || 0), 0);
   console.log(`\n  ${total} lignes écrites dans ${outDir}`);
+  if (!wantStorage) {
+    console.log('  Les fichiers (photos, vocaux) ont seulement été inventoriés.');
+    console.log('  Pour les télécharger : --storage');
+  }
   if (failures > 0) {
     // Sortie non nulle : une sauvegarde partielle qui se croit complète est
     // plus dangereuse qu'une sauvegarde absente.
-    console.error(`  ✗ ${failures} table(s) en échec — export INCOMPLET\n`);
+    console.error(`  ✗ ${failures} echec(s) — export INCOMPLET\n`);
     process.exit(1);
   }
   console.log('  ✓ terminé\n');

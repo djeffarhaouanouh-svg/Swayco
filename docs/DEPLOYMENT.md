@@ -165,27 +165,111 @@ jour → **seulement alors** appliquer. Les autres sections du fichier (trigger
 sur le corps des messages, policies redondantes) ne dépendent d'aucune version
 du client et peuvent être appliquées tout de suite, séparément.
 
-## 5. Sauvegardes et restauration `[NON FAIT]`
+## 5. Sauvegardes et restauration
 
-**C'est le trou le plus sérieux de ce document.**
+### Ce qui existe `[CONSTATÉ le 2026-11-29]`
 
-Les sauvegardes de la base dépendent du plan Supabase souscrit. Rien n'est
-documenté côté projet, et surtout :
+Relevé dans la console Supabase, Database → Backups :
 
-**aucune restauration n'a jamais été essayée.** On ne sait donc pas si elle
-fonctionne, combien de temps elle prend, ni quelle perte de données elle
-implique.
+| | |
+|---|---|
+| Fréquence | **quotidienne**, « around midnight of your project's region » |
+| Historique | **7 jours** (du 22 au 28 novembre au moment du constat) |
+| Type | `PHYSICAL`, restaurable à tout moment |
+| Point in time | onglet présent — **à vérifier**, c'est généralement une option payante |
+| **Restore to new project** | **disponible (BETA)** |
 
-À faire, dans cet ordre :
+Ce dernier point change tout pour le test de restauration : plus besoin de
+créer un projet à la main et d'y importer un dump. Supabase le fait.
 
-1. constater dans le tableau de bord Supabase ce que le plan actuel garde, et
-   sur quelle profondeur (**Settings → Database → Backups**) ;
-2. restaurer une sauvegarde **vers un projet de test**, jamais vers la
-   production — une restauration écrase ;
-3. noter ici le temps réel et la perte de données constatée ;
-4. seulement alors on pourra dire qu'il y a une stratégie de sauvegarde.
+**Perte de données maximale en cas d'incident : jusqu'à 24 h**, puisque la
+sauvegarde est quotidienne. C'est le chiffre à avoir en tête — pas « on a des
+sauvegardes » mais « on peut perdre une journée ».
 
-Tant que ce n'est pas fait, il faut considérer qu'il n'y en a pas.
+### Le vrai trou : les fichiers ne sont PAS sauvegardés `[CONFIRMÉ]`
+
+La même page l'écrit noir sur blanc :
+
+> « Storage objects are not included. Database backups do not include objects
+> stored via the Storage API, as the database only includes metadata about
+> these objects. Restoring an old backup does not restore objects that have
+> been deleted since then. »
+
+Les sauvegardes couvrent les **tables**, pas les **fichiers**. Or quatre
+buckets portent du contenu irremplaçable :
+
+| Bucket | Contenu |
+|---|---|
+| `avatars` | photos de profil |
+| `voice-messages` | messages vocaux |
+| `voice-intros` | présentations audio des profils |
+| `verification-selfies` | selfies de vérification |
+
+Pour une application sociale, c'est la moitié du produit. Une base restaurée
+sans eux ne contiendrait que des **liens morts** : chaque profil sans photo,
+chaque vocal injouable.
+
+**Rien ne les sauvegarde aujourd'hui.** C'est le risque le plus sérieux qui
+reste sur ce projet.
+
+### Le filet : `scripts/backup-export.mjs`
+
+Il couvre exactement ce trou.
+
+```powershell
+$env:SUPABASE_URL = "https://rhxenzcdnfvpgjjefztx.supabase.co"
+$env:SUPABASE_SERVICE_ROLE_KEY = "<Settings -> API -> service_role>"
+
+node scripts/backup-export.mjs              # tables + INVENTAIRE des fichiers
+node scripts/backup-export.mjs --storage    # + téléchargement des fichiers
+node scripts/backup-export.mjs --storage --no-tables   # fichiers seuls
+```
+
+Sans `--storage`, il compte les fichiers et leur poids par bucket **sans rien
+télécharger** : on sait ce que représente le transfert avant de le lancer.
+Avec, il les écrit dans `<sortie>/storage/<bucket>/…`.
+
+Il écrit un `_manifest.json` qui compte tout **et liste ce qui n'est pas
+dedans**, pour que quiconque retrouve ce dossier dans deux ans sache ce qui
+manque.
+
+Deux garde-fous, **vérifiés par exécution** :
+
+- il **refuse la clé publiable**. Avec elle le RLS s'appliquerait et l'export
+  serait silencieusement vide — le pire des cas, puisqu'on croirait être
+  couvert ;
+- il **sort en code non nul** dès qu'une table ou un fichier manque. Un export
+  partiel qui se croit complet est plus dangereux qu'un export absent.
+
+> **Limite d'honnêteté :** seuls les garde-fous ont été exécutés. Le
+> téléchargement effectif n'a **jamais tourné contre le vrai projet** — je n'ai
+> pas la clé service role. Le premier lancement est à faire en regardant la
+> sortie, et à comparer avec le nombre de fichiers annoncé par l'inventaire.
+
+Ce qu'il ne couvre toujours pas : `auth.users` (les comptes de connexion,
+inaccessibles par l'API REST) et le schéma. **Tes utilisateurs ne pourraient
+pas se reconnecter à partir de cette seule copie.** C'est un filet, pas un
+parachute.
+
+### Le test de restauration `[NON FAIT]`
+
+Toujours pas fait, et c'est toujours la seule façon de savoir si tout cela
+fonctionne. Avec « Restore to new project », c'est maintenant une affaire de
+quelques clics :
+
+1. Database → Backups → **Restore to new project** sur une date ;
+2. dans le projet créé, lancer :
+   ```sql
+   select (select count(*) from public.profiles) as profils,
+          (select count(*) from public.messages) as messages,
+          (select max(created_at) from public.messages) as dernier_message;
+   ```
+3. comparer avec la production (le 2026-11-29 : **3 360 profils, 7 470
+   messages**) ;
+4. noter ici le temps réel et l'écart constaté.
+
+**Ne jamais restaurer vers le projet de production : une restauration
+écrase.**
 
 ### Le filet en attendant : `scripts/backup-export.mjs`
 
