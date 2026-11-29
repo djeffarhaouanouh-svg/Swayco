@@ -457,6 +457,9 @@ class _PeerProfileViewState extends State<PeerProfileView>
                 url: widget.avatarUrl,
                 diameter: photo,
                 border: 3 - eb,
+                // Le jaune, c'est le signe des comptes Pro / Plus.
+                popular: (widget.profile?.isPro ?? false) ||
+                    (widget.profile?.isPlus ?? false),
                 badge: widget.badge,
                 cornerBadge: widget.cornerBadge,
                 onCornerTap: widget.onAvatarCornerTap,
@@ -675,6 +678,7 @@ class _Avatar extends StatelessWidget {
     required this.border,
     required this.badge,
     required this.badgeOpacity,
+    this.popular = false,
     this.cornerBadge,
     this.onCornerTap,
   });
@@ -687,6 +691,9 @@ class _Avatar extends StatelessWidget {
   final double border;
   final Widget? badge;
   final double badgeOpacity;
+
+  /// Pro / Plus : le contour jaune. Les autres : un contour blanc.
+  final bool popular;
 
   @override
   Widget build(BuildContext context) {
@@ -708,7 +715,10 @@ class _Avatar extends StatelessWidget {
             ),
             foregroundDecoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: _kYellow, width: border),
+              border: Border.all(
+                color: popular ? _kYellow : Colors.white.withValues(alpha: 0.9),
+                width: border,
+              ),
             ),
             child: ClipOval(
               child: url.isEmpty
