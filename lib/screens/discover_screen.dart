@@ -439,6 +439,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       meId: _myId,
       peerId: peer.id,
       source: 'discover_feed',
+      peerName: peer.displayName,
       // Ouvrir le champ ne compte pas : [_sendFromCard] compte à l'envoi.
       count: false,
     );

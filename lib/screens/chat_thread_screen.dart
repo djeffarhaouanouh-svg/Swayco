@@ -1554,6 +1554,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         meId: _myId,
         peerId: widget.peerDeviceId,
         source: 'chat',
+        peerName: _peer?.displayName ?? '',
       );
     } finally {
       _gating = false;
