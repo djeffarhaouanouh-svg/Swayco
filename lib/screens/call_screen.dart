@@ -1918,12 +1918,7 @@ class _CallScreenState extends State<CallScreen> {
     final suggested = await resolveSpokenLanguage(preselect: '');
     if (!mounted || _mySourceLang.trim().isNotEmpty) return;
     Analytics.track('lang_missing_shown');
-    await showSwaycoNotice(
-      context: context,
-      icon: Icons.translate_rounded,
-      message: AppStrings.t('call_lang_missing'),
-      buttonLabel: AppStrings.t('call_lang_missing_cta'),
-    );
+    await showSwaycoLanguageMissing(context: context, cancellable: false);
     if (!mounted || _mySourceLang.trim().isNotEmpty) return;
     _openLanguagePairSheet(highlightSpoken: true, suggested: suggested);
   }

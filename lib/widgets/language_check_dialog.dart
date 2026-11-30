@@ -8,31 +8,58 @@ import '../services/languages.dart';
 import '../theme/swayco_theme.dart';
 import 'popup_kit.dart' show popupDisplay;
 
-/// La pop-up « On ne te comprend pas » de l'appel (handoff `popup_langue_ecoute`).
-///
-/// Elle dit que c'est le RÉGLAGE de langue d'écoute qui ne correspond pas à ce
-/// que la personne parle (et pas une panne), avec la langue réglée en pastille
-/// dans la phrase. Renvoie `true` pour « Changer la langue » (bouton ou pastille),
-/// `false` pour « C'est la bonne », `null` si on touche en dehors (= la bonne).
-///
-/// Un widget à part : les autres `showSwaycoNotice` ne bougent pas.
+// Les deux pop-ups « warning » de langue d'appel (maquette « Popup Warning
+// Langue 8c »). Les autres `showSwaycoNotice` ne bougent pas.
+
+/// « On ne te comprend pas » : la langue d'écoute réglée ne correspond pas à ce
+/// qu'on parle, elle est en pastille dans la phrase. `true` pour « Changer la
+/// langue » (bouton ou pastille), `false` pour « C'est la bonne », `null` si on
+/// touche le voile (= la bonne).
 Future<bool?> showSwaycoLanguageCheck({
   required BuildContext context,
   required String languageCode,
 }) {
   final lang = findCallLanguageByCode(languageCode);
-  final rtl = AppStrings.currentBcp47.value == 'ar';
+  return _showWarning(
+    context,
+    (ctx) => _LangWarningCard(
+      title: AppStrings.t('call_lang_check_title'),
+      body: AppStrings.t('call_lang_check_body'),
+      langLabel: lang?.label ?? languageCode.toUpperCase(),
+      countryCode: lang?.countryCode ?? '',
+      primaryLabel: AppStrings.t('call_lang_check_change'),
+      secondaryLabel: AppStrings.t('call_lang_check_keep'),
+    ),
+  );
+}
+
+/// Aucune langue choisie. `true` pour « Choisir ma langue », `false` pour
+/// « Annuler », `null` si on touche le voile. [cancellable] faux (déjà dans
+/// l'appel) : un seul bouton.
+Future<bool?> showSwaycoLanguageMissing({
+  required BuildContext context,
+  bool cancellable = true,
+}) {
+  return _showWarning(
+    context,
+    (ctx) => _LangWarningCard(
+      title: AppStrings.t('call_lang_missing_title'),
+      body: AppStrings.t('call_lang_missing'),
+      primaryLabel: AppStrings.t('call_lang_missing_cta'),
+      secondaryLabel: cancellable ? AppStrings.t('cancel') : null,
+    ),
+  );
+}
+
+Future<bool?> _showWarning(BuildContext context, WidgetBuilder card) {
+  HapticFeedback.mediumImpact();
   return showGeneralDialog<bool>(
     context: context,
     barrierDismissible: true,
     barrierLabel: '',
     barrierColor: const Color(0xB3040A1E),
     transitionDuration: const Duration(milliseconds: 180),
-    pageBuilder: (ctx, _, _) => _LanguageCheckCard(
-      langLabel: lang?.label ?? languageCode.toUpperCase(),
-      countryCode: lang?.countryCode ?? '',
-      rtl: rtl,
-    ),
+    pageBuilder: (ctx, _, _) => card(ctx),
     transitionBuilder: (ctx, anim, _, child) {
       final a = CurvedAnimation(
         parent: anim,
@@ -54,37 +81,46 @@ Future<bool?> showSwaycoLanguageCheck({
   );
 }
 
-const Color _kYellow = Color(0xFFF4FF1F);
 const Color _kNavy = Color(0xFF04123A);
-const Color _kCyan = Color(0xFF18DDEA);
+const Color _kAmber = Color(0xFFFFB21A);
+const Color _kStripe = Color(0xFFFFC21A);
 
-class _LanguageCheckCard extends StatelessWidget {
-  const _LanguageCheckCard({
-    required this.langLabel,
-    required this.countryCode,
-    required this.rtl,
+class _LangWarningCard extends StatelessWidget {
+  const _LangWarningCard({
+    required this.title,
+    required this.body,
+    required this.primaryLabel,
+    this.secondaryLabel,
+    this.langLabel = '',
+    this.countryCode = '',
   });
 
+  final String title;
+
+  /// Peut contenir `{lang}` : la pastille de langue y prend place.
+  final String body;
+  final String primaryLabel;
+  final String? secondaryLabel;
   final String langLabel;
   final String countryCode;
-  final bool rtl;
 
   @override
   Widget build(BuildContext context) {
     final code = AppStrings.currentBcp47.value;
-    // Titre : 20 px (18 en russe, 22 en arabe). Texte : arabe en Noto Sans Arabic.
+    final light = SC.light;
+    final ink = light ? _kNavy : Colors.white;
     final titleStyle = code == 'ar'
         ? GoogleFonts.notoKufiArabic(
             fontSize: 22,
             fontWeight: FontWeight.w800,
             height: 1.22,
-            color: Colors.white,
+            color: ink,
           )
         : popupDisplay(
             fontSize: code == 'ru' ? 18 : 20,
             letterSpacing: -0.6,
             height: 1.22,
-            color: Colors.white,
+            color: ink,
           );
     final bodyStyle = (code == 'ar'
             ? GoogleFonts.notoSansArabic(fontWeight: FontWeight.w500)
@@ -92,11 +128,10 @@ class _LanguageCheckCard extends StatelessWidget {
         .copyWith(
       fontSize: 14,
       height: 1.6,
-      color: const Color(0xCCF5F7FF),
+      color: light ? const Color(0xC704123A) : const Color(0xD1F5F7FF),
     );
 
-    final raw = AppStrings.t('call_lang_check_body');
-    final parts = raw.split('{lang}');
+    final parts = body.split('{lang}');
     final spans = <InlineSpan>[
       TextSpan(text: parts.first),
       if (parts.length > 1) ...[
@@ -107,6 +142,7 @@ class _LanguageCheckCard extends StatelessWidget {
             child: _LangChip(
               label: langLabel,
               countryCode: countryCode,
+              ink: ink,
               onTap: () => Navigator.of(context).pop(true),
             ),
           ),
@@ -116,77 +152,110 @@ class _LanguageCheckCard extends StatelessWidget {
     ];
 
     return Directionality(
-      textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
-      child: Center(
-        child: Material(
-          type: MaterialType.transparency,
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 28),
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
-            decoration: BoxDecoration(
-              gradient: SC.callSurface,
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x80000000),
-                  blurRadius: 60,
-                  offset: Offset(0, 24),
+      textDirection: code == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+      child: SafeArea(
+        child: Center(
+          child: Material(
+            type: MaterialType.transparency,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+              constraints: const BoxConstraints(maxWidth: 360),
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: light
+                      ? const [Color(0xFFFFF3D6), Colors.white]
+                      : const [
+                          Color(0xFF2A2112),
+                          Color(0xFF1A1A20),
+                          Color(0xFF15151B),
+                        ],
+                  stops: light ? const [0, 0.4] : const [0, 0.38, 1],
                 ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 56,
-                    height: 56,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xFF1F5EFF), _kCyan],
+                borderRadius: BorderRadius.circular(30),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x8C000000),
+                    blurRadius: 60,
+                    offset: Offset(0, 24),
+                  ),
+                ],
+              ),
+              // La bordure par-dessus : elle reste nette sur la bande rayée.
+              foregroundDecoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(
+                  color: (light ? const Color(0xFFD67800) : _kAmber)
+                      .withValues(alpha: 0.5),
+                  width: 1.5,
+                ),
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(
+                      height: 30,
+                      child: CustomPaint(painter: _HazardStripes()),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Center(child: _WarningBadge()),
+                          const SizedBox(height: 6),
+                          Text(
+                            AppStrings.t('call_lang_kicker'),
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.ibmPlexMono(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w500,
+                              // L'arabe se lie : pas d'espacement.
+                              letterSpacing: code == 'ar' ? 0 : 1.6,
+                              color:
+                                  light ? const Color(0xFFB35A00) : _kStripe,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            title,
+                            textAlign: TextAlign.center,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: titleStyle,
+                          ),
+                          const SizedBox(height: 10),
+                          Text.rich(
+                            TextSpan(children: spans),
+                            textAlign: TextAlign.center,
+                            style: bodyStyle,
+                          ),
+                          const SizedBox(height: 20),
+                          _PopupBtn(
+                            label: primaryLabel,
+                            primary: true,
+                            ink: ink,
+                            onTap: () => Navigator.of(context).pop(true),
+                          ),
+                          if (secondaryLabel != null) ...[
+                            const SizedBox(height: 10),
+                            _PopupBtn(
+                              label: secondaryLabel!,
+                              primary: false,
+                              ink: ink,
+                              onTap: () => Navigator.of(context).pop(false),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    child: const Icon(
-                      Icons.mic_rounded,
-                      size: 28,
-                      color: Colors.white,
-                    ),
-                  ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  AppStrings.t('call_lang_check_title'),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: titleStyle,
-                ),
-                const SizedBox(height: 10),
-                Text.rich(
-                  TextSpan(children: spans),
-                  textAlign: TextAlign.center,
-                  maxLines: 5,
-                  overflow: TextOverflow.ellipsis,
-                  style: bodyStyle,
-                ),
-                const SizedBox(height: 20),
-                _PopupBtn(
-                  label: AppStrings.t('call_lang_check_change'),
-                  primary: true,
-                  onTap: () => Navigator.of(context).pop(true),
-                ),
-                const SizedBox(height: 10),
-                _PopupBtn(
-                  label: AppStrings.t('call_lang_check_keep'),
-                  primary: false,
-                  onTap: () => Navigator.of(context).pop(false),
-                ),
-              ],
+              ),
             ),
           ),
         ),
@@ -195,78 +264,145 @@ class _LanguageCheckCard extends StatelessWidget {
   }
 }
 
+/// La bande hachurée jaune / noir en tête de carte : 45°, 14 px chacune.
+class _HazardStripes extends CustomPainter {
+  const _HazardStripes();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawRect(
+        Offset.zero & size, Paint()..color = const Color(0xFF1A1405));
+    const stripe = 14 * 1.4142; // largeur mesurée à l'horizontale
+    final yellow = Paint()..color = _kStripe;
+    for (var x = -size.height; x < size.width + size.height; x += stripe * 2) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(x, 0)
+          ..lineTo(x + stripe, 0)
+          ..lineTo(x + stripe + size.height, size.height)
+          ..lineTo(x + size.height, size.height)
+          ..close(),
+        yellow,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HazardStripes oldDelegate) => false;
+}
+
+/// Deux anneaux ambre et la pastille au triangle d'alerte.
+class _WarningBadge extends StatelessWidget {
+  const _WarningBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget ring(double size, double alpha) => Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: _kAmber.withValues(alpha: alpha),
+          ),
+        );
+    return SizedBox(
+      width: 112,
+      height: 112,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          ring(112, 0.14),
+          ring(84, 0.24),
+          Container(
+            width: 60,
+            height: 60,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFFFFD23D), Color(0xFFFF8A1F)],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Color(0x8CFF8A1F),
+                  blurRadius: 24,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.warning_rounded,
+              size: 36,
+              color: Color(0xFF2A1600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// La pastille de langue dans la phrase : drapeau rond 18, nom, chevron « roue
 /// qui défile ». Un tap = « Changer la langue ».
-class _LangChip extends StatefulWidget {
+class _LangChip extends StatelessWidget {
   const _LangChip({
     required this.label,
     required this.countryCode,
+    required this.ink,
     required this.onTap,
   });
 
   final String label;
   final String countryCode;
+  final Color ink;
   final VoidCallback onTap;
-
-  @override
-  State<_LangChip> createState() => _LangChipState();
-}
-
-class _LangChipState extends State<_LangChip> {
-  bool _down = false;
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _down = true),
-      onTapCancel: () => setState(() => _down = false),
-      onTapUp: (_) => setState(() => _down = false),
       onTap: () {
         HapticFeedback.selectionClick();
-        widget.onTap();
+        onTap();
       },
-      child: AnimatedScale(
-        scale: _down ? 0.97 : 1,
-        duration: const Duration(milliseconds: 90),
-        child: Container(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(
-            color: _kCyan.withValues(alpha: _down ? 0.30 : 0.14),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: _down ? _kCyan : _kCyan.withValues(alpha: 0.45),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.countryCode.isNotEmpty) ...[
-                CountryFlag.fromCountryCode(
-                  widget.countryCode,
-                  theme: const ImageTheme(
-                    width: 18,
-                    height: 18,
-                    shape: Circle(),
-                  ),
-                ),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                widget.label,
-                maxLines: 1,
-                softWrap: false,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
+      child: Container(
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          color: _kAmber.withValues(alpha: 0.16),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: _kAmber.withValues(alpha: 0.6)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (countryCode.isNotEmpty) ...[
+              CountryFlag.fromCountryCode(
+                countryCode,
+                theme: const ImageTheme(
+                  width: 18,
+                  height: 18,
+                  shape: Circle(),
                 ),
               ),
-              const SizedBox(width: 2),
-              const Icon(Icons.unfold_more_rounded, size: 18, color: _kCyan),
+              const SizedBox(width: 6),
             ],
-          ),
+            Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                color: ink,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(width: 2),
+            const Icon(Icons.unfold_more_rounded,
+                size: 18, color: Color(0xFFFFA51A)),
+          ],
         ),
       ),
     );
@@ -277,11 +413,13 @@ class _PopupBtn extends StatefulWidget {
   const _PopupBtn({
     required this.label,
     required this.primary,
+    required this.ink,
     required this.onTap,
   });
 
   final String label;
   final bool primary;
+  final Color ink;
   final VoidCallback onTap;
 
   @override
@@ -294,6 +432,7 @@ class _PopupBtnState extends State<_PopupBtn> {
   @override
   Widget build(BuildContext context) {
     final primary = widget.primary;
+    final ink = widget.ink;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapDown: (_) => setState(() => _down = true),
@@ -306,17 +445,26 @@ class _PopupBtnState extends State<_PopupBtn> {
         child: Container(
           height: 48,
           alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: primary
-                ? (_down ? const Color(0xFFD7E218) : _kYellow)
-                : (_down
-                    ? Colors.white.withValues(alpha: 0.10)
-                    : Colors.transparent),
+            gradient: primary
+                ? const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Color(0xFF1F5EFF),
+                      Color(0xFF2B7FFF),
+                      Color(0xFF18DDEA),
+                    ],
+                    stops: [0, 0.55, 1],
+                  )
+                : null,
+            color: !primary && _down ? ink.withValues(alpha: 0.10) : null,
             borderRadius: BorderRadius.circular(999),
             border: primary
                 ? null
                 : Border.all(
-                    color: Colors.white.withValues(alpha: _down ? 0.50 : 0.28),
+                    color: ink.withValues(alpha: SC.light ? 0.22 : 0.28),
                     width: 1.5,
                   ),
           ),
@@ -325,7 +473,7 @@ class _PopupBtnState extends State<_PopupBtn> {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: primary ? _kNavy : Colors.white,
+              color: primary ? Colors.white : ink,
               fontSize: 15,
               fontWeight: FontWeight.w800,
             ),

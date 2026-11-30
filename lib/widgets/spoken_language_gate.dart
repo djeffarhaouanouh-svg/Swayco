@@ -4,7 +4,7 @@ import '../services/analytics.dart';
 import '../services/app_strings.dart';
 import '../services/languages.dart';
 import '../services/user_prefs.dart';
-import 'swayco_popups_extra.dart';
+import 'language_check_dialog.dart';
 import 'wheel_picker_sheet.dart';
 
 /// La langue de la personne AVANT un appel : celle du compte ([account]), sinon
@@ -23,13 +23,7 @@ Future<String?> ensureCallLanguage(
   final suggested = await resolveSpokenLanguage(preselect: '');
   if (!context.mounted) return null;
   Analytics.track('lang_missing_shown');
-  final go = await showSwaycoNotice(
-    context: context,
-    icon: Icons.translate_rounded,
-    message: AppStrings.t('call_lang_missing'),
-    buttonLabel: AppStrings.t('call_lang_missing_cta'),
-    secondaryLabel: AppStrings.t('cancel'),
-  );
+  final go = await showSwaycoLanguageMissing(context: context);
   if (go != true || !context.mounted) return null;
   final langs = callLanguages;
   final start = langs.indexWhere((l) => l.code == suggested);
