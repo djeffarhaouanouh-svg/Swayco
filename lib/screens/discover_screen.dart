@@ -988,24 +988,17 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             ),
 
             // ── Les pays ──────────────────────────────────────────────────
-            AnimatedPositioned(
-              duration: move,
-              curve: curve,
-              top: collapsed ? rowTop - 24 : rowTop,
+            // Fixe : ne se décale plus et ne s'efface plus au défilement
+            // (c'était piloté par `collapsed`, comme le reste de l'en-tête).
+            // Demandé le 2026-11-30 : « les pays bougent plus ».
+            Positioned(
+              top: rowTop,
               left: 0,
               right: 0,
               height: _CountryRow.height,
-              child: IgnorePointer(
-                ignoring: collapsed,
-                child: AnimatedOpacity(
-                  opacity: collapsed ? 0 : 1,
-                  duration:
-                      still ? Duration.zero : const Duration(milliseconds: 300),
-                  child: _CountryRow(
-                    selected: _countryKeys,
-                    onCountry: _toggleCountry,
-                  ),
-                ),
+              child: _CountryRow(
+                selected: _countryKeys,
+                onCountry: _toggleCountry,
               ),
             ),
 
