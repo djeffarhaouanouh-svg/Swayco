@@ -4070,9 +4070,9 @@ class _CallScreenState extends State<CallScreen> {
 
     if (_connectError != null) {
       return Scaffold(
-        backgroundColor: SC.dBg,
+        backgroundColor: Colors.black,
         appBar: AppBar(
-          backgroundColor: SC.dBg,
+          backgroundColor: Colors.black,
           foregroundColor: SC.dTextPrimary,
           title: Text(AppStrings.t('call_could_not_join')),
           leading: IconButton(
@@ -4146,11 +4146,19 @@ class _CallScreenState extends State<CallScreen> {
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light.copyWith(
           statusBarColor: Colors.transparent,
-          systemNavigationBarColor: SC.dBg,
+          // `SC.dBg` (#0A0F1C) a un ton navy visible contre le NOIR PUR du
+          // reste de l'écran d'appel (vidéo, incrustations caméra coupée) —
+          // signalé par une capture d'écran du 2026-11-30 : deux bandes bleu
+          // nuit, une en haut (derrière l'heure/la batterie), une en bas
+          // (derrière la barre système), le milieu de l'écran restant noir.
+          // Changé ici uniquement : `SC.dBg` reste utilisé ailleurs dans
+          // l'app (14 fichiers), ce n'est pas à cet écran de le redéfinir
+          // globalement.
+          systemNavigationBarColor: Colors.black,
           systemNavigationBarIconBrightness: Brightness.light,
         ),
         child: Scaffold(
-          backgroundColor: SC.dBg,
+          backgroundColor: Colors.black,
           // Don't shrink the video when the keyboard opens — keep it full
           // screen; only the chat composer lifts above the keyboard (it adds
           // viewInsets.bottom itself).
