@@ -20,6 +20,7 @@ import '../services/block_api.dart';
 import '../services/activity_signal.dart';
 import '../services/call_launcher.dart';
 import '../services/chat_api.dart';
+import '../services/chat_list_cache.dart';
 import '../services/chat_unread.dart';
 import '../services/debug_overlay.dart';
 import '../services/device_id.dart';
@@ -204,6 +205,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // de suite (pastille, aperçu, heure), sans attendre un changement d'onglet.
     ChatUnread.newInbound.addListener(_onNewInbound);
     _reload();
+    unawaited(_loadCachedPreview());
     _watchFriendships();
     _checkNotifStatus();
     // Web build doesn't always get realtime push reliably — poll the list
@@ -224,6 +226,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     // NOTE: we deliberately do NOT call ChatUnread.markAllSeen() here.
     // Visiting the list is not reading a thread — the nav badge must keep
     // showing the same unread total as the row pastilles.
+  }
+
+  /// Peint un instantané de la dernière liste vue, pendant que [_reload]
+  /// (déjà lancé juste avant, dans [initState]) fait le vrai travail en
+  /// parallèle. Purement cosmétique : si [_reload] répond en premier (le cas
+  /// normal sur un réseau correct), le garde `_friends.isEmpty` ci-dessous
+  /// évite d'écraser des données déjà réelles par du périmé.
+  ///
+  /// Signalé le 2026-11-30 : « j'aimerais que ça soit chargé en arrière-plan,
+  /// donc quand j'arrive c'est déjà là » — la vraie requête partait déjà dès
+  /// le lancement de l'app (ce n'était pas le bug), mais rien ne s'affichait
+  /// avant qu'elle réponde. Ceci comble ce court instant par du réel-mais-
+  /// peut-être-périmé plutôt qu'un écran vide.
+  Future<void> _loadCachedPreview() async {
+    final uid = await DeviceId.getOrCreate();
+    if (!mounted || uid.isEmpty || _friends.isNotEmpty) return;
+    final cached = await ChatListCache.load(uid);
+    if (cached == null || !mounted || _friends.isNotEmpty) return;
+    setState(() {
+      _friends = cached.friends;
+      _latestByConv = cached.latestByConv;
+      _loading = false;
+    });
   }
 
   /// A new match must land in this list right away, not on the next resume.
@@ -649,6 +674,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _inbound = inbound;
         _loading = false;
       });
+      // Instantané pour le prochain lancement à froid (voir [_loadCachedPreview]
+      // dans initState) : purement visuel, jamais la source de vérité — ce
+      // _reload() reste inchangé, il tourne et remplace ce cache à chaque fois.
+      unawaited(ChatListCache.save(id, friends, latest));
       // Les signes 👋 arrivent APRÈS la liste, exprès : ce sont deux requêtes
       // de plus, et une liste qui attend après elles s'afficherait plus tard
       // pour tout le monde, y compris ceux à qui personne n'a fait signe.
