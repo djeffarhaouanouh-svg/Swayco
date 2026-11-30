@@ -6,7 +6,6 @@ import 'dart:math' show Random;
 
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 import '../widgets/tap_pad.dart';
 import '../widgets/load_failed_view.dart';
 import 'package:flutter/services.dart';
@@ -570,25 +569,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   // ── Fil ───────────────────────────────────────────────────────────────────
 
-  /// Pendant qu'on descend, les pays se rangent et le filtre monte sur la ligne
-  /// du logo.
-  bool _collapsed = false;
   bool _composing = false;
-
-  void _setCollapsed(bool value) {
-    if (value == _collapsed) return;
-    void apply() {
-      if (mounted && value != _collapsed) setState(() => _collapsed = value);
-    }
-
-    // Une correction de défilement peut arriver en pleine mise en page.
-    if (SchedulerBinding.instance.schedulerPhase ==
-        SchedulerPhase.persistentCallbacks) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => apply());
-    } else {
-      apply();
-    }
-  }
 
   void _onScrollMoved(ScrollMetrics m, double delta) {
     if (_composing || NavTab.index.value != NavTab.discover) return;
@@ -596,13 +577,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     // Le rebond du bas n'est pas un mouvement de la personne.
     if (y <= m.maxScrollExtent) {
       if (y > 40 && delta > 2 && m.maxScrollExtent > 200) {
-        _setCollapsed(true);
         NavChrome.hideAuto();
-      } else {
-        if (y < 20 || delta < -8) _setCollapsed(false);
+      } else if (y < 20 || delta < -2) {
         // La barre du bas revient en remontant (ici), d'un toucher, ou toute
         // seule après un moment sans défiler.
-        if (y < 20 || delta < -2) NavChrome.show();
+        NavChrome.show();
       }
     }
     NavChrome.showAfter(const Duration(seconds: 7));
@@ -618,15 +597,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (NavChrome.autoHidden.value) NavChrome.show();
   }
 
-  /// Pendant qu'on écrit : la rangée de pays et la barre du bas s'effacent.
+  /// Pendant qu'on écrit : seule la barre du bas s'efface.
   void _onComposing(bool open) {
-    setState(() {
-      _composing = open;
-      if (open) _collapsed = true;
-      if (!open && _scroll.hasClients && _scroll.offset < 20) {
-        _collapsed = false;
-      }
-    });
+    setState(() => _composing = open);
     open ? NavChrome.hide() : NavChrome.show();
   }
 
@@ -660,7 +633,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (_myId.isEmpty || !isSupabaseReady) return;
     setState(() {
       _feedLoading = true;
-      _collapsed = false;
       _composing = false;
     });
     NavChrome.show();
@@ -865,7 +837,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       duration: const Duration(milliseconds: 500),
       curve: Curves.easeOutCubic,
     );
-    _setCollapsed(false);
   }
 
   /// Empty-state Restart. A live refetch alone often returns [] once everyone
@@ -893,10 +864,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       130.0,
       GlassNavBar.totalReservedHeight + safeBottom + 24,
     );
-    final still = MediaQuery.disableAnimationsOf(context);
-    final move = still ? Duration.zero : const Duration(milliseconds: 400);
-    const curve = Cubic(0.3, 0.8, 0.3, 1);
-
     final Widget body;
     if (_feedLoading) {
       body = Center(
@@ -931,11 +898,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           child: _DiscoverDone(onRestart: _backToTop),
         ),
         bottomSpace: bottomSpace,
-        // La carte tient entre la rangée de pays et la barre du bas.
-        maxCardHeight: MediaQuery.sizeOf(context).height -
-            (rowTop + _CountryRow.height) -
-            (bottomSpace - 24) -
-            12,
+        // La carte occupe toute la place entre les pays et la barre du bas
+        // (14 de marge de chaque côté, 27 = la moitié des boutons Message /
+        // ami / cœur qui dépassent sous la carte), pour que le bas de la
+        // carte précédente ne reste plus visible dessous à chaque arrêt.
+        maxCardHeight: (MediaQuery.sizeOf(context).height -
+                (rowTop + _CountryRow.height) -
+                (bottomSpace - 24)) -
+            2 * 14 -
+            27,
       );
     }
 
@@ -975,9 +946,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             ),
 
             // ── Le fil (ou l'écran d'attente / de fin) ────────────────────
-            AnimatedPositioned(
-              duration: move,
-              curve: curve,
+            Positioned(
               top: listTop,
               left: 0,
               right: 0,
@@ -1012,7 +981,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               left: 16,
               width: filterSize,
               height: filterSize,
-              child: _FilterButton(collapsed: false, onTap: _openGlobe),
+              child: _FilterButton(onTap: _openGlobe),
             ),
 
             if (_scrollCoach)
@@ -1063,9 +1032,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 /// Le bouton « filtre » : 60 px à gauche des pays, 40 px sur la ligne du logo
 /// quand le fil est descendu. Il ouvre le globe.
 class _FilterButton extends StatelessWidget {
-  const _FilterButton({required this.collapsed, required this.onTap});
+  const _FilterButton({required this.onTap});
 
-  final bool collapsed;
   final VoidCallback onTap;
 
   @override
@@ -1092,13 +1060,10 @@ class _FilterButton extends StatelessWidget {
             ],
           ),
           child: Center(
-            child: AnimatedSize(
-              duration: const Duration(milliseconds: 400),
-              child: Icon(
-                Icons.tune_rounded,
-                size: collapsed ? 22 : 30,
-                color: light ? const Color(0xFF04123A) : Colors.white,
-              ),
+            child: Icon(
+              Icons.tune_rounded,
+              size: 30,
+              color: light ? const Color(0xFF04123A) : Colors.white,
             ),
           ),
         ),

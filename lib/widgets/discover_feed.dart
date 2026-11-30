@@ -37,7 +37,7 @@ const double _kFrameRadius = 32;
 const double _kPhotoRadius = 26;
 const double _kSide = 14;
 const double _kGap = 14;
-const double _kTopPad = 8;
+const double _kTopPad = 14;
 
 /// Les boutons chevauchent le bas de la carte : autant dedans que dehors.
 const double _kButton = 54;
@@ -278,13 +278,10 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
     }
     return LayoutBuilder(
       builder: (context, box) {
-        final width = box.maxWidth.isFinite ? box.maxWidth : 390.0;
-        final photoWidth = width - 2 * _kSide - 2 * _kFrame - 2;
-        final natural = photoWidth * 5 / 4 + 2 * _kFrame + 2;
-        final height = math.max(
-          _kMinCardHeight,
-          math.min(natural, widget.maxCardHeight),
-        );
+        // La carte occupe toute la zone disponible (plus de plafond à la
+        // hauteur naturelle 4:5) pour que le bas de la carte précédente ne
+        // reste plus visible dessous à chaque arrêt ; la photo se recadre.
+        final height = math.max(_kMinCardHeight, widget.maxCardHeight);
         // La carte, puis la moitié des boutons qui dépasse dessous.
         final block = height + _kOverhang;
         final extent = block + _kGap;
