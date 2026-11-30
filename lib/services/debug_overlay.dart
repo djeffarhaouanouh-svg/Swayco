@@ -29,7 +29,7 @@ import 'analytics.dart';
 abstract final class DebugOverlay {
   /// Lève le silence release pour CE build de diagnostic. Voir l'avertissement
   /// ci-dessus. `false` avant tout envoi public.
-  static const bool showOnScreenInRelease = true;
+  static const bool showOnScreenInRelease = false;
 
   // Uniquement des lignes de sélection de moteur : jamais `stt phrase`,
   // `stt partial`, `stt final`, `stt orig`, `stt translate`… (elles portent du
