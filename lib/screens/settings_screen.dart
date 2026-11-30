@@ -736,7 +736,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 size: 20,
                               )
                             : null,
-                        onTap: () => showPaywallSheet(context, source: 'settings'),
+                        onTap: active
+                            ? null
+                            : () => showPaywallSheet(context, source: 'settings'),
                       ),
                     ),
                   ],

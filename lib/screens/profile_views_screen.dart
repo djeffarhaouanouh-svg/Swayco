@@ -67,7 +67,14 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
     }
   }
 
-  void _unlock() => showPaywallSheet(context, source: 'profile_views');
+  void _unlock() => showViewsPaywall(
+        context,
+        viewers: [
+          for (final v
+              in _data?.visitors(_days, DateTime.now()) ?? const <ProfileView>[])
+            v.profile,
+        ],
+      );
 
   void _openProfile(RemoteProfile p) => Navigator.of(context).push<void>(
         MaterialPageRoute<void>(builder: (_) => ProfileScreen(userId: p.id)),

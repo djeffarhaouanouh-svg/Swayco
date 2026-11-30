@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/ad_service.dart';
@@ -11,49 +10,71 @@ import '../services/analytics.dart';
 import '../services/app_strings.dart';
 import '../services/swayco_sounds.dart';
 import '../services/device_id.dart';
-import '../services/languages.dart';
 import '../services/locations.dart';
 import '../services/profile_api.dart';
 import '../services/revenue_cat.dart';
 import '../services/stripe_api.dart';
 import '../theme/swayco_theme.dart';
-import '../widgets/fade_scale_route.dart';
 import '../widgets/purchase_failure_sheets.dart';
 import '../widgets/popup_kit.dart';
 import '../widgets/sparkles.dart';
-import '../widgets/profile_avatar.dart';
+import '../services/new_contacts.dart';
+import '../widgets/paywall_kit.dart';
+import '../widgets/profile_views_kit.dart' show VisitorFace;
 
-/// The subscription paywall ("1c", direction 8c): a preview of MY card as a
-/// Pro, with a Free / Pro switch. Full screen, slides up; pops when closed or
-/// once the purchase went through. Call from anywhere (settings, Discover…).
-///
-/// [source] : d'où on l'ouvre (`discover_direct_message`, `settings`,
-/// `daily_limit`, `pro_banner`…). Il part dans l'événement `paywall_vue`, pour
-/// savoir QUEL écran amène les gens ici — sans lui on ne mesure qu'un seul
-/// point d'entrée sur six.
-Future<void> showPaywallSheet(
-  BuildContext context, {
-  String source = 'unknown',
-}) {
+/// Les paywalls montent du bas, plein écran ; la croix les ferme.
+Future<void> _pushPaywall(BuildContext context, Widget screen) {
   return Navigator.of(context).push<void>(
-    MaterialPageRoute<void>(
+    PageRouteBuilder<void>(
       fullscreenDialog: true,
-      builder: (_) => _ProPreviewPaywall(source: source),
+      pageBuilder: (_, _, _) => screen,
+      transitionsBuilder: (_, anim, _, child) => SlideTransition(
+        position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
+            .animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+        child: child,
+      ),
     ),
   );
 }
 
-/// The Boost offer, same family as 1c: my card highlighted and "BOOSTÉ",
-/// 24 h at the top of Discover, one-time purchase. [onPurchased] runs once
-/// the store confirmed (the webhook credits the Boost a few seconds later).
+/// Le paywall simple « Swayco Pro ». Jamais ouvert à qui est déjà Pro.
+///
+/// [source] : d'où on l'ouvre (`discover_bar`, `settings`, la limite des
+/// nouvelles personnes…). Il part dans l'événement `paywall_vue`, pour savoir
+/// QUEL écran amène les gens ici.
+Future<void> showPaywallSheet(
+  BuildContext context, {
+  String source = 'unknown',
+}) async {
+  if (RevenueCat.proActive.value) return;
+  await _pushPaywall(context, _SimplePaywall(source: source));
+}
+
+/// L'aperçu de mon profil, Gratuit / Pro (depuis le profil).
+Future<void> showProPreviewPaywall(
+  BuildContext context, {
+  String source = 'unknown',
+}) async {
+  if (RevenueCat.proActive.value) return;
+  await _pushPaywall(context, _ProPreviewPaywall(source: source));
+}
+
+/// « Qui a vu ton profil », avec les visages floutés de [viewers].
+Future<void> showViewsPaywall(
+  BuildContext context, {
+  required List<RemoteProfile> viewers,
+}) async {
+  if (RevenueCat.proActive.value) return;
+  await _pushPaywall(context, _ViewsPaywall(viewers: viewers));
+}
+
+/// L'offre Boost : 24 h en tête de Discover, achat unique. [onPurchased] runs
+/// once the store confirmed (the webhook credits the Boost a few seconds later).
 Future<void> showBoostPaywall(
   BuildContext context, {
   required Future<void> Function() onPurchased,
 }) {
-  return Navigator.of(context).push<void>(
-    // Apparaît sur place, sans monter du bas.
-    fadeScaleRoute<void>((_) => _BoostPaywall(onPurchased: onPurchased)),
-  );
+  return _pushPaywall(context, _BoostPaywall(onPurchased: onPurchased));
 }
 
 /// La feuille « Débloquer tous les messages » : un abonnement Pro (ouvre tout)
@@ -318,13 +339,243 @@ mixin _PaywallPurchase<T extends StatefulWidget> on State<T> {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-// 1c — Preview of my card as a Pro
+// Paywall simple — Swayco Pro
+// ══════════════════════════════════════════════════════════════════════════
+
+/// Ce que partagent les écrans qui vendent l'abonnement : la carte d'offre, le
+/// bouton et les mentions obligatoires.
+mixin _ProOffer<T extends StatefulWidget> on _PaywallPurchase<T> {
+  Widget _offerBlock() {
+    final price = _price;
+    final days = _trialDays;
+    final perMonth = price == null
+        ? null
+        : '$price${AppStrings.t('paywall_period_month')}';
+    // L'essai n'est annoncé que si la boutique l'accorde à CETTE personne.
+    final trial = days != null && perMonth != null;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PwOffer(
+          title: trial
+              ? AppStrings.t('pwf_trial_title', args: {'days': '$days'})
+              : 'Swayco Pro',
+          detail: trial
+              ? AppStrings.t('pw_trial_after', args: {'price': perMonth})
+              : AppStrings.t('pwf_cancel'),
+          trailing: trial ? AppStrings.t('pwf_today_free') : perMonth,
+        ),
+        const SizedBox(height: 14),
+        PwButton(
+          label: AppStrings.t(trial ? 'pwf_try' : 'pw_pro_switch'),
+          busy: _busy,
+          onPressed: _subscribe,
+        ),
+        const SizedBox(height: 10),
+        // Obligations App Store 3.1.2 : la maquette les abrège, on les garde.
+        _legalDisclosure(color: kPwGrey),
+        const SizedBox(height: 6),
+        _links(),
+      ],
+    );
+  }
+
+  Widget _links() => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _FooterLink(
+              AppStrings.t('paywall_terms'),
+              () => _openExternal('https://www.swayco.fr/terms'),
+              color: kPwGrey,
+            ),
+            const _FooterDot(color: kPwGrey),
+            _FooterLink(
+              AppStrings.t('paywall_privacy'),
+              () => _openExternal('https://www.swayco.fr/privacy'),
+              color: kPwGrey,
+            ),
+          ],
+        ),
+      );
+}
+
+class _SimplePaywall extends StatefulWidget {
+  const _SimplePaywall({required this.source});
+
+  /// D'où le paywall a été ouvert (voir [showPaywallSheet]).
+  final String source;
+
+  @override
+  State<_SimplePaywall> createState() => _SimplePaywallState();
+}
+
+class _SimplePaywallState extends State<_SimplePaywall>
+    with _PaywallPurchase, _ProOffer {
+  @override
+  void initState() {
+    super.initState();
+    paywallSource = widget.source;
+    // Vu : une ouverture, avec sa source. Le prix et l'essai ne sont pas encore
+    // chargés ici (ils arrivent du store) : ils sont dans les événements d'achat.
+    _trackPaywall('paywall_vue');
+    _loadPrice();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final perks = [
+      (Icons.forum_rounded, 'pw_arg_special'),
+      (Icons.visibility_rounded, 'pwf_views'),
+      (Icons.trending_up_rounded, 'pw_arg_visibility'),
+      (Icons.local_fire_department_rounded, 'pw_arg_badge'),
+      (Icons.block_rounded, 'pw_arg_less_ads'),
+    ];
+    return PaywallFrame(
+      watermark: 'PRO',
+      onClose: () => Navigator.of(context).maybePop(),
+      onRestore: _restore,
+      body: Column(
+        children: [
+          PwTitle(title: 'Swayco *Pro*', tagline: AppStrings.t('pwf_tagline')),
+          const SizedBox(height: 24),
+          for (final (i, perk) in perks.indexed) ...[
+            if (i > 0) const SizedBox(height: 11),
+            PwPerk(perk.$1, AppStrings.t(perk.$2)),
+          ],
+        ],
+      ),
+      bottom: _offerBlock(),
+    );
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// 5b — Qui a vu ton profil (non Pro)
+// ══════════════════════════════════════════════════════════════════════════
+
+class _ViewsPaywall extends StatefulWidget {
+  const _ViewsPaywall({required this.viewers});
+
+  final List<RemoteProfile> viewers;
+
+  @override
+  State<_ViewsPaywall> createState() => _ViewsPaywallState();
+}
+
+class _ViewsPaywallState extends State<_ViewsPaywall>
+    with _PaywallPurchase, _ProOffer {
+  @override
+  void initState() {
+    super.initState();
+    paywallSource = 'profile_views';
+    _trackPaywall('paywall_vue');
+    _loadPrice();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ids = <String>{};
+    final faces = [
+      for (final p in widget.viewers)
+        if (ids.add(p.id)) p,
+    ].take(4).toList();
+    return PaywallFrame(
+      watermark: 'PRO',
+      onClose: () => Navigator.of(context).maybePop(),
+      onRestore: _restore,
+      body: Column(
+        children: [
+          PwTitle(title: 'Swayco *Pro*', tagline: AppStrings.t('pwf_interest')),
+          if (faces.isNotEmpty) ...[
+            const SizedBox(height: 28),
+            _BlurredFaces(faces),
+          ],
+          const SizedBox(height: 28),
+          PwPerk(
+            Icons.visibility_rounded,
+            AppStrings.t('pwf_views'),
+            detail: AppStrings.t('pwf_views_d'),
+          ),
+          const SizedBox(height: 14),
+          PwPerk(
+            Icons.chat_bubble_rounded,
+            AppStrings.t('pwf_write'),
+            detail: AppStrings.t('pwf_write_d'),
+          ),
+        ],
+      ),
+      bottom: _offerBlock(),
+    );
+  }
+}
+
+/// Les visiteurs en noir et blanc, floutés, un cadenas au milieu.
+class _BlurredFaces extends StatelessWidget {
+  const _BlurredFaces(this.faces);
+
+  final List<RemoteProfile> faces;
+
+  static const _grey = ColorFilter.matrix(<double>[
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0.2126, 0.7152, 0.0722, 0, 0, //
+    0, 0, 0, 1, 0,
+  ]);
+
+  @override
+  Widget build(BuildContext context) {
+    const size = 64.0;
+    const step = 50.0;
+    return SizedBox(
+      width: size + step * (faces.length - 1),
+      height: 72,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          for (final (i, p) in faces.indexed)
+            Positioned(
+              left: step * i,
+              top: 4,
+              width: size,
+              height: size,
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: kPwBg,
+                ),
+                child: ColorFiltered(
+                  colorFilter: _grey,
+                  child: VisitorFace(profile: p, size: 60, blurred: true),
+                ),
+              ),
+            ),
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0x990E0E0E),
+              border: Border.all(color: const Color(0x4DFFFFFF)),
+            ),
+            child:
+                const Icon(Icons.lock_rounded, size: 24, color: Colors.white),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// 5c — Aperçu de mon profil, Gratuit / Pro
 // ══════════════════════════════════════════════════════════════════════════
 
 class _ProPreviewPaywall extends StatefulWidget {
-  const _ProPreviewPaywall({this.source = 'unknown'});
+  const _ProPreviewPaywall({required this.source});
 
-  /// D'où le paywall a été ouvert (voir [showPaywallSheet]).
   final String source;
 
   @override
@@ -332,7 +583,7 @@ class _ProPreviewPaywall extends StatefulWidget {
 }
 
 class _ProPreviewPaywallState extends State<_ProPreviewPaywall>
-    with _PaywallPurchase {
+    with _PaywallPurchase, _ProOffer {
   bool _pro = true;
   RemoteProfile? _me;
 
@@ -340,9 +591,6 @@ class _ProPreviewPaywallState extends State<_ProPreviewPaywall>
   void initState() {
     super.initState();
     paywallSource = widget.source;
-    paywallPlan = 'pro';
-    // Vu : une ouverture, avec sa source. Le prix et l'essai ne sont pas encore
-    // chargés ici (ils arrivent du store) : ils sont dans les événements d'achat.
     _trackPaywall('paywall_vue');
     _loadPrice();
     _loadMe();
@@ -360,184 +608,63 @@ class _ProPreviewPaywallState extends State<_ProPreviewPaywall>
 
   @override
   Widget build(BuildContext context) {
-    final safe = MediaQuery.paddingOf(context);
-    final price = _price;
-    final days = _trialDays;
-    final perMonth = price == null
-        ? null
-        : '$price${AppStrings.t('paywall_period_month')}';
-    // Trial: "Essayer 7 jours offerts" over "puis 9,99 €/mois · résiliable…".
-    final ctaTitle = days != null
-        ? AppStrings.t('pw_trial_cta', args: {'days': '$days'})
-        : AppStrings.t('pw_activate');
-    final ctaLead = perMonth == null
-        ? null
-        : days != null
-            ? AppStrings.t('pw_trial_after', args: {'price': perMonth})
-            : perMonth;
-    final ctaSub = ctaLead == null
-        ? AppStrings.t('pw_cancel_anytime')
-        : '$ctaLead · ${AppStrings.t('pw_cancel_anytime')}';
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SC.light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: SC.light ? Colors.white : SC.dBg,
-        body: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: SC.light
-                  ? const [Colors.white, Colors.white, Colors.white]
-                  : [const Color(0xFF1A2040), const Color(0xFF10121C), SC.dBg],
-              stops: const [0, 0.45, 1],
+    final rows = [
+      (
+        Icons.forum_rounded,
+        'pwf_new_people',
+        _pro
+            ? AppStrings.t('pwf_unlimited')
+            : AppStrings.t('pwf_per_day',
+                args: {'n': '${NewContacts.freeLimit}'}),
+      ),
+      (
+        Icons.visibility_rounded,
+        'pwf_views',
+        AppStrings.t(_pro ? 'pw_row_visible' : 'pw_row_blurred'),
+      ),
+      (
+        Icons.local_fire_department_rounded,
+        'pw_arg_badge',
+        AppStrings.t(_pro ? 'pwf_yes' : 'pwf_no'),
+      ),
+    ];
+    return PaywallFrame(
+      onClose: () => Navigator.of(context).maybePop(),
+      headerCenter: _FreeProSwitch(
+        pro: _pro,
+        onChanged: (v) => setState(() => _pro = v),
+      ),
+      body: Column(
+        children: [
+          _PreviewCard(me: _me, pro: _pro),
+          const SizedBox(height: 16),
+          PwHighlight(
+            AppStrings.t(_pro ? 'pwf_mine_pro' : 'pwf_mine_free'),
+            style: popupDisplay(
+              fontSize: 26,
+              letterSpacing: -1,
+              height: 1.15,
+              color: Colors.white,
             ),
           ),
-          child: Stack(
-            children: [
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 380,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment.topCenter,
-                      radius: 1.2,
-                      colors: SC.light
-                          ? const [
-                              Color(0x332B7FFF),
-                              Color(0x1A18DDEA),
-                              Color(0x001F5EFF),
-                            ]
-                          : const [
-                              Color(0x8C2B7FFF),
-                              Color(0x1F18DDEA),
-                              Color(0x001F5EFF),
-                            ],
-                      stops: const [0, 0.45, 0.75],
-                    ),
-                  ),
-                ),
-              ),
-              // Halo du bas (clair ET sombre), sous le contenu.
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 260,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: [
-                          SC.brandBlue.withValues(alpha: SC.light ? 0.28 : 0.45),
-                          SC.brandBlue.withValues(alpha: 0),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              SafeArea(
-                bottom: false,
-                child: _ScrollFill(
-                  padding: EdgeInsets.fromLTRB(22, 12, 22, safe.bottom + 14),
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        height: 44,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              // Colle a l'angle (14 / 6), comme les boutons du profil.
-                              child: Transform.translate(
-                                offset: const Offset(-8, -6),
-                                child: _CloseButton(
-                                  onTap: () => Navigator.of(context).maybePop(),
-                                ),
-                              ),
-                            ),
-                            _FreeProSwitch(
-                              pro: _pro,
-                              onChanged: (v) => setState(() => _pro = v),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      _PreviewCard(
-                        me: _me,
-                        highlighted: _pro,
-                        badge: _pro
-                            ? AppStrings.t('paywall_popular').toUpperCase()
-                            : null,
-                      ),
-                      const SizedBox(height: 28),
-                      _HighlightTitle(
-                        head: AppStrings.t('pw_preview_title'),
-                        tail: AppStrings.t(
-                          _pro ? 'pw_preview_tail_pro' : 'pw_preview_tail_free',
-                        ),
-                        fontSize: 26,
-                        tailBg: _pro
-                            ? SC.accent
-                            : PopupTokens.ghost,
-                        tailFg: _pro ? SC.onAccent : PopupTokens.ink,
-                      ),
-                      const SizedBox(height: 16),
-                      // Les arguments : le badge Populaire d'abord.
-                      _PerkGrid(
-                        on: _pro,
-                        items: [
-                          (
-                            'assets/icons/pro/pro_populaire.svg',
-                            AppStrings.t('pw_arg_badge'),
-                          ),
-                          (
-                            'assets/icons/pro/pro_visibilite.svg',
-                            AppStrings.t('pw_arg_visibility'),
-                          ),
-                          (
-                            'assets/icons/pro/pro_messages_speciaux.svg',
-                            AppStrings.t('pw_arg_special'),
-                          ),
-                          (
-                            'assets/icons/pro/pro_moins_de_pub.svg',
-                            AppStrings.t('pw_arg_less_ads'),
-                          ),
-                        ],
-                      ),
-                      const Spacer(),
-                      const SizedBox(height: 22),
-                      _TwoLineCta(
-                        title: ctaTitle,
-                        subtitle: ctaSub,
-                        busy: _busy,
-                        onPressed: _subscribe,
-                      ),
-                      const SizedBox(height: 10),
-                      _legalDisclosure(),
-                      const SizedBox(height: 10),
-                      _footer(),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+          const SizedBox(height: 12),
+          for (final (i, row) in rows.indexed) ...[
+            if (i > 0) const SizedBox(height: 8),
+            _CompareRow(
+              icon: row.$1,
+              label: AppStrings.t(row.$2),
+              value: row.$3,
+              pro: _pro,
+            ),
+          ],
+        ],
       ),
+      bottom: _offerBlock(),
     );
   }
 }
 
-/// Glass pill with the two options; the active one is yellow.
+/// La bascule : l'option active est jaune.
 class _FreeProSwitch extends StatelessWidget {
   const _FreeProSwitch({required this.pro, required this.onChanged});
 
@@ -546,62 +673,50 @@ class _FreeProSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget option(String label, bool active, VoidCallback onTap) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-          decoration: BoxDecoration(
-            color: active ? SC.accent : Colors.transparent,
-            borderRadius: BorderRadius.circular(999),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: active
-                  ? SC.onAccent
-                  : PopupTokens.inkSecondary,
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
+    Widget option(String label, bool active, bool value) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onChanged(value),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            decoration: BoxDecoration(
+              color: active ? kPwYellow : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: active ? kPwBg : kPwGrey,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
-        ),
-      );
-    }
-
+        );
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: PopupTokens.ghost,
+        color: const Color(0x1AFFFFFF),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: PopupTokens.ghostBorder),
+        border: Border.all(color: const Color(0x29FFFFFF)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          option(AppStrings.t('pw_free'), !pro, () => onChanged(false)),
-          option('Pro', pro, () => onChanged(true)),
+          option(AppStrings.t('pw_free'), !pro, false),
+          option('Pro', pro, true),
         ],
       ),
     );
   }
 }
 
-/// My Discover card, tilted −3°: the real photo, "Toi, 24", city · language.
-/// [highlighted] = brand-gradient frame + blue glow; [badge] = yellow pill
-/// top-left ("POPULAIRE" for Pro, "BOOSTÉ" for a Boost).
+/// Ma carte Discover, penchée de −3° ; en Pro : contour jaune et « POPULAIRE ».
 class _PreviewCard extends StatelessWidget {
-  const _PreviewCard({
-    required this.me,
-    required this.highlighted,
-    this.badge,
-  });
+  const _PreviewCard({required this.me, required this.pro});
 
   final RemoteProfile? me;
-  final bool highlighted;
-  final String? badge;
+  final bool pro;
 
   String get _photo {
     final p = me;
@@ -618,65 +733,40 @@ class _PreviewCard extends StatelessWidget {
     final p = me;
     final you = AppStrings.t('pw_you');
     final title = p?.age != null ? '$you, ${p!.age}' : you;
-    final place = [
-      if (p != null && p.city.trim().isNotEmpty)
-        p.city.trim()
-      else if (p != null && p.country.trim().isNotEmpty)
-        p.country.trim(),
-      // Le vrai drapeau (pays, sinon langue) a la place du code « EN ».
-      if (p != null)
-        (countryFlagFor(p.country) ??
-            findLanguageByCode(p.language)?.flag ??
-            ''),
-    ].where((s) => s.isNotEmpty).join(' · ');
+    final place = p == null
+        ? ''
+        : (p.city.trim().isNotEmpty ? p.city.trim() : p.country.trim());
     final photo = _photo;
     return Transform.rotate(
       angle: -3 * math.pi / 180,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
-        width: 224,
-        height: 300,
+        width: 140,
+        height: 180,
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(30),
-          gradient: highlighted ? SC.brandGradient : null,
-          boxShadow: highlighted
-              ? [
-                  BoxShadow(
-                    color: SC.light
-                        ? const Color(0x801F5EFF)
-                        : SC.brandBlue.withValues(alpha: 0.8),
-                    blurRadius: 50,
-                    spreadRadius: -8,
-                  ),
-                ]
-              : null,
+          color: pro ? kPwYellow : const Color(0x29FFFFFF),
+          borderRadius: BorderRadius.circular(28),
+          boxShadow: [
+            BoxShadow(
+              color: kPwYellow.withValues(alpha: pro ? 0.55 : 0),
+              blurRadius: 50,
+              spreadRadius: -8,
+            ),
+          ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(27),
+          borderRadius: BorderRadius.circular(25),
           child: Stack(
             fit: StackFit.expand,
             children: [
-              ColoredBox(
-                color: SC.light
-                    ? const Color(0xFFE8EDF7)
-                    : const Color(0xFF26262A),
-              ),
+              const ColoredBox(color: Color(0xFF3A3A40)),
               if (photo.isNotEmpty)
                 Image.network(
                   photo,
                   fit: BoxFit.cover,
                   alignment: const Alignment(0, -0.4),
                   errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                )
-              else if (p != null)
-                Center(
-                  child: ProfileAvatar(
-                    displayName: p.displayName,
-                    avatarUrl: null,
-                    size: 96,
-                    fontSize: 40,
-                  ),
                 ),
               const DecoratedBox(
                 decoration: BoxDecoration(
@@ -688,30 +778,32 @@ class _PreviewCard extends StatelessWidget {
                   ),
                 ),
               ),
-              if (badge case final b?)
+              if (pro)
                 Positioned(
-                  top: 12,
-                  left: 12,
-                  // Etincelles sur la pastille « POPULAIRE » / « BOOSTE ».
-                  child: Sparkles(
-                    color: SC.onAccent,
-                    count: 5,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: SC.accent,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        b,
-                        style: const TextStyle(
-                          color: SC.onAccent,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
+                  top: 10,
+                  left: 10,
+                  right: 10,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: kPwYellow,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          AppStrings.t('paywall_popular').toUpperCase(),
+                          style: const TextStyle(
+                            color: kPwBg,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.5,
+                          ),
                         ),
                       ),
                     ),
@@ -719,8 +811,8 @@ class _PreviewCard extends StatelessWidget {
                 ),
               Positioned(
                 left: 14,
-                right: 14,
-                bottom: 14,
+                right: 10,
+                bottom: 12,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -730,8 +822,8 @@ class _PreviewCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: popupDisplay(
-                        fontSize: 22,
-                        letterSpacing: -0.6,
+                        fontSize: 18,
+                        letterSpacing: -0.5,
                         color: Colors.white,
                       ),
                     ),
@@ -740,10 +832,9 @@ class _PreviewCard extends StatelessWidget {
                         place,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.8),
+                        style: const TextStyle(
+                          color: Color(0xD9FFFFFF),
                           fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
                         ),
                       ),
                   ],
@@ -757,73 +848,56 @@ class _PreviewCard extends StatelessWidget {
   }
 }
 
-/// One perk line: gradient disc + icon, the perk, its value on the right.
-class _PerkRow extends StatelessWidget {
-  const _PerkRow({
+class _CompareRow extends StatelessWidget {
+  const _CompareRow({
     required this.icon,
     required this.label,
     required this.value,
-    required this.on,
+    required this.pro,
   });
 
   final IconData icon;
   final String label;
   final String value;
-  final bool on;
+  final bool pro;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 58,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      constraints: const BoxConstraints(minHeight: 52),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: SC.light
-            ? const Color(0xFFF2F6FF)
-            : Colors.white.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: PopupTokens.border),
+        color: const Color(0x14FFFFFF),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0x24FFFFFF)),
       ),
       child: Row(
         children: [
           Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [SC.brandBlueDeep, SC.brandCyan],
-              ),
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: const Color(0x1AFFFFFF),
+              borderRadius: BorderRadius.circular(11),
             ),
-            // Icone en jaune ; le rond garde son fond degrade.
-            child: Icon(icon, size: 17, color: SC.accent),
+            child: Icon(icon, size: 20, color: Colors.white),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 14),
           Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                label,
-                maxLines: 1,
-                style: TextStyle(
-                  color: PopupTokens.ink,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
           const SizedBox(width: 10),
           Text(
             value,
-            maxLines: 1,
             style: TextStyle(
-              color: on
-                  ? (SC.light ? SC.brandBlue : SC.accent)
-                  : PopupTokens.inkSecondary,
+              color: pro ? kPwYellow : kPwGrey,
               fontSize: 14,
               fontWeight: FontWeight.w800,
             ),
@@ -915,7 +989,7 @@ class _TwoLineCta extends StatelessWidget {
 }
 
 // ══════════════════════════════════════════════════════════════════════════
-// Boost — same family as 1c, one-time purchase
+// 5a — Boost 24 h, achat unique
 // ══════════════════════════════════════════════════════════════════════════
 
 class _BoostPaywall extends StatefulWidget {
@@ -930,7 +1004,6 @@ class _BoostPaywall extends StatefulWidget {
 class _BoostPaywallState extends State<_BoostPaywall> {
   bool _busy = false;
   String? _price;
-  RemoteProfile? _me;
 
   /// Mesure du Boost : mêmes noms d'événements que le Pro, plan `boost`.
   void _trackBoost(String event, [Map<String, dynamic>? extra]) {
@@ -952,17 +1025,6 @@ class _BoostPaywallState extends State<_BoostPaywall> {
       RevenueCat.priceOf(RevenueCat.boostPackageId).then((p) {
         if (mounted) setState(() => _price = p);
       });
-    }
-    _loadMe();
-  }
-
-  Future<void> _loadMe() async {
-    try {
-      final id = await DeviceId.getOrCreate();
-      final me = await ProfileApi.fetchById(id);
-      if (mounted) setState(() => _me = me);
-    } catch (_) {
-      // The card falls back to its placeholder — nothing else depends on it.
     }
   }
 
@@ -1020,168 +1082,77 @@ class _BoostPaywallState extends State<_BoostPaywall> {
 
   @override
   Widget build(BuildContext context) {
-    final safe = MediaQuery.paddingOf(context);
     final price = _price;
-    final ctaSub = price == null
-        ? AppStrings.t('boost_pw_one_time')
-        : '$price · ${AppStrings.t('boost_pw_one_time')}';
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SC.light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: SC.light ? Colors.white : SC.dBg,
-        body: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: SC.light
-                  ? const [Colors.white, Colors.white, Colors.white]
-                  : [const Color(0xFF1A2040), const Color(0xFF10121C), SC.dBg],
-              stops: const [0, 0.45, 1],
+    final rows = [
+      (Icons.trending_up_rounded, 'pwf_b1', 'pwf_b1d'),
+      (Icons.favorite_rounded, 'pwf_b2', 'pwf_b2d'),
+      (Icons.schedule_rounded, 'pwf_b3', 'pwf_b3d'),
+      (Icons.block_rounded, 'pwf_b4', 'pwf_b4d'),
+    ];
+    return PaywallFrame(
+      watermark: '24H',
+      onClose: () => Navigator.of(context).maybePop(),
+      body: Column(
+        children: [
+          PwTitle(
+            title: AppStrings.t('pwf_boost_title'),
+            tagline: AppStrings.t('pwf_unlock'),
+          ),
+          const SizedBox(height: 28),
+          for (final (i, row) in rows.indexed) ...[
+            if (i > 0) const SizedBox(height: 14),
+            PwPerk(row.$1, AppStrings.t(row.$2), detail: AppStrings.t(row.$3)),
+          ],
+        ],
+      ),
+      bottom: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PwOffer(
+            title: AppStrings.t('pwf_hours'),
+            detail: AppStrings.t('pwf_b4d'),
+            trailing: price,
+          ),
+          const SizedBox(height: 14),
+          PwButton(
+            label: price == null
+                ? AppStrings.t('boost_my_profile')
+                : AppStrings.t('pwf_boost_for', args: {'price': price}),
+            busy: _busy,
+            onPressed: _buy,
+          ),
+          const SizedBox(height: 4),
+          TextButton(
+            onPressed: () => Navigator.of(context).maybePop(),
+            child: Text(
+              AppStrings.t('pw_later'),
+              style: const TextStyle(
+                color: kPwGrey,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-          child: Stack(
-            children: [
-              Positioned(
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 380,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment.topCenter,
-                      radius: 1.2,
-                      colors: SC.light
-                          ? const [
-                              Color(0x332B7FFF),
-                              Color(0x1A18DDEA),
-                              Color(0x001F5EFF),
-                            ]
-                          : const [
-                              Color(0x8C2B7FFF),
-                              Color(0x1F18DDEA),
-                              Color(0x001F5EFF),
-                            ],
-                      stops: const [0, 0.45, 0.75],
-                    ),
-                  ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _FooterLink(
+                  AppStrings.t('paywall_terms'),
+                  () => _openExternal('https://www.swayco.fr/terms'),
+                  color: kPwGrey,
                 ),
-              ),
-              // Halo du bas (clair ET sombre), sous le contenu.
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 260,
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: [
-                          SC.brandBlue.withValues(alpha: SC.light ? 0.28 : 0.45),
-                          SC.brandBlue.withValues(alpha: 0),
-                        ],
-                      ),
-                    ),
-                  ),
+                const _FooterDot(color: kPwGrey),
+                _FooterLink(
+                  AppStrings.t('paywall_privacy'),
+                  () => _openExternal('https://www.swayco.fr/privacy'),
+                  color: kPwGrey,
                 ),
-              ),
-              SafeArea(
-                bottom: false,
-                child: _ScrollFill(
-                  padding: EdgeInsets.fromLTRB(22, 12, 22, safe.bottom + 14),
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        height: 44,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Transform.translate(
-                            offset: const Offset(-8, -6),
-                            child: _CloseButton(
-                              onTap: () => Navigator.of(context).maybePop(),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 22),
-                      _PreviewCard(
-                        me: _me,
-                        highlighted: true,
-                        badge: AppStrings.t('boost_pw_badge'),
-                      ),
-                      const SizedBox(height: 28),
-                      _HighlightTitle(
-                        head: AppStrings.t('boost_pw_title_head'),
-                        tail: AppStrings.t('boost_pw_title_tail'),
-                        fontSize: 26,
-                        tailBg: SC.accent,
-                        tailFg: SC.onAccent,
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        AppStrings.t('boost_pw_sub'),
-                        textAlign: TextAlign.center,
-                        style: SCText.subtitle.copyWith(
-                          fontSize: 14.5,
-                          height: 1.5,
-                          color: PopupTokens.textBody,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      _PerkRow(
-                        icon: Icons.rocket_launch_rounded,
-                        label: AppStrings.t('boost_pw_row_place'),
-                        value: AppStrings.t('boost_pw_row_place_value'),
-                        on: true,
-                      ),
-                      const SizedBox(height: 10),
-                      _PerkRow(
-                        icon: Icons.schedule_rounded,
-                        label: AppStrings.t('boost_pw_row_duration'),
-                        value: AppStrings.t('boost_pw_row_duration_value'),
-                        on: true,
-                      ),
-                      const Spacer(),
-                      const SizedBox(height: 22),
-                      _TwoLineCta(
-                        title: AppStrings.t('boost_my_profile'),
-                        subtitle: ctaSub,
-                        busy: _busy,
-                        onPressed: _buy,
-                      ),
-                      const SizedBox(height: 12),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _FooterLink(
-                              AppStrings.t('paywall_terms'),
-                              () => _openExternal(
-                                'https://www.swayco.fr/terms',
-                              ),
-                            ),
-                            const _FooterDot(),
-                            _FooterLink(
-                              AppStrings.t('paywall_privacy'),
-                              () => _openExternal(
-                                'https://www.swayco.fr/privacy',
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -1509,106 +1480,6 @@ class _RoundFlag extends StatelessWidget {
 // Shared bits
 // ══════════════════════════════════════════════════════════════════════════
 
-/// Scrolls only when it must (small phones); otherwise fills the height so a
-/// [Spacer] inside [child] pushes the CTA down to the bottom.
-class _ScrollFill extends StatelessWidget {
-  const _ScrollFill({required this.child, required this.padding});
-
-  final Widget child;
-  final EdgeInsets padding;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) => SingleChildScrollView(
-        padding: padding,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: math.max(0, box.maxHeight - padding.vertical),
-          ),
-          child: IntrinsicHeight(child: child),
-        ),
-      ),
-    );
-  }
-}
-
-/// Title whose tail sits on a pill that never breaks across lines.
-class _HighlightTitle extends StatelessWidget {
-  const _HighlightTitle({
-    required this.head,
-    required this.tail,
-    required this.fontSize,
-    required this.tailBg,
-    required this.tailFg,
-  });
-
-  final String head;
-  final String tail;
-  final double fontSize;
-  final Color tailBg;
-  final Color tailFg;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = popupDisplay(
-      fontSize: fontSize,
-      letterSpacing: -fontSize * 0.03,
-      height: 1.18,
-      color: PopupTokens.ink,
-    );
-    return Text.rich(
-      TextSpan(
-        style: style,
-        children: [
-          TextSpan(text: '$head '),
-          WidgetSpan(
-            alignment: PlaceholderAlignment.baseline,
-            baseline: TextBaseline.alphabetic,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: tailBg,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(tail, style: style.copyWith(color: tailFg)),
-            ),
-          ),
-        ],
-      ),
-      textAlign: TextAlign.center,
-    );
-  }
-}
-
-class _CloseButton extends StatelessWidget {
-  const _CloseButton({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: SC.light
-          ? const Color(0x141F5EFF)
-          : Colors.black.withValues(alpha: 0.35),
-      shape: CircleBorder(
-        side: BorderSide(color: PopupTokens.ghostBorder),
-      ),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 40,
-          height: 40,
-          child: Icon(Icons.close_rounded, size: 20, color: PopupTokens.ink),
-        ),
-      ),
-    );
-  }
-}
-
 class _FooterLink extends StatelessWidget {
   const _FooterLink(this.label, this.onTap, {this.color});
 
@@ -1654,106 +1525,6 @@ class _FooterDot extends StatelessWidget {
           fontSize: 12,
         ),
       ),
-    );
-  }
-}
-
-/// Les arguments du Pro : grille a 2 colonnes (icone sur fond degrade + texte) ;
-/// un dernier argument seul prend toute la largeur. Hors Pro, tout s'eteint.
-class _PerkGrid extends StatelessWidget {
-  const _PerkGrid({required this.items, required this.on});
-
-  /// (icone SVG, libelle)
-  final List<(String, String)> items;
-  final bool on;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget chip((String, String) item) {
-      return Opacity(
-        opacity: on ? 1 : 0.5,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 68),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(
-            color: SC.light
-                ? const Color(0xFFF2F6FF)
-                : const Color(0xFF1B1F2D),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: PopupTokens.border),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment(-0.6, -1),
-                    end: Alignment(0.6, 1),
-                    colors: [SC.brandBlueDeep, SC.brandBlue, SC.brandCyan],
-                  ),
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0xD92B7FFF),
-                      blurRadius: 18,
-                      spreadRadius: -8,
-                      offset: Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: SvgPicture.asset(
-                  item.$1,
-                  width: 30,
-                  height: 30,
-                  colorFilter: const ColorFilter.mode(
-                    SC.accent,
-                    BlendMode.srcIn,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Text(
-                  item.$2,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: PopupTokens.ink,
-                    fontSize: 14,
-                    height: 1.15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        for (var i = 0; i < items.length; i += 2) ...[
-          if (i > 0) const SizedBox(height: 10),
-          // IntrinsicHeight : la ligne est dans une colonne a hauteur libre,
-          // un Row « stretch » y planterait (hauteur infinie).
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: chip(items[i])),
-                if (i + 1 < items.length) ...[
-                  const SizedBox(width: 10),
-                  Expanded(child: chip(items[i + 1])),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ],
     );
   }
 }
