@@ -19,6 +19,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart';
 
 import '../swayco/realtime_translation_port.dart';
+import 'debug_overlay.dart';
 import 'livekit_web_audio.dart';
 import 'user_prefs.dart';
 
@@ -154,13 +155,21 @@ class AudioController extends ChangeNotifier {
     // (seul le texte sans audio manquait, pas l'appel entier) — gardé pour
     // cette seule plateforme, pas pour iOS.
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      await AudioManager.instance.setAudioSessionOptions(
-        AudioSessionOptions.communication(
-          android: AndroidAudioSessionConfiguration.communication.copyWith(
-            manageAudioFocus: const ValueOrAbsent.value(false),
+      // Cette API @experimental peut échouer silencieusement sur certains
+      // appareils/versions ; sans ce log, un échec ici est indiscernable
+      // d'un TTS qui ne sort tout simplement pas pour une autre raison.
+      try {
+        await AudioManager.instance.setAudioSessionOptions(
+          AudioSessionOptions.communication(
+            android: AndroidAudioSessionConfiguration.communication.copyWith(
+              manageAudioFocus: const ValueOrAbsent.value(false),
+            ),
           ),
-        ),
-      );
+        );
+        DebugOverlay.log('audio: manageAudioFocus=false posé (Android)');
+      } catch (e) {
+        DebugOverlay.log('audio: setAudioSessionOptions a échoué: $e');
+      }
     }
     _prefs = await UserPrefs.loadAudio();
     // Chaque appel démarre pareil : TOUS les volumes au maximum, quoi qu'on ait
