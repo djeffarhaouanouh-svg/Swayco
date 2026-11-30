@@ -641,6 +641,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       final feed = await ProfileApi.fetchDiscoverFeed(
         myId: _myId,
         countries: countries,
+        onlyGender: switch (_gender) {
+          GenderFilter.homme => 'm',
+          GenderFilter.femme => 'f',
+          GenderFilter.mixte => '',
+        },
       ).timeout(const Duration(seconds: 8));
       if (!mounted) return;
       setState(() {

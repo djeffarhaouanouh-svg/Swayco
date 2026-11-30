@@ -180,3 +180,109 @@ List<RemoteProfile> mixDiscoverDeck(
   }
   return List<RemoteProfile>.unmodifiable(deck.take(limit));
 }
+
+/// Le fil des pays choisis sur le globe ou la rangée de bulles.
+///
+/// * Les profils boostés restent tout en haut.
+/// * Le sexe cherché d'abord : [onlyGender] s'il est choisi, sinon le sexe
+///   opposé. Les autres viennent après.
+/// * Dans chaque groupe : les vrais comptes en ligne, puis les vrais nouveaux
+///   inscrits, puis le reste au hasard (plutôt un vrai, [kDiscoverRealShare]).
+///   À chaque rang, l'ordre est tiré au sort.
+/// * Avec plusieurs pays, on alterne entre eux ; un pays épuisé sort du tour.
+/// * La première carte change : celle qui n'a pas été en tête depuis le plus
+///   longtemps ([recentTops], la plus récente d'abord) parmi le sexe cherché.
+List<RemoteProfile> mixCountryDeck(
+  List<(RemoteProfile, double)> scored, {
+  String myGender = '',
+  String onlyGender = '',
+  bool Function(RemoteProfile) isOnline = isPeerOnline,
+  List<String> recentTops = const [],
+  Random? rng,
+}) {
+  final random = rng ?? Random();
+  final wanted = onlyGender.isNotEmpty
+      ? onlyGender
+      : switch (myGender) { 'm' => 'f', 'f' => 'm', _ => '' };
+  final seen = <String>{};
+  final pool = [
+    for (final s in scored)
+      if (seen.add(s.$1.id)) s.$1,
+  ];
+
+  final deck = <RemoteProfile>[
+    for (final p in pool)
+      if (p.isBoosted) p,
+  ]..shuffle(random);
+  final boosted = deck.length;
+  pool.removeWhere((p) => p.isBoosted);
+
+  /// Les rangs d'un pays, bout à bout.
+  List<RemoteProfile> ranked(List<RemoteProfile> people) {
+    final online = <RemoteProfile>[];
+    final fresh = <RemoteProfile>[];
+    final real = <RemoteProfile>[];
+    final ai = <RemoteProfile>[];
+    for (final p in people) {
+      if (p.isAi) {
+        ai.add(p);
+      } else if (isOnline(p)) {
+        online.add(p);
+      } else if (p.isNewcomer) {
+        fresh.add(p);
+      } else {
+        real.add(p);
+      }
+    }
+    for (final list in [online, fresh, real, ai]) {
+      list.shuffle(random);
+    }
+    final rest = <RemoteProfile>[];
+    while (real.isNotEmpty || ai.isNotEmpty) {
+      final takeReal = real.isNotEmpty &&
+          (ai.isEmpty || random.nextDouble() < kDiscoverRealShare);
+      rest.add((takeReal ? real : ai).removeLast());
+    }
+    return [...online, ...fresh, ...rest];
+  }
+
+  /// Un de chaque pays à tour de rôle, le tour commençant au hasard.
+  List<RemoteProfile> alternate(Iterable<RemoteProfile> people) {
+    final byCountry = <String, List<RemoteProfile>>{};
+    for (final p in people) {
+      byCountry.putIfAbsent(p.country.trim().toLowerCase(), () => []).add(p);
+    }
+    final queues = [for (final list in byCountry.values) ranked(list)]
+      ..shuffle(random);
+    final out = <RemoteProfile>[];
+    for (var i = 0; queues.any((q) => i < q.length); i++) {
+      for (final q in queues) {
+        if (i < q.length) out.add(q[i]);
+      }
+    }
+    return out;
+  }
+
+  final first = alternate(pool.where((p) => p.gender == wanted));
+  final others = alternate(pool.where((p) => p.gender != wanted));
+  deck
+    ..addAll(first)
+    ..addAll(others);
+
+  // La première carte : jamais la même d'un clic à l'autre tant qu'il y a le
+  // choix.
+  final end = first.isEmpty ? deck.length : boosted + first.length;
+  if (end - boosted > 1) {
+    int age(RemoteProfile p) {
+      final i = recentTops.indexOf(p.id);
+      return i < 0 ? recentTops.length : i;
+    }
+
+    var best = boosted;
+    for (var i = boosted + 1; i < end; i++) {
+      if (age(deck[i]) > age(deck[best])) best = i;
+    }
+    if (best != boosted) deck.insert(boosted, deck.removeAt(best));
+  }
+  return List<RemoteProfile>.unmodifiable(deck);
+}

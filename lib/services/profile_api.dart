@@ -1681,6 +1681,8 @@ abstract final class ProfileApi {
     int limit = kDiscoverDeckSize,
     List<String>? languages,
     List<String>? countries,
+    // Le sexe choisi avec les pays (`m` / `f`), vide : mixte.
+    String onlyGender = '',
   }) async {
     lastDiscoverFeedFailed = false;
     if (!isSupabaseReady || myId.isEmpty) return const [];
@@ -1739,7 +1741,18 @@ abstract final class ProfileApi {
               .then<List<dynamic>>((r) => r is List ? r : const [])
               .catchError((Object _) => const <dynamic>[]),
       ]);
-      final result = await feedRows(fetchLimit, countryList);
+      // Plusieurs pays : un lot par pays, sinon le plus peuplé prend toute la
+      // place et il n'y a plus rien à alterner.
+      final perCountry = countryList.length > 1 && countryList.length <= 8;
+      final dynamic result = perCountry
+          ? [
+              for (final rows in await Future.wait([
+                for (final c in countryList)
+                  feedRows(max(50, fetchLimit ~/ countryList.length), [c]),
+              ]))
+                ...(rows as List),
+            ]
+          : await feedRows(fetchLimit, countryList);
       if (result is! List) {
         lastDiscoverFeedFailed = true;
         return const [];
@@ -1805,16 +1818,23 @@ abstract final class ProfileApi {
       try {
         recentTops = await UserPrefs.loadDiscoverRecentTops();
       } catch (_) {}
-      final deck = mixDiscoverDeck(
-        scored,
-        recentTops: recentTops.toSet(),
-        // Filtré par pays : tout le lot demandé.
-        limit: unfiltered ? limit : scored.length,
-        myGender: meRow?.gender ?? '',
-        myCountry: meRow?.country ?? '',
-        dreamCountry: meRow?.dreamCountry ?? '',
-      );
-      if (unfiltered && deck.isNotEmpty) {
+      // Des pays choisis : leur propre ordre ([mixCountryDeck]), tout le lot.
+      final deck = countryList.isNotEmpty
+          ? mixCountryDeck(
+              scored,
+              myGender: meRow?.gender ?? '',
+              onlyGender: onlyGender,
+              recentTops: recentTops,
+            )
+          : mixDiscoverDeck(
+              scored,
+              recentTops: recentTops.toSet(),
+              limit: unfiltered ? limit : scored.length,
+              myGender: meRow?.gender ?? '',
+              myCountry: meRow?.country ?? '',
+              dreamCountry: meRow?.dreamCountry ?? '',
+            );
+      if ((unfiltered || countryList.isNotEmpty) && deck.isNotEmpty) {
         unawaited(UserPrefs.addDiscoverRecentTop(deck.first.id));
       }
       return deck;
