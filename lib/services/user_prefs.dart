@@ -39,10 +39,6 @@ abstract final class UserPrefs {
   // nudge, and the first-time hint shown on the Profile tab.
   static const String keyOnboardingTipsSeen = 'onboarding_tips_seen';
   static const String keyProfileTipSeen = 'profile_tip_seen';
-  // One-shot "glisse pour choisir" coach overlay: shown the very first time
-  // the user lands on Discover, right after onboarding.
-  static const String keySwipeCoachSeen = 'swipe_coach_seen';
-
 
   /// Discover feed cursor: the profile id of the card the user was last
   /// parked on. Written on every page change so closing + reopening the app
@@ -63,10 +59,6 @@ abstract final class UserPrefs {
     final p = await SharedPreferences.getInstance();
     await p.setString(keyDiscoverGender, value);
   }
-  /// Calendar day (`yyyy-MM-dd`, local) the user finished the Discover deck.
-  /// Cleared on a new day so the feed can start again tomorrow.
-  static const String keyDiscoverDoneDay = 'discover_done_day';
-
   /// Profile ids of today's Discover deck — kept so "Recommencer" can replay
   /// even when the live feed is empty (everyone already liked / matched).
   static const String keyDiscoverDeckIds = 'discover_deck_ids';
@@ -92,22 +84,6 @@ abstract final class UserPrefs {
     final m = n.month.toString().padLeft(2, '0');
     final d = n.day.toString().padLeft(2, '0');
     return '${n.year}-$m-$d';
-  }
-
-  /// True when the Discover deck was exhausted earlier today.
-  static Future<bool> loadDiscoverDoneToday() async {
-    final p = await SharedPreferences.getInstance();
-    return p.getString(keyDiscoverDoneDay) == _todayKey();
-  }
-
-  static Future<void> markDiscoverDoneToday() async {
-    final p = await SharedPreferences.getInstance();
-    await p.setString(keyDiscoverDoneDay, _todayKey());
-  }
-
-  static Future<void> clearDiscoverDone() async {
-    final p = await SharedPreferences.getInstance();
-    await p.remove(keyDiscoverDoneDay);
   }
 
   static const String keyDiscoverRecentTops = 'discover_recent_tops';
@@ -286,7 +262,6 @@ abstract final class UserPrefs {
     await p.remove(keyOnboardingDone);
     await p.remove(keyOnboardingTipsSeen);
     await p.remove(keyProfileTipSeen);
-    await p.remove(keySwipeCoachSeen);
     await p.remove(keyScrollCoachSeen);
   }
 
@@ -301,17 +276,6 @@ abstract final class UserPrefs {
   static Future<void> markScrollCoachSeen() async {
     final p = await SharedPreferences.getInstance();
     await p.setBool(keyScrollCoachSeen, true);
-  }
-
-  /// Whether the "glisse pour choisir" Discover coach has already played.
-  static Future<bool> isSwipeCoachSeen() async {
-    final p = await SharedPreferences.getInstance();
-    return p.getBool(keySwipeCoachSeen) ?? false;
-  }
-
-  static Future<void> markSwipeCoachSeen() async {
-    final p = await SharedPreferences.getInstance();
-    await p.setBool(keySwipeCoachSeen, true);
   }
 
   /// Whether the two post-onboarding "add a Discover photo" popups have

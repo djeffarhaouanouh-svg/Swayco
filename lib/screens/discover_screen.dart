@@ -30,7 +30,7 @@ import '../services/languages.dart';
 import '../services/like_undo.dart';
 import '../services/locations.dart';
 import '../services/local_notifications.dart';
-import '../services/match_celebration.dart';
+import '../services/friends_changed.dart';
 import '../services/persona_categories.dart';
 import '../services/message_lock.dart';
 import '../services/nav_chrome.dart';
@@ -58,8 +58,6 @@ import '../widgets/swayco_wordmark.dart';
 import '../widgets/translated_profile_text.dart';
 import '../widgets/voice_intro_player.dart';
 import 'paywall_screen.dart';
-import '../services/daily_swipes.dart';
-import '../widgets/daily_limit_view.dart';
 import 'profile_screen.dart';
 import '../services/friendly_error.dart';
 
@@ -202,21 +200,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
   }
 
-  /// Compte gratuit : les profils du jour sont vus -> écran de fin.
-  bool _limitReached = false;
-  final List<SeenProfile> _recentSeen = [];
-
-  /// Les personnes vues depuis le dernier chargement du fil.
-  final Set<String> _seenHere = {};
-
-  Future<void> _refreshLimit() async {
-    final reached = await DailySwipes.reached();
-    if (mounted && reached != _limitReached) {
-      setState(() => _limitReached = reached);
-      if (reached) NavChrome.show();
-    }
-  }
-
   List<Friendship> _myFriendships = const [];
 
   /// Les likes que le cœur vient de changer, avant que la base ait répondu.
@@ -266,7 +249,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         'source': 'discover',
         'kind': res.matched ? 'match' : 'friend',
       });
-      if (res.matched) MatchCelebration.markShown(peer.id);
       await _refreshFriendships();
     } catch (e) {
       debugPrint('discover: friend request failed: $e');
@@ -547,8 +529,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         'friend_request_sent',
         props: {'source': 'discover', 'kind': res.matched ? 'match' : 'like'},
       );
-      // Les deux se sont likés : amis, sans écran de célébration ici.
-      if (res.matched) MatchCelebration.markShown(peer.id);
       if (!mounted) return;
       // Premier like : « On te prévient dès qu'elle ou il te répond » (une fois).
       if (!res.matched && res.friendship != null) {
@@ -657,42 +637,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     }
   }
 
-  void _onSeen(RemoteProfile p) {
-    if (widget.backdrop || !_seenHere.add(p.id)) return;
-    _recentSeen.insert(0, (
-      photoUrl: p.discoverPhotoUrl.isNotEmpty
-          ? p.discoverPhotoUrl
-          : (p.photos.isNotEmpty ? p.photos.first : null),
-      country: p.country,
-    ));
-    if (_recentSeen.length > 3) _recentSeen.removeLast();
-    unawaited(DailySwipes.markSeen(p.id).then((_) => _refreshLimit()));
-    if (!_filtered &&
-        _cards.isNotEmpty &&
-        _cards.every((c) => _seenHere.contains(c.profile.id))) {
-      UserPrefs.markDiscoverDoneToday();
-      unawaited(_scheduleSwipesBack());
-    }
-  }
-
-  /// Quota gratuit épuisé : une notification quand les profils reviennent
-  /// (demain 9 h, heure locale). Le Pro n'a pas de limite, donc pas de rappel.
-  Future<void> _scheduleSwipesBack() async {
-    try {
-      final me = await ProfileApi.fetchById(_myId);
-      if (me != null && (me.isPro || me.isPlus)) return;
-      final now = DateTime.now();
-      final next = DateTime(now.year, now.month, now.day + 1, 9);
-      await LocalNotifications.scheduleSwipesBackReminder(
-        title: AppStrings.t('swipes_back_title'),
-        body: AppStrings.t('swipes_back_body'),
-        after: next.difference(now),
-      );
-    } catch (_) {
-      // Un rappel de confort.
-    }
-  }
-
   // Une carte publicitaire toutes les 2 à 6 cartes (retiré au sort après
   // chacune, pour que le rythme ne se devine pas). Pro : deux fois plus espacée.
   static final Random _adRng = Random();
@@ -718,7 +662,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       _feedLoading = true;
       _collapsed = false;
       _composing = false;
-      _seenHere.clear();
     });
     NavChrome.show();
     try {
@@ -789,12 +732,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       });
     });
     _bootstrap();
-    unawaited(_refreshLimit());
-    // Devenir Pro (depuis le paywall) rouvre Discover sans recharger l'app.
-    RevenueCat.proActive.addListener(_refreshLimit);
     NavTab.index.addListener(_onNavTab);
     _pollTimer = WebPoll.every(const Duration(seconds: 12), _refreshFriendships);
-    MatchCelebration.matchesChanged.addListener(_refreshFriendships);
+    friendsChanged.addListener(_refreshFriendships);
     // Warm up the "Discover" interstitial (shown when a country bubble is
     // switched on) in the background. Never blocks or throws on failure.
     unawaited(AdService.preload());
@@ -804,8 +744,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   void dispose() {
     if (!widget.backdrop) NavChrome.show();
     _pollTimer?.cancel();
-    MatchCelebration.matchesChanged.removeListener(_refreshFriendships);
-    RevenueCat.proActive.removeListener(_refreshLimit);
+    friendsChanged.removeListener(_refreshFriendships);
     NavTab.index.removeListener(_onNavTab);
     _scroll.dispose();
     super.dispose();
@@ -838,7 +777,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   Future<void> _maybeShowScrollCoach() async {
     if (_cards.length < 2 || await UserPrefs.isScrollCoachSeen()) return;
     if (!mounted ||
-        _limitReached ||
         NavTab.index.value != NavTab.discover) {
       return;
     }
@@ -866,15 +804,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       final results = await Future.wait(<Future<Object>>[
         FriendshipApi.fetchMine(id),
         ProfileApi.fetchDiscoverFeed(myId: id),
-        UserPrefs.loadDiscoverDoneToday(),
       ]).timeout(const Duration(seconds: 8));
       if (!mounted) return;
       final friendships = results[0] as List<Friendship>;
       final feed = results[1] as List<RemoteProfile>;
-      final doneToday = results[2] as bool;
 
-      // Nouveau paquet du jour : le rappel de retour a fait son travail.
-      if (!doneToday) unawaited(LocalNotifications.cancelSwipesBackReminder());
+      // La limite par jour n’existe plus : un ancien rappel encore programmé
+      // sur ce téléphone est annulé.
+      unawaited(LocalNotifications.cancelSwipesBackReminder());
       setState(() {
         _myFriendships = friendships;
         _profiles = feed;
@@ -935,7 +872,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   /// is liked, hence the cached deck as a fallback.
   Future<void> _reset() async {
     if (_myId.isEmpty) return;
-    await UserPrefs.clearDiscoverDone();
     await _loadFeed(countries: null);
     if (mounted && _cards.isEmpty) await _hydrateCachedDeck();
   }
@@ -964,22 +900,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       body = Center(
         child: CircularProgressIndicator(color: SC.fg, strokeWidth: 2),
       );
-    } else if (_limitReached) {
-      body = Padding(
-        padding: EdgeInsets.fromLTRB(14, 0, 14, bottomSpace - 24),
-        child: DailyLimitView(
-          seen: _recentSeen.isNotEmpty
-              ? List.of(_recentSeen)
-              : [
-                  for (final c in _cards.take(3))
-                    (
-                      photoUrl: c.photos.isNotEmpty ? c.photos.first : null,
-                      country: c.profile.country,
-                    ),
-                ],
-          onReset: () => setState(() => _limitReached = false),
-        ),
-      );
     } else if (_loadFailed && _cards.isEmpty) {
       body = LoadFailedView(onRetry: _retryLoad);
     } else if (_cards.isEmpty && widget.backdrop) {
@@ -1002,7 +922,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         canWrite: _canWrite,
         onSend: _sendFromCard,
         onComposing: _onComposing,
-        onSeen: _onSeen,
         onScrollMoved: _onScrollMoved,
         nextAdGap: widget.backdrop ? () => 1 << 30 : _nextAdGap,
         footer: Padding(

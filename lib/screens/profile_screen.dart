@@ -33,7 +33,6 @@ import '../services/fact_emojis.dart';
 import '../services/interests.dart';
 import '../services/job_sectors.dart';
 import '../services/languages.dart';
-import '../services/match_celebration.dart';
 import '../services/nav_chrome.dart';
 import '../services/nav_tab.dart';
 import '../services/persona_categories.dart';
@@ -333,7 +332,6 @@ class _ProfileScreenState extends State<ProfileScreen>
         unawaited(NotifEnableFlow.askAfterFirstLike(context));
       }
       if (res.matched) {
-        MatchCelebration.markShown(_targetId);
         setState(() {
           _matched = true;
           _iLiked = false;
@@ -373,7 +371,6 @@ class _ProfileScreenState extends State<ProfileScreen>
         'friend_request_sent',
         props: {'source': 'profile', 'kind': 'match'},
       );
-      MatchCelebration.markShown(_targetId);
     } catch (e) {
       if (!mounted) return;
       setState(() {

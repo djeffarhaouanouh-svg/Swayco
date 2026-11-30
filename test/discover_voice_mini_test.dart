@@ -98,7 +98,6 @@ void main() {
           canWrite: (_) async => true,
           onSend: (_, _) async => true,
           onComposing: (_) {},
-          onSeen: (_) {},
           onScrollMoved: (_, _) {},
           nextAdGap: () => 100,
           footer: const SizedBox(height: 300),

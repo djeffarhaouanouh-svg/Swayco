@@ -61,7 +61,6 @@ class DiscoverFeed extends StatefulWidget {
     required this.canWrite,
     required this.onSend,
     required this.onComposing,
-    required this.onSeen,
     required this.onScrollMoved,
     required this.nextAdGap,
     required this.footer,
@@ -92,8 +91,6 @@ class DiscoverFeed extends StatefulWidget {
   /// Le champ de message s'ouvre / se ferme.
   final ValueChanged<bool> onComposing;
 
-  /// Une carte vient d'être dépassée : un profil « vu ».
-  final ValueChanged<RemoteProfile> onSeen;
 
   /// À chaque mouvement du défilement.
   final void Function(ScrollMetrics metrics, double delta) onScrollMoved;
@@ -117,7 +114,6 @@ class DiscoverFeed extends StatefulWidget {
 class _DiscoverFeedState extends State<DiscoverFeed> {
   final _viewportKey = GlobalKey();
   final Map<String, GlobalKey> _cardKeys = {};
-  final Set<String> _seen = {};
   final _snap = FeedSnap();
 
   /// Les personnes APRÈS lesquelles s'insère une publicité.
@@ -211,7 +207,6 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
     setState(() => _sending = false);
     if (!ok || _writing?.profile.id != entry.profile.id) return;
     _draft.clear();
-    if (_seen.add(entry.profile.id)) widget.onSeen(entry.profile);
     _closeComposer();
   }
 
@@ -253,39 +248,6 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
   }
 
   GlobalKey _keyOf(String id) => _cardKeys.putIfAbsent(id, GlobalKey.new);
-
-  // ── Profils vus ────────────────────────────────────────────────────────────
-
-  bool _tracking = false;
-
-  /// Après la mise en page : au moment où le défilement s'annonce, les cartes
-  /// sont encore à leur ancienne place.
-  void _trackSoon() {
-    if (_tracking) return;
-    _tracking = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _tracking = false;
-      if (mounted && widget.controller.hasClients) {
-        _trackSeen(widget.controller.position);
-      }
-    });
-  }
-
-  void _trackSeen(ScrollMetrics m) {
-    final viewport = _viewportKey.currentContext?.findRenderObject();
-    if (viewport is! RenderBox) return;
-    final atEnd = m.pixels >= m.maxScrollExtent - 4;
-    for (final e in widget.entries) {
-      if (_seen.contains(e.profile.id)) continue;
-      final box = _cardKeys[e.profile.id]?.currentContext?.findRenderObject();
-      if (box is! RenderBox || !box.attached) continue;
-      final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
-      // Sa moitié est passée au-dessus de la liste — ou on est au bout du fil.
-      if (top + box.size.height / 2 < 0 || atEnd) {
-        if (_seen.add(e.profile.id)) widget.onSeen(e.profile);
-      }
-    }
-  }
 
   // ── Molette / pavé tactile ─────────────────────────────────────────────────
 
@@ -363,7 +325,6 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
                       delta = 0;
                     }
                     widget.onScrollMoved(n.metrics, delta);
-                    _trackSoon();
                   }
                   return false;
                 },

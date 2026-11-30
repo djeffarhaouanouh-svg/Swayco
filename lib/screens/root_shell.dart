@@ -17,7 +17,7 @@ import '../services/call_audio.dart';
 import '../services/incoming_call_api.dart';
 import '../services/ios_callkit.dart';
 import '../services/local_notifications.dart';
-import '../services/match_celebration.dart';
+import '../services/friends_changed.dart';
 import '../services/friendship_api.dart';
 import '../services/muted_calls.dart';
 import '../services/nav_chrome.dart';
@@ -33,7 +33,6 @@ import '../theme/swayco_theme.dart';
 import '../theme/swayco_palette.dart';
 import '../swayco/realtime_translation_port.dart';
 import '../widgets/glass_nav_bar.dart';
-import '../widgets/match_overlay.dart';
 import '../widgets/nav_auto_hide.dart';
 import '../widgets/offline_screen.dart';
 import '../widgets/sway_tip_dialog.dart';
@@ -86,20 +85,16 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   /// Guards the coach-mark dialogs from overlapping each other.
   bool _tipBusy = false;
 
-  /// Watches my friendship rows so a match created by the OTHER side (they
-  /// accepted / liked back while I was elsewhere) still pops the celebration
-  /// on this device.
-  RealtimeChannel? _matchChannel;
-  Timer? _matchPollTimer;
-  Set<String> _knownMatchIds = {};
-  bool _matchWatchPrimed = false;
-  bool _celebrating = false;
-  String _matchMyId = '';
+  /// Mes amis, surveillés pour que Discover se mette à jour quand l'AUTRE côté
+  /// accepte ma demande pendant que je suis ailleurs.
+  RealtimeChannel? _friendsChannel;
+  Timer? _friendsPollTimer;
+  Set<String> _knownFriendIds = {};
+  bool _friendsPrimed = false;
+  String _friendsMyId = '';
 
-  /// Un match peut se faire pendant que l'app est en arrière-plan (une IA qui
-  /// accepte mon like une heure plus tard) : le temps réel est alors coupé et
-  /// l'événement perdu, donc ni l'animation ni le retrait de la carte dans
-  /// Discover ne se déclenchaient. Au retour dans l'app, on relit mes matchs.
+  /// Une demande peut être acceptée pendant que l'app est en arrière-plan : le
+  /// temps réel est alors coupé. Au retour dans l'app, on relit mes amis.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Le temps passé sur un écran ne compte que l'app au premier plan.
@@ -111,9 +106,9 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
       ScreenTime.pause();
     }
     if (state == AppLifecycleState.resumed &&
-        _matchWatchPrimed &&
-        _matchMyId.isNotEmpty) {
-      unawaited(_refreshKnownMatches(_matchMyId));
+        _friendsPrimed &&
+        _friendsMyId.isNotEmpty) {
+      unawaited(_refreshKnownFriends(_friendsMyId));
     }
   }
 
@@ -135,7 +130,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    // Au retour dans l'app, on relit mes matchs (voir didChangeAppLifecycleState).
+    // Au retour dans l'app, on relit mes amis (voir didChangeAppLifecycleState).
     WidgetsBinding.instance.addObserver(this);
     _subscribeIncomingCalls();
     // Route taps on push notifications (live-call invite, message, …).
@@ -213,11 +208,9 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     if (intent == null || !mounted) return;
     switch (intent.type) {
       case 'match':
-        // Toucher « c'est un match » ouvre la DISCUSSION (avant, on restait
-        // sur Discover). L'animation est alors notée comme vue.
+        // « Vous êtes amis » : la notification ouvre la discussion.
         final peerId = intent.data['peerId']?.toString() ?? '';
         if (peerId.isNotEmpty) {
-          MatchCelebration.markShown(peerId);
           NavTab.select(NavTab.chat);
           unawaited(_openThreadFromPush({'senderId': peerId}));
         }
@@ -307,146 +300,44 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     NotificationRouter.consume();
   }
 
-  /// Realtime watch on my friendships: any newly accepted peer that this
-  /// device didn't celebrate itself becomes a pending celebration.
-  Future<void> _startMatchWatch(String myId) async {
+  Future<void> _startFriendsWatch(String myId) async {
     if (!isSupabaseReady || myId.isEmpty) return;
-    _matchMyId = myId;
-    MatchCelebration.pendingPeerId.addListener(_onMatchPending);
-    // The baseline is only taken from a read that SUCCEEDED (see
-    // [_refreshKnownMatches]); until then the 12 s poll below retries it.
-    await _refreshKnownMatches(myId);
-    _matchChannel = FriendshipApi.subscribeMine(
+    _friendsMyId = myId;
+    await _refreshKnownFriends(myId);
+    _friendsChannel = FriendshipApi.subscribeMine(
       userId: myId,
-      onChange: () => _refreshKnownMatches(myId),
+      onChange: () => _refreshKnownFriends(myId),
     );
-    // Web realtime can drop events; a light poll keeps the celebration honest.
-    _matchPollTimer = WebPoll.every(
+    // Le temps réel du web peut perdre des événements.
+    _friendsPollTimer = WebPoll.every(
       const Duration(seconds: 12),
-      () => _refreshKnownMatches(myId),
+      () => _refreshKnownFriends(myId),
     );
   }
 
-  Future<void> _refreshKnownMatches(String myId) async {
+  Future<void> _refreshKnownFriends(String myId) async {
     if (!mounted || myId.isEmpty) return;
     try {
-      // A failed read changes NOTHING: no baseline, no "forgotten" peers, no
-      // celebrations. (It used to look like "no matches left", so everybody
-      // came back as new at the next poll.)
+      // Une lecture ratée ne change rien.
       final ids = await FriendshipApi.fetchMatchIds(myId);
       if (ids == null) return;
-      // Une lecture qui revient après la déconnexion (ou sous un autre compte)
-      // ne dit rien de MES matchs : elle ne doit rien faire oublier.
+      // Revenue après la déconnexion (ou sous un autre compte) : ignorée.
       if (!mounted ||
           (Supabase.instance.client.auth.currentUser?.id ?? '') != myId) {
         return;
       }
-      if (!_matchWatchPrimed) {
-        // Matches celebrated in an earlier session are remembered on disk, so
-        // one made while the app was closed (an AI accepting my like) shows
-        // its celebration now. With nothing stored yet (first launch), the
-        // matches found are the baseline — don't replay every past match.
-        final hadHistory = await MatchCelebration.restore(myId);
-        // Un match terminé puis refait doit se fêter de nouveau.
-        if (hadHistory) MatchCelebration.forgetEnded(ids);
-        final unseen = hadHistory
-            ? ids.difference(MatchCelebration.shown)
-            : <String>{};
-        if (!hadHistory) await MatchCelebration.seed(ids);
-        _knownMatchIds = ids;
-        _matchWatchPrimed = true;
-        if (unseen.isNotEmpty) MatchCelebration.matchesChanged.value++;
-        for (final id in unseen) {
-          MatchCelebration.offer(id);
-        }
-        return;
-      }
-      final fresh = ids.difference(_knownMatchIds);
-      // Someone accepted my request (or a like was reciprocated): a new
-      // confirmed friend may complete the `engaged_user` conditions.
+      final fresh = ids.difference(_knownFriendIds);
+      final changed =
+          fresh.isNotEmpty || ids.length != _knownFriendIds.length;
+      final primed = _friendsPrimed;
+      _knownFriendIds = ids;
+      _friendsPrimed = true;
+      if (!primed || !changed) return;
+      // A new confirmed friend may complete the `engaged_user` conditions.
       if (fresh.isNotEmpty) Attribution.checkEngaged();
-      // Ceux qui ne sont plus mes matchs sont oubliés : s'ils reviennent, c'est
-      // un NOUVEAU match, avec son animation des deux côtés.
-      MatchCelebration.forgetEnded(ids);
-      _knownMatchIds = ids;
-      if (fresh.isNotEmpty) MatchCelebration.matchesChanged.value++;
-      for (final id in fresh) {
-        MatchCelebration.offer(id);
-      }
+      friendsChanged.value++;
     } catch (e) {
-      debugPrint('match watch failed: $e');
-    }
-  }
-
-  void _onMatchPending() {
-    if (MatchCelebration.pendingPeerId.value == null || _celebrating || !mounted) return;
-    unawaited(_drainMatches());
-  }
-
-  /// Célèbre les matchs en attente, UN APRÈS L'AUTRE : un match offert pendant
-  /// l'animation du précédent reste dans la file et passe ensuite. Au plus 3
-  /// d'affilée (les suivants sont déjà notés comme montrés : pas d'avalanche).
-  Future<void> _drainMatches() async {
-    if (_celebrating) return;
-    _celebrating = true;
-    try {
-      var shown = 0;
-      while (mounted) {
-        final id = MatchCelebration.takeNext();
-        if (id == null) break;
-        if (shown >= 3) continue;
-        shown++;
-        await _celebrateWithPeer(id);
-      }
-    } finally {
-      _celebrating = false;
-    }
-  }
-
-  /// Push the same celebration the other side just saw.
-  Future<void> _celebrateWithPeer(String peerId) async {
-    if (!mounted) return;
-    try {
-      final myId = _myCalleeId.isNotEmpty
-          ? _myCalleeId
-          : await DeviceId.getOrCreate();
-      final results = await Future.wait([
-        ProfileApi.fetchById(myId),
-        ProfileApi.fetchById(peerId),
-      ]);
-      final peer = results[1];
-      if (peer == null || !mounted) return;
-      final me = results[0] ??
-          RemoteProfile(
-            id: myId,
-            handle: '',
-            displayName: '',
-            language: AppStrings.currentBcp47.value,
-            avatarColor: '',
-            avatarUrl: '',
-          );
-      final peerName = peer.displayName.trim().isEmpty
-          ? AppStrings.t('profile_anonymous')
-          : peer.displayName;
-      await showMatchOverlay(
-        context,
-        me: me,
-        peer: peer,
-        onSayHi: () {
-          final ids = [myId, peer.id]..sort();
-          Navigator.of(context).push<void>(
-            chatThreadRoute(
-              builder: (_) => ChatThreadScreen(
-                conversationId: 'dm-${ids[0]}-${ids[1]}',
-                title: peerName,
-                peerDeviceId: peer.id,
-              ),
-            ),
-          );
-        },
-      );
-    } catch (e) {
-      debugPrint('match celebration failed: $e');
+      debugPrint('friends watch failed: $e');
     }
   }
 
@@ -455,7 +346,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     final myId = await DeviceId.getOrCreate();
     if (!mounted || myId.isEmpty) return;
     _myCalleeId = myId;
-    unawaited(_startMatchWatch(myId));
+    unawaited(_startFriendsWatch(myId));
     // iOS only: wire CallKit so an incoming call rings full-screen via a
     // VoIP push even when the app is killed. Accept → join the room;
     // decline → tell the caller (same path as the in-app dialog).
@@ -793,13 +684,12 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     _callPollTimer?.cancel();
     _pageController.dispose();
     NotificationRouter.pending.removeListener(_onNotificationIntent);
-    MatchCelebration.pendingPeerId.removeListener(_onMatchPending);
     NavTab.index.removeListener(_onNavTabChanged);
     ScreenTime.pause();
-    _matchPollTimer?.cancel();
-    final matchCh = _matchChannel;
-    if (matchCh != null) {
-      unawaited(Supabase.instance.client.removeChannel(matchCh));
+    _friendsPollTimer?.cancel();
+    final friendsCh = _friendsChannel;
+    if (friendsCh != null) {
+      unawaited(Supabase.instance.client.removeChannel(friendsCh));
     }
     final ch = _callsChannel;
     if (ch != null) {
