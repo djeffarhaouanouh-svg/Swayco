@@ -4657,9 +4657,20 @@ class _CardMessagesState extends State<_CardMessages> {
   double? _restH;
   bool _long = false;
 
+  /// La dernière bulle est LA MIENNE : elle reste seule (celle du dessus
+  /// disparaît) et l'en-tête, galet compris, revient. Pas pendant la saisie (on
+  /// garde sous les yeux ce à quoi on répond). En remontant le fil, la fenêtre
+  /// reprend deux messages — sauf s'il n'y en a que deux : tout tiendrait, le
+  /// défilement retomberait à zéro et la fenêtre clignoterait.
+  bool get _soloMine =>
+      widget.turns.isNotEmpty &&
+      widget.turns.last.mine &&
+      !widget.holdFade &&
+      (!_scrolledBack || widget.turns.length <= 2);
+
   void _measureRest() {
     var h = 0.0;
-    for (final k in [_k0, _k1]) {
+    for (final k in [_k0, if (!_soloMine) _k1]) {
       final box = k.currentContext?.findRenderObject() as RenderBox?;
       if (box != null && box.hasSize) h += box.size.height;
     }
@@ -4667,8 +4678,10 @@ class _CardMessagesState extends State<_CardMessages> {
       setState(() => _restH = h);
     }
     // Une ligne de message ≈ 26 px (la photo) ; deux lignes + l'air ≈ 62. Au-delà
-    // de 80, l'un des deux est long : l'en-tête doit s'effacer.
-    final long = h > 80;
+    // de 80, l'un des deux est long : l'en-tête doit s'effacer. Jamais quand la
+    // dernière bulle est la mienne : l'en-tête reste, même si elle est longue.
+    final lastMine = widget.turns.isNotEmpty && widget.turns.last.mine;
+    final long = !lastMine && h > 80;
     if (long != _long) {
       _long = long;
       widget.onLong(long);
@@ -4815,9 +4828,10 @@ class _CardMessagesState extends State<_CardMessages> {
   @override
   Widget build(BuildContext context) {
     final turns = widget.turns;
-    // « N plus tôt » : ce qu'il reste au-dessus des deux derniers, tant qu'on n'est
+    // « N plus tôt » : ce qu'il reste au-dessus de ce qu'on voit, tant qu'on n'est
     // pas remonté jusqu'au plus ancien.
-    final earlier = turns.length > 2 ? turns.length - 2 : 0;
+    final earlier =
+        turns.length > 2 ? turns.length - (_soloMine ? 1 : 2) : 0;
     final showEarlier = earlier > 0 && !_atOldest;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _measureRest();
