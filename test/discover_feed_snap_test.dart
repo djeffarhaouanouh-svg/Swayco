@@ -100,8 +100,9 @@ void main() {
         find.byType(CustomScrollView), const Offset(0, -80), 600);
     await tester.pumpAndSettle();
     // Une carte de plus, pas davantage (430 de haut + 27 de boutons qui
-    // dépassent + 14 d'espace).
-    expect(c.offset - second, closeTo(471, 1));
+    // dépassent + 40 d'espace, agrandi pour que le haut de la carte
+    // suivante ne depasse plus au-dessus de la barre du bas).
+    expect(c.offset - second, closeTo(497, 1));
     expectShown(tester, 2);
   });
 

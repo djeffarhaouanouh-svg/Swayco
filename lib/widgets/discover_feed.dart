@@ -36,7 +36,7 @@ const double _kFrame = 6;
 const double _kFrameRadius = 32;
 const double _kPhotoRadius = 26;
 const double _kSide = 14;
-const double _kGap = 14;
+const double _kGap = 40;
 const double _kTopPad = 14;
 
 /// Les boutons chevauchent le bas de la carte : autant dedans que dehors.
