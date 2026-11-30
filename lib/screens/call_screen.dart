@@ -56,6 +56,7 @@ import '../widgets/pressable.dart';
 import '../widgets/profile_avatar.dart';
 import '../widgets/translation_step_caption.dart';
 import '../widgets/swayco_dialog.dart';
+import '../widgets/spoken_language_gate.dart';
 import '../widgets/swayco_popups_extra.dart';
 import '../widgets/swayco_wordmark.dart';
 
@@ -1907,6 +1908,26 @@ class _CallScreenState extends State<CallScreen> {
     });
   }
 
+  /// Déjà demandé pendant cet appel (voir [_promptMissingLanguage]).
+  bool _langMissingShown = false;
+
+  /// Aucune langue choisie (on a décroché sans langue enregistrée) : rien ne se
+  /// traduirait, sans que rien ne le dise. On l'explique, puis les roues
+  /// s'ouvrent. Quelle que soit la façon de fermer, une langue est appliquée.
+  Future<void> _promptMissingLanguage() async {
+    final suggested = await resolveSpokenLanguage(preselect: '');
+    if (!mounted || _mySourceLang.trim().isNotEmpty) return;
+    Analytics.track('lang_missing_shown');
+    await showSwaycoNotice(
+      context: context,
+      icon: Icons.translate_rounded,
+      message: AppStrings.t('call_lang_missing'),
+      buttonLabel: AppStrings.t('call_lang_missing_cta'),
+    );
+    if (!mounted || _mySourceLang.trim().isNotEmpty) return;
+    _openLanguagePairSheet(highlightSpoken: true, suggested: suggested);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -2873,19 +2894,26 @@ class _CallScreenState extends State<CallScreen> {
   /// Les deux langues de l'appel, dans un seul panneau : à gauche celle que je
   /// parle, à droite celle que j'entends. Une roue par question, un drapeau à
   /// la fois — rien à lire, on fait défiler jusqu'au bon.
-  void _openLanguagePairSheet({bool highlightSpoken = false}) {
+  ///
+  /// [suggested] : la langue que les roues montrent quand aucune n'est choisie.
+  void _openLanguagePairSheet({
+    bool highlightSpoken = false,
+    String suggested = '',
+  }) {
     // Le panneau n'a pas de bouton de validation : on note ce que les roues
     // désignent, et on applique quand il se referme — peu importe comment il a
     // été refermé. Appliquer à chaque cran relancerait le recogniser, ou
     // annoncerait une langue au pair, pour des langues qu'on ne fait que
     // survoler.
-    var spoken = _mySourceLang;
-    var heard = _myOutputLang;
+    var spoken = _mySourceLang.isNotEmpty ? _mySourceLang : suggested;
+    var heard = _myOutputLang.isNotEmpty ? _myOutputLang : suggested;
+    final shownSpoken = spoken;
+    final shownHeard = heard;
     unawaited(_showCallSheet(
       (ctx) => _LanguagePairSheet(
         highlightSpoken: highlightSpoken,
-        spokenCode: _mySourceLang,
-        heardCode: _myOutputLang,
+        spokenCode: shownSpoken,
+        heardCode: shownHeard,
         onChanged: (s, h) {
           spoken = s;
           heard = h;
@@ -4120,6 +4148,13 @@ class _CallScreenState extends State<CallScreen> {
       // ne plus rien dire. Elle sert maintenant à ce qui améliore vraiment
       // l'appel qui commence : la façon de parler.
       return const CallLoader(logo: CallSplashImage.provider);
+    }
+
+    if (!_langMissingShown && _mySourceLang.trim().isEmpty) {
+      _langMissingShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_promptMissingLanguage());
+      });
     }
 
     final room = _room!;
