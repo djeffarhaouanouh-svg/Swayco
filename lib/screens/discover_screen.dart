@@ -880,13 +880,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   Widget build(BuildContext context) {
     final safeTop = MediaQuery.paddingOf(context).top;
     final safeBottom = MediaQuery.paddingOf(context).bottom;
-    final collapsed = _collapsed;
     // La ligne du logo, avec un peu d'air : sans barre d'état (web) le filtre
     // rangé touchait le bord et était coupé.
     final headTop = math.max(safeTop + 4, 12.0);
     final rowTop = headTop + _DiscoverHeader.height;
-    final listTop = collapsed ? headTop + 47 : rowTop + _CountryRow.height;
-    final filterSize = collapsed ? 40.0 : 60.0;
+    // Toute la zone (pays, filtre, fond du fil) est fixe désormais : plus de
+    // repli au défilement (`_collapsed` ne pilote plus que la barre du bas).
+    // Demandé le 2026-11-30 : « même le fond même la bulle, sa reste fixe ».
+    final listTop = rowTop + _CountryRow.height;
+    const filterSize = 60.0;
     final bottomSpace = math.max(
       130.0,
       GlassNavBar.totalReservedHeight + safeBottom + 24,
@@ -1003,14 +1005,14 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
             ),
 
             // ── Le filtre (le globe) ──────────────────────────────────────
-            AnimatedPositioned(
-              duration: move,
-              curve: curve,
-              top: collapsed ? headTop - 3 : rowTop + 6,
-              left: collapsed ? 14 : 16,
+            // Fixe aussi : même bulle, même place, plus de repli au
+            // défilement (voir le commentaire de `listTop` ci-dessus).
+            Positioned(
+              top: rowTop + 6,
+              left: 16,
               width: filterSize,
               height: filterSize,
-              child: _FilterButton(collapsed: collapsed, onTap: _openGlobe),
+              child: _FilterButton(collapsed: false, onTap: _openGlobe),
             ),
 
             if (_scrollCoach)
