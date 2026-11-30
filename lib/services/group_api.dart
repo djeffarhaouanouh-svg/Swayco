@@ -204,6 +204,13 @@ abstract final class GroupApi {
     return url;
   }
 
+  /// Change le nom du groupe (tout membre, comme pour la photo).
+  static Future<void> rename(String groupId, String name) =>
+      _client.rpc('group_rename', params: {
+        'p_group': groupId,
+        'p_name': name,
+      });
+
   static Future<void> setMuted(String groupId, bool muted) =>
       _client.rpc('group_set_muted', params: {
         'p_group': groupId,

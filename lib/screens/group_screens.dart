@@ -547,6 +547,123 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     }
   }
 
+  /// Change le nom du groupe (n'importe quel membre, comme la photo).
+  Future<void> _rename() async {
+    final controller = TextEditingController(text: _group.name);
+    final name = await showDialog<String>(
+      context: context,
+      barrierColor: const Color(0xB3040A1E),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(22, 26, 22, 22),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF1A2040), Color(0xFF16161E)],
+            ),
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x99000000),
+                blurRadius: 60,
+                offset: Offset(0, 30),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                AppStrings.t('group_rename_title'),
+                textAlign: TextAlign.center,
+                style: _unbounded(20).copyWith(height: 1.2),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                height: 50,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+                ),
+                child: TextField(
+                  controller: controller,
+                  autofocus: true,
+                  maxLength: 60,
+                  textCapitalization: TextCapitalization.sentences,
+                  cursorColor: _kYellow,
+                  style: const TextStyle(color: _kText, fontSize: 15),
+                  decoration: const InputDecoration(
+                    counterText: '',
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    isDense: true,
+                  ),
+                  onSubmitted: (v) => Navigator.of(ctx).pop(v),
+                ),
+              ),
+              const SizedBox(height: 20),
+              GestureDetector(
+                onTap: () => Navigator.of(ctx).pop(controller.text),
+                child: Container(
+                  height: 54,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    gradient: _kBrand,
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    AppStrings.t('save'),
+                    style: popupDisplay(fontSize: 14, color: Colors.white),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              GestureDetector(
+                onTap: () => Navigator.of(ctx).pop(),
+                child: Container(
+                  height: 50,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                  ),
+                  child: Text(
+                    AppStrings.t('cancel'),
+                    style: const TextStyle(
+                      color: _kText,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final clean = name?.trim() ?? '';
+    if (clean.isEmpty || clean == _group.name || !mounted) return;
+    try {
+      await GroupApi.rename(_group.id, clean);
+      Analytics.track('group_renamed');
+      await _reload();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      }
+    }
+  }
+
   Future<void> _add() async {
     List<RemoteProfile> friends;
     try {
@@ -1025,10 +1142,24 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    Text(
-                      _group.name,
-                      textAlign: TextAlign.center,
-                      style: _unbounded(21, ls: -0.03),
+                    GestureDetector(
+                      onTap: _rename,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              _group.name,
+                              textAlign: TextAlign.center,
+                              overflow: TextOverflow.ellipsis,
+                              style: _unbounded(21, ls: -0.03),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Icon(Icons.edit_rounded,
+                              size: 16, color: _kText.withValues(alpha: 0.5)),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
