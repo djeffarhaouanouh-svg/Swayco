@@ -1254,7 +1254,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
           );
           if (incoming) {
             HapticFeedback.selectionClick();
-            SwaycoSounds.play(SwSound.msgReceived);
           }
         }
         setState(() {
