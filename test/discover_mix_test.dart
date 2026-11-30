@@ -48,6 +48,7 @@ void main() {
     Set<String> online = const {},
     int limit = 50,
     int seed = 1,
+    Set<String> recentTops = const {},
   }) =>
       mixDiscoverDeck(
         pool,
@@ -56,6 +57,7 @@ void main() {
         myCountry: 'France',
         dreamCountry: dream,
         isOnline: (p) => online.contains(p.id),
+        recentTops: recentTops,
         rng: Random(seed),
       );
 
@@ -89,15 +91,54 @@ void main() {
     expect(places.length, greaterThan(5));
   });
 
-  test('un vrai compte passe avant les comptes IA de sa catégorie', () {
+  /// Sur 200 ouvertures, combien de fois [id] est dans les [head] premières.
+  int seenIn(List<(RemoteProfile, double)> pool, String id,
+      {int head = 10, Set<String> online = const {}}) {
+    var n = 0;
+    for (var seed = 0; seed < 200; seed++) {
+      if (mix(pool, seed: seed, online: online)
+          .take(head)
+          .any((p) => p.id == id)) {
+        n++;
+      }
+    }
+    return n;
+  }
+
+  test('les vrais comptes sortent souvent, pas toujours à la même place', () {
     final pool = [
       ...lot(3),
-      (_p('jp', 'm', 'Japon', ai: false), -5.0),
-      (_p('fr', 'f', 'France', ai: false), -5.0),
+      (_p('jp', 'f', 'Japon', ai: false), 0.0),
+      (_p('es', 'f', 'Espagne', ai: false), 0.0),
     ];
-    final deck = mix(pool);
-    // Même du même sexe : la place « pays rêvé » prend d'abord le vrai compte.
-    expect(deck.take(10).map((p) => p.id), containsAll(['jp', 'fr']));
+    expect(seenIn(pool, 'jp'), greaterThan(150));
+    expect(seenIn(pool, 'es'), greaterThan(120));
+    expect(seenIn(pool, 'jp', head: 1), lessThan(60));
+  });
+
+  test('la première carte change : jamais toujours la même', () {
+    // Le cas vécu : une seule vraie femme populaire parmi les comptes IA.
+    final pool = [
+      ...lot(4),
+      for (var i = 0; i < 30; i++)
+        (_p('pop$i', 'f', countries[i % 5], popular: true), 0.0),
+      (_p('seule', 'f', 'Brésil', ai: false, popular: true), 500.0),
+    ];
+    final tops = [for (var s = 0; s < 200; s++) mix(pool, seed: s).first.id];
+    expect(tops.toSet().length, greaterThan(15));
+    expect(tops.where((id) => id == 'seule').length, lessThan(130));
+  });
+
+  test('d’une ouverture à l’autre, la première carte n’est pas reprise', () {
+    final pool = [
+      ...lot(4),
+      (_p('a', 'f', 'Brésil', popular: true), 0.0),
+      (_p('b', 'f', 'Japon', popular: true), 0.0),
+      (_p('c', 'f', 'Espagne', newcomer: true), 0.0),
+    ];
+    for (var s = 0; s < 50; s++) {
+      expect(mix(pool, seed: s, recentTops: {'a', 'b'}).first.id, 'c');
+    }
   });
 
   test('nouveau ou populaire en haut, boost avant tout', () {
@@ -114,20 +155,20 @@ void main() {
     );
   });
 
-  test('pays rêvé et populaire à la fois : tout en haut', () {
-    final deck = mix([
+  test('pays rêvé et populaire à la fois : plus souvent en haut', () {
+    final pool = [
       ...lot(10),
-      (_p('ailleurs', 'f', 'Espagne', popular: true), 9.0),
-      (_p('reve', 'f', 'Japon', popular: true), -9.0),
-    ]);
-    expect(deck.first.id, 'reve');
-    expect(deck.take(10).map((p) => p.id), contains('ailleurs'));
+      (_p('ailleurs', 'f', 'Espagne', popular: true), 0.0),
+      (_p('reve', 'f', 'Japon', popular: true), 0.0),
+    ];
+    expect(seenIn(pool, 'reve', head: 1),
+        greaterThan(seenIn(pool, 'ailleurs', head: 1)));
   });
 
-  test('en ligne d’abord, dans la même catégorie', () {
+  test('en ligne : plus de chances, dans la même catégorie', () {
     // a5 : Japon (5 % 5 == 0), femme.
-    final deck = mix(lot(5), online: {'a5'});
-    expect(deck.take(10).map((p) => p.id), contains('a5'));
+    expect(seenIn(lot(5), 'a5', online: {'a5'}),
+        greaterThan(seenIn(lot(5), 'a5') + 20));
   });
 
   test('sans pays rêvé : le fil se remplit quand même, sans doublon', () {

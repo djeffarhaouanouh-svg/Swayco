@@ -47,18 +47,25 @@ const List<DiscoverSlot> kDiscoverBlock = [
   DiscoverSlot.free,
 ];
 
-/// Compose le paquet de [limit] cartes à partir de [scored] (profil, score ; le
-/// score contient le hasard qui rebat les cartes à chaque ouverture).
+/// Chance qu'une place revienne à un VRAI compte quand il y en a pour elle (la
+/// première carte, puis les suivantes).
+const double kDiscoverFirstRealShare = 0.5;
+const double kDiscoverRealShare = 0.65;
+
+/// Compose le paquet de [limit] cartes à partir de [scored] (profil, score).
 ///
 /// * Les profils boostés sont tout en haut.
 /// * La première carte est nouvelle ou populaire ; la suite est un mélange au
 ///   hasard ([kDiscoverOpening] puis des [kDiscoverBlock]).
-/// * Pour une place : un VRAI compte avant un compte IA, puis le sexe opposé
-///   (sauf place libre), puis qui cumule pays rêvé et nouveau / populaire, puis
-///   une personne en ligne, puis le score.
-/// * Sans personne pour une place (pas de pays rêvé, plus personne de là-bas),
-///   la place revient au sexe opposé, sinon à n'importe qui.
-/// * Deux cartes de suite du même pays sont évitées hors des places « pays ».
+/// * Chaque carte est TIRÉE AU SORT parmi celles qui conviennent à sa place :
+///   plutôt un vrai compte ([kDiscoverRealShare]), le sexe opposé d'abord (sauf
+///   place libre), avec plus de chances pour les personnes en ligne, le score,
+///   le cumul « pays rêvé et nouveau / populaire », et un autre pays que la
+///   carte d'avant. Jamais « la meilleure » : sinon c'est toujours la même.
+/// * La première carte évite [recentTops] (les premières cartes des ouvertures
+///   précédentes) tant qu'il y a quelqu'un d'autre.
+/// * Sans personne pour une place, elle revient au sexe opposé, sinon à
+///   n'importe qui.
 List<RemoteProfile> mixDiscoverDeck(
   List<(RemoteProfile, double)> scored, {
   required int limit,
@@ -66,6 +73,7 @@ List<RemoteProfile> mixDiscoverDeck(
   String myCountry = '',
   String dreamCountry = '',
   bool Function(RemoteProfile) isOnline = isPeerOnline,
+  Set<String> recentTops = const {},
   Random? rng,
 }) {
   String norm(String s) => s.trim().toLowerCase();
@@ -78,18 +86,20 @@ List<RemoteProfile> mixDiscoverDeck(
     for (final s in scored)
       if (isOnline(s.$1)) s.$1.id,
   };
-  final sorted = [...scored]..sort((a, b) => b.$2.compareTo(a.$2));
+  final scores = {for (final s in scored) s.$1.id: s.$2};
   final seen = <String>{};
   final pool = [
-    for (final s in sorted)
+    for (final s in scored)
       if (seen.add(s.$1.id)) s.$1,
   ];
+  final random = rng ?? Random();
 
   final deck = <RemoteProfile>[
     for (final p in pool)
       if (p.isBoosted) p,
-  ];
+  ]..shuffle(random);
   pool.removeWhere((p) => p.isBoosted);
+  final boosted = deck.length;
 
   bool isTop(RemoteProfile p) => p.isNewcomer || p.isPro || p.isPlus;
   bool isDream(RemoteProfile p) => dream.isNotEmpty && norm(p.country) == dream;
@@ -102,32 +112,55 @@ List<RemoteProfile> mixDiscoverDeck(
         DiscoverSlot.free => true,
       };
 
-  RemoteProfile? best(DiscoverSlot slot) {
+  /// Tire au sort quelqu'un pour [slot] ; null si personne n'y convient.
+  RemoteProfile? draw(DiscoverSlot slot) {
+    var fitting = [
+      for (final p in pool)
+        if (fits(slot, p)) p,
+    ];
+    if (fitting.isEmpty) return null;
+    if (slot != DiscoverSlot.free) {
+      final other = fitting.where(isOpposite).toList();
+      if (other.isNotEmpty) fitting = other;
+    }
+    final first = deck.length == boosted;
+    if (first) {
+      final unseen =
+          fitting.where((p) => !recentTops.contains(p.id)).toList();
+      if (unseen.isNotEmpty) fitting = unseen;
+    }
+    final real = fitting.where((p) => !p.isAi).toList();
+    final ai = fitting.where((p) => p.isAi).toList();
+    final share = first ? kDiscoverFirstRealShare : kDiscoverRealShare;
+    final group = real.isNotEmpty &&
+            (ai.isEmpty || random.nextDouble() < share)
+        ? real
+        : ai;
+
     final countryFree =
         slot != DiscoverSlot.dream && slot != DiscoverSlot.mine;
     final last = deck.isEmpty ? '' : norm(deck.last.country);
-    RemoteProfile? found;
-    var foundRank = -1;
-    for (final p in pool) {
-      if (!fits(slot, p)) continue;
+    double weight(RemoteProfile p) {
+      var w = 1 + max(0, scores[p.id] ?? 0) / 100;
+      if (online.contains(p.id)) w *= 3;
       // Pays rêvé ET nouveau ou populaire : les deux se cumulent.
-      final both = (slot == DiscoverSlot.top && isDream(p)) ||
-          (slot == DiscoverSlot.dream && isTop(p));
-      final rank = (p.isAi ? 0 : 16) +
-          (slot != DiscoverSlot.free && isOpposite(p) ? 8 : 0) +
-          (both ? 4 : 0) +
-          (online.contains(p.id) ? 2 : 0) +
-          (countryFree && last.isNotEmpty && norm(p.country) == last ? 0 : 1);
-      // À rang égal, le premier (meilleur score) reste.
-      if (rank > foundRank) {
-        found = p;
-        foundRank = rank;
+      if ((slot == DiscoverSlot.top && isDream(p)) ||
+          (slot == DiscoverSlot.dream && isTop(p))) {
+        w *= 3;
       }
+      if (countryFree && last.isNotEmpty && norm(p.country) == last) w *= 0.25;
+      return w;
     }
-    return found;
+
+    var at = random.nextDouble() *
+        group.fold<double>(0, (sum, p) => sum + weight(p));
+    for (final p in group) {
+      at -= weight(p);
+      if (at <= 0) return p;
+    }
+    return group.last;
   }
 
-  final random = rng ?? Random();
   final slots = <DiscoverSlot>[
     DiscoverSlot.top,
     ...[...kDiscoverOpening]..shuffle(random),
@@ -138,9 +171,9 @@ List<RemoteProfile> mixDiscoverDeck(
       slots.addAll([...kDiscoverBlock]..shuffle(random));
     }
     final slot = slots[place];
-    final next = best(slot) ??
-        best(DiscoverSlot.opposite) ??
-        best(DiscoverSlot.free)!;
+    final next = draw(slot) ??
+        draw(DiscoverSlot.opposite) ??
+        draw(DiscoverSlot.free)!;
     pool.remove(next);
     deck.add(next);
     place++;
