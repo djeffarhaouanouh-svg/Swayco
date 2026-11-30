@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -1804,14 +1805,23 @@ abstract final class ProfileApi {
             ),
           ),
       ];
-      return mixDiscoverDeck(
+      var recentTops = const <String>[];
+      try {
+        recentTops = await UserPrefs.loadDiscoverRecentTops();
+      } catch (_) {}
+      final deck = mixDiscoverDeck(
         scored,
+        recentTops: recentTops.toSet(),
         // Filtré par pays : tout le lot demandé.
         limit: unfiltered ? limit : scored.length,
         myGender: meRow?.gender ?? '',
         myCountry: meRow?.country ?? '',
         dreamCountry: meRow?.dreamCountry ?? '',
       );
+      if (unfiltered && deck.isNotEmpty) {
+        unawaited(UserPrefs.addDiscoverRecentTop(deck.first.id));
+      }
+      return deck;
     } catch (e) {
       debugPrint('ProfileApi.fetchDiscoverFeed failed: $e');
       lastDiscoverFeedFailed = true;

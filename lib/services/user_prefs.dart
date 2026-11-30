@@ -110,6 +110,25 @@ abstract final class UserPrefs {
     await p.remove(keyDiscoverDoneDay);
   }
 
+  static const String keyDiscoverRecentTops = 'discover_recent_tops';
+
+  /// Les premières cartes des dernières ouvertures : on ne les remet pas en tête.
+  static Future<List<String>> loadDiscoverRecentTops() async {
+    final p = await SharedPreferences.getInstance();
+    return p.getStringList(keyDiscoverRecentTops) ?? const [];
+  }
+
+  static Future<void> addDiscoverRecentTop(String id) async {
+    if (id.isEmpty) return;
+    final p = await SharedPreferences.getInstance();
+    final ids = [
+      id,
+      ...(p.getStringList(keyDiscoverRecentTops) ?? const <String>[])
+          .where((other) => other != id),
+    ];
+    await p.setStringList(keyDiscoverRecentTops, ids.take(15).toList());
+  }
+
   static Future<void> saveDiscoverDeck(List<String> ids) async {
     final p = await SharedPreferences.getInstance();
     final clean = [
