@@ -37,6 +37,7 @@ import '../widgets/nav_auto_hide.dart';
 import '../widgets/offline_screen.dart';
 import '../widgets/sway_tip_dialog.dart';
 import '../widgets/swayco_popups_extra.dart';
+import '../widgets/spoken_language_gate.dart';
 import 'call_screen.dart';
 import 'chat_screen.dart';
 import 'chat_thread_screen.dart';
@@ -522,6 +523,21 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
       // mint a token with an empty sourceLang, leaving the OTHER side unable
       // to translate me — half of the "translation only reaches one person".
       final me = await CallLauncher.resolveMyIdentity();
+      var myLang = me.sourceLang;
+      // Aucune langue : demandée dès qu'on décroche, avant d'entrer dans
+      // l'appel. Le navigateur peut manquer au réveil à froid : on l'attend.
+      if (myLang.isEmpty) {
+        for (var i = 0; i < 40; i++) {
+          if (rootNavigatorKey.currentState?.overlay != null) break;
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+        }
+        final ctx = rootNavigatorKey.currentState?.overlay?.context;
+        if (ctx != null && ctx.mounted) {
+          myLang = await ensureCallLanguage(ctx,
+                  account: myLang, required: true) ??
+              '';
+        }
+      }
       // Cold-launch retry: when the app is woken from a killed/backgrounded
       // state by a CallKit accept, iOS networking often isn't ready yet, so
       // the very first POST /livekit/token stalls and hits the 12s timeout
@@ -537,7 +553,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
             roomName: call.roomName,
             identity: 'u${DateTime.now().millisecondsSinceEpoch}',
             displayName: me.name,
-            sourceLang: me.sourceLang,
+            sourceLang: myLang,
           );
           break;
         } catch (e) {
@@ -569,7 +585,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
             jwt: tok.token,
             roomName: tok.roomName,
             displayName: me.name,
-            mySourceLang: me.sourceLang,
+            mySourceLang: myLang,
             // Incoming call: answer first, pick the spoken language once
             // the screen is up (the caller is waiting on the line).
             translation: widget.translation,

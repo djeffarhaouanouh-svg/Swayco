@@ -1316,13 +1316,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // The host needs a name + spoken language for the call's translation
       // route — resolved exactly like a direct peer call.
       final me = await CallLauncher.resolveMyIdentity();
-      if (!me.isComplete) {
+      if (me.name.isEmpty) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(AppStrings.t('invite_call_need_profile'))),
         );
         return;
       }
+      if (!mounted) return;
+      // Pas d'invitation tant qu'aucune langue n'est choisie.
+      final myLang = await ensureCallLanguage(context, account: me.sourceLang);
+      if (myLang == null) return;
       final invite = await GuestInviteApi.create();
       if (invite == null) {
         if (!mounted) return;
@@ -1354,7 +1358,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
       // Which language will be spoken, resolved before minting the token:
       // it carries it into the LiveKit metadata the peer translates FROM.
-      final spokenLang = await resolveSpokenLanguage(preselect: me.sourceLang);
+      final spokenLang = await resolveSpokenLanguage(preselect: myLang);
       if (!mounted) return;
       final token = await fetchLiveKitToken(
         roomName: invite.roomName,

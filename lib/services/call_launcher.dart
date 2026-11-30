@@ -160,7 +160,12 @@ abstract final class CallLauncher {
 
       final me = await resolveMyIdentity();
       final myName = me.name;
-      final mySourceLang = me.sourceLang;
+      if (!context.mounted) return false;
+      // Aucune langue : on la demande d'abord. Rien ne part (ni jeton, ni
+      // sonnerie) tant qu'elle n'est pas choisie.
+      final mySourceLang =
+          await ensureCallLanguage(context, account: me.sourceLang);
+      if (mySourceLang == null) return false;
 
       // Which language will actually be spoken. Resolved BEFORE the token is
       // minted on purpose: the token carries it into the LiveKit metadata,
