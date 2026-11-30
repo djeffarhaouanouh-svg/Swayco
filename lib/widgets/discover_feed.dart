@@ -1328,10 +1328,13 @@ class _MessageButton extends StatelessWidget {
           ),
           borderRadius: BorderRadius.circular(99),
           border: Border.all(color: const Color(0x47FFFFFF)),
+          // Calmé (26 -> 14, 0x80 -> 0x59) : à pleine hauteur, le halo
+          // remontait assez pour percer sous les bulles pays quand la
+          // carte précédente n'est plus censée se voir.
           boxShadow: const [
             BoxShadow(
-              color: Color(0x802B7FFF),
-              blurRadius: 26,
+              color: Color(0x592B7FFF),
+              blurRadius: 14,
               offset: Offset(0, 10),
             ),
           ],
