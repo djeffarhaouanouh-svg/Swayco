@@ -1678,7 +1678,7 @@ abstract final class ProfileApi {
 
   static Future<List<RemoteProfile>> fetchDiscoverFeed({
     required String myId,
-    int limit = kDiscoverDailySwipes,
+    int limit = kDiscoverDeckSize,
     List<String>? languages,
     List<String>? countries,
   }) async {
@@ -1698,14 +1698,10 @@ abstract final class ProfileApi {
       // Sans filtre : on demande un lot PLUS GRAND ([kDiscoverFetchSize]), dans
       // lequel [mixDiscoverDeck] compose les [limit] cartes.
       final unfiltered = countryList.isEmpty && langs.isEmpty;
-      // Gratuit : [limit] swipes par jour (50). Pro : paquet beaucoup plus long,
-      // illimité en pratique. Le plafond est AUSSI posé côté base (migration 0085).
       RemoteProfile? meRow;
       try {
         meRow = await fetchById(myId);
       } catch (_) {}
-      final unlimited = (meRow?.isPro ?? false) || (meRow?.isPlus ?? false);
-      if (unlimited) limit = max(limit, kDiscoverProDeckSize);
       final fetchLimit =
           unfiltered ? max(limit * 2, kDiscoverFetchSize) : limit;
       // `.select(...)` sur une RPC est appliqué par PostgREST au résultat de la
@@ -1870,16 +1866,12 @@ abstract final class ProfileApi {
   }
 }
 
-/// Swipes par jour pour un compte gratuit : c'est la taille du paquet du jour,
-/// quel que soit le pays. Le Pro n'a pas de limite (voir [kDiscoverProDeckSize]).
-/// 50 par jour (c'était 100) ; le plafond est aussi posé côté base (migration 0085).
-const int kDiscoverDailySwipes = 50;
 
-/// Taille du paquet d'un compte Pro : « illimité » en pratique.
-const int kDiscoverProDeckSize = 400;
+/// Taille du paquet Discover, la même pour tous : aucune limite par jour.
+const int kDiscoverDeckSize = 400;
 
 /// Taille MINIMALE du lot demandé à la base pour un Discover SANS filtre ; on
-/// demande en fait le double du paquet voulu (50 cartes → 100), pour que le
+/// demande en fait le double du paquet voulu (400 cartes → 800), pour que le
 /// mélange ait le choix.
 const int kDiscoverFetchSize = 100;
 

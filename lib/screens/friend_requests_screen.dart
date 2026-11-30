@@ -12,7 +12,6 @@ import '../services/device_id.dart';
 import '../services/friend_request_unread.dart';
 import '../services/friendship_api.dart';
 import '../services/likes_empty_kind.dart';
-import '../services/match_celebration.dart';
 import '../services/nav_tab.dart';
 import '../services/profile_api.dart';
 import '../services/swayco_sounds.dart';
@@ -22,8 +21,6 @@ import '../widgets/activity_row.dart';
 import '../widgets/appear.dart';
 import '../widgets/glass_nav_bar.dart';
 import '../widgets/nav_auto_hide.dart';
-import '../widgets/match_overlay.dart';
-import 'chat_thread_screen.dart';
 import 'paywall_screen.dart' show showBoostPaywall;
 import 'profile_screen.dart';
 import '../services/friendly_error.dart';
@@ -228,8 +225,6 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
         'friend_request_sent',
         props: {'source': 'requests', 'kind': 'match'},
       );
-      if (!mounted) return;
-      await _celebrateMatch(req.requester);
     } catch (e) {
       if (!mounted) return;
       setState(() => _items = before);
@@ -237,43 +232,6 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
-  }
-
-  /// "It's a match!" over the Demandes list. "Dis bonjour" opens the DM.
-  Future<void> _celebrateMatch(RemoteProfile? peer) async {
-    if (peer == null) return;
-    MatchCelebration.markShown(peer.id);
-    final me = isSupabaseReady ? await ProfileApi.fetchById(_myId) : null;
-    if (!mounted) return;
-    final meProfile = me ??
-        RemoteProfile(
-          id: _myId,
-          handle: '',
-          displayName: '',
-          language: AppStrings.currentBcp47.value,
-          avatarColor: '',
-          avatarUrl: '',
-        );
-    final peerName = peer.displayName.trim().isEmpty
-        ? AppStrings.t('profile_anonymous')
-        : peer.displayName;
-    await showMatchOverlay(
-      context,
-      me: meProfile,
-      peer: peer,
-      onSayHi: () {
-        final ids = [_myId, peer.id]..sort();
-        Navigator.of(context).push<void>(
-          chatThreadRoute(
-            builder: (_) => ChatThreadScreen(
-              conversationId: 'dm-${ids[0]}-${ids[1]}',
-              title: peerName,
-              peerDeviceId: peer.id,
-            ),
-          ),
-        );
-      },
-    );
   }
 
   Future<void> _reject(IncomingFriendRequest req) async {

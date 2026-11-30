@@ -2,9 +2,8 @@
 
 // L'hôtesse d'accueil : une minute après la fin de l'inscription, chaque nouvel
 // utilisateur devient AMI avec le compte de l'hôtesse (Iasmim), qui l'accueille.
-// La conversation existe alors dans sa liste dès le départ (et l'écran « c'est
-// un match » s'affiche) au lieu d'un onglet Messages vide — ce qui faisait fuir
-// les nouvelles inscrites en 5 minutes.
+// La conversation existe alors dans sa liste dès le départ au lieu d'un onglet
+// Messages vide — ce qui faisait fuir les nouvelles inscrites en 5 minutes.
 //
 // Variables d'environnement :
 //   HOSTESS_ENABLED   « 0 » coupe tout (défaut : actif)

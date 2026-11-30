@@ -61,7 +61,6 @@ void main() {
             return true;
           },
           onComposing: composing.add,
-          onSeen: (_) {},
           onScrollMoved: (_, _) {},
           nextAdGap: () => 100,
           footer: const SizedBox(height: 300),
@@ -236,7 +235,6 @@ void main() {
                     canWrite: (_) async => true,
                     onSend: (_, _) async => true,
                     onComposing: (_) {},
-                    onSeen: (_) {},
                     onScrollMoved: moved,
                     nextAdGap: () => 100,
                     footer: const SizedBox(height: 300),
@@ -406,7 +404,6 @@ void main() {
           canWrite: (_) async => true,
           onSend: (_, _) async => true,
           onComposing: (_) {},
-          onSeen: (_) {},
           onScrollMoved: (_, _) {},
           nextAdGap: () => 100,
           footer: const SizedBox(height: 300),
