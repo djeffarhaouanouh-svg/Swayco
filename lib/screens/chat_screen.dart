@@ -30,6 +30,7 @@ import '../services/revenue_cat.dart';
 import '../widgets/message_unlock.dart';
 import '../services/rewarded_video.dart';
 import '../services/message_lock.dart';
+import '../services/message_reactions.dart';
 import '../services/friendship_api.dart';
 import '../services/guest_invite_api.dart';
 import '../services/nav_tab.dart';
@@ -91,6 +92,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// Peer ids with an accepted friendship — drives "Supprimer le match".
   Set<String> _matchedIds = const {};
   Map<String, ChatMessage> _latestByConv = const {};
+
+  /// Par conversation, la réaction à un de mes messages arrivée APRÈS le dernier
+  /// message : c'est elle que la ligne annonce.
+  Map<String, MessageReaction> _reactionByConv = const {};
 
   /// La dernière activité avec chaque ami (message, appel ou match) : classe les
   /// lignes, mêlées aux groupes et à Swayco.
@@ -389,6 +394,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _friends = const [];
           _activityById = const {};
           _matchedIds = const {};
+          _reactionByConv = const {};
           _loading = false;
         });
         return;
@@ -414,6 +420,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // Les appels ne laissent pas de message : sans ce registre, appeler
         // quelqu'un ne remonte pas sa ligne.
         LastInteraction.load(),
+        // Les réactions à mes messages : elles remontent la ligne.
+        MessageReactions.fetchLatestOnMine(id),
       ]);
       final matchRows =
           results[0] as List<({RemoteProfile profile, DateTime? matchedAt})>;
@@ -431,6 +439,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final inbound =
           results[5] as List<({String conversationId, DateTime createdAt})>;
       final touched = results[6] as Map<String, DateTime>;
+      final reacted = results[7] as Map<String, MessageReaction>;
 
       final byId = <String, RemoteProfile>{};
       for (final p in matches) {
@@ -499,10 +508,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // tête, comme lui écrire.
       // La date du MATCH compte aussi : un nouvel ami apparaît en haut, même
       // sans message, puis descend naturellement si personne n'écrit.
+      final reactions = <String, MessageReaction>{};
+      for (final convId in reacted.keys) {
+        final shown = reactionForRow(
+          reacted[convId],
+          lastMessageAt: latest[convId]?.createdAt,
+          clearedAt: cleared[convId],
+        );
+        if (shown != null) reactions[convId] = shown;
+      }
+
       DateTime? lastTouch(String peerId) {
         DateTime? best;
         for (final t in [
           latest[convIdFor(peerId)]?.createdAt,
+          reactions[convIdFor(peerId)]?.createdAt,
           touched[peerId],
           matchedAtById[peerId],
         ]) {
@@ -625,6 +645,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         };
         _matchedIds = {for (final p in matches) p.id};
         _latestByConv = latest;
+        _reactionByConv = reactions;
         _inbound = inbound;
         _loading = false;
       });
@@ -1557,6 +1578,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                     _myId,
                                 unread: _isUnread(p),
                                 unreadCount: _unreadCountFor(p),
+                                reaction: _reactionByConv[
+                                    _conversationIdFor(p.id)],
                                 locked: _isLocked(p),
                                 onTap: () => _isLocked(p)
                                     ? _unlock(p)
@@ -1643,6 +1666,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final convId = _conversationIdFor(p.id);
     final last = _latestByConv[convId];
     final seen = ChatUnread.threadSeenAt(convId);
+    final reaction = _reactionByConv[convId];
+    if (reaction != null &&
+        (seen == null || reaction.createdAt.isAfter(seen))) {
+      return true;
+    }
     return last != null &&
         last.senderId != _myId &&
         (seen == null || last.createdAt.isAfter(seen));
@@ -1882,6 +1910,7 @@ class _FriendChatRow extends StatelessWidget {
     required this.isMine,
     required this.unread,
     required this.unreadCount,
+    this.reaction,
     required this.onTap,
     required this.onViewProfile,
     required this.isMatched,
@@ -1909,9 +1938,12 @@ class _FriendChatRow extends StatelessWidget {
   /// cyan count badge; falls back to a dot when [unread] but the count
   /// window missed it.
   final int unreadCount;
+
+  /// Sa réaction à un de mes messages, plus récente que le dernier message.
+  final MessageReaction? reaction;
   final VoidCallback onTap;
   final VoidCallback onViewProfile;
-  /// Accepted friendship — show "Supprimer le match" above Block.
+  /// Accepted friendship — show "Retirer des amis" above Block.
   final bool isMatched;
   final VoidCallback onUnmatch;
   final VoidCallback onBlock;
@@ -2076,6 +2108,14 @@ class _FriendChatRow extends StatelessWidget {
           fontWeight: FontWeight.w600,
         ),
       ));
+    } else if (reaction != null && !locked) {
+      subtitleParts.add(TextSpan(
+        text: AppStrings.t('chat_row_reacted', args: {
+          'name': name.split(' ').first,
+          'emoji': reaction!.emoji,
+        }),
+      ));
+      dateSuffix = ' · ${_formatTime(reaction!.createdAt)}';
     } else if (lastMessage != null &&
         (lastMessage!.body.isNotEmpty ||
             lastMessage!.isImage ||
