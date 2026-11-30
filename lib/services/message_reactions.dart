@@ -81,6 +81,35 @@ Map<String, List<MessageReaction>> reactionsByMessage(
   return out;
 }
 
+/// La réaction la plus récente de chaque conversation.
+Map<String, MessageReaction> latestReactionByConversation(
+  Iterable<MessageReaction> reactions,
+) {
+  final out = <String, MessageReaction>{};
+  for (final r in reactions) {
+    if (r.conversationId.isEmpty || r.emoji.isEmpty) continue;
+    final known = out[r.conversationId];
+    if (known == null || r.createdAt.isAfter(known.createdAt)) {
+      out[r.conversationId] = r;
+    }
+  }
+  return out;
+}
+
+/// La réaction à montrer sur la ligne d'une conversation : seulement si elle est
+/// plus récente que le dernier message (et que la suppression de la ligne).
+MessageReaction? reactionForRow(
+  MessageReaction? reaction, {
+  DateTime? lastMessageAt,
+  DateTime? clearedAt,
+}) {
+  if (reaction == null) return null;
+  for (final t in [lastMessageAt, clearedAt]) {
+    if (t != null && !reaction.createdAt.isAfter(t)) return null;
+  }
+  return reaction;
+}
+
 /// Thin wrapper over `message_reactions`. Failures from a missing table
 /// (migration not applied yet) are swallowed so the rest of chat keeps
 /// working — same stance as [ChatReads].
@@ -104,6 +133,30 @@ abstract final class MessageReactions {
     } catch (e) {
       debugPrint('MessageReactions.fetch failed: $e');
       return const [];
+    }
+  }
+
+  /// Les dernières réactions des AUTRES à mes messages, une par conversation :
+  /// la page Messages dit qui a réagi. Vide si la lecture échoue.
+  static Future<Map<String, MessageReaction>> fetchLatestOnMine(
+    String meId,
+  ) async {
+    if (!isSupabaseReady || meId.isEmpty) return const {};
+    try {
+      final rows = await _client
+          .from('message_reactions')
+          .select()
+          .eq('message_author_id', meId)
+          .neq('user_id', meId)
+          .order('created_at', ascending: false)
+          .limit(200);
+      return latestReactionByConversation([
+        for (final r in rows as List)
+          MessageReaction.fromMap(Map<String, dynamic>.from(r as Map)),
+      ]);
+    } catch (e) {
+      debugPrint('MessageReactions.fetchLatestOnMine failed: $e');
+      return const {};
     }
   }
 

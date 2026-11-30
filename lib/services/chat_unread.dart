@@ -212,9 +212,11 @@ abstract final class ChatUnread {
     final skipBanners = !_reactionsPrimed;
     _reactionsPrimed = true;
     if (skipBanners) return;
+    var fresh = false;
     for (final r in rows) {
       if (r.id.isEmpty || previous.contains(r.id)) continue;
       if (r.userId.isEmpty || r.userId == _meId) continue;
+      fresh = true;
       MessageBanner.offer(MessageBannerIntent(
         conversationId: r.conversationId,
         peerId: r.userId,
@@ -222,6 +224,8 @@ abstract final class ChatUnread {
         preview: AppStrings.t('push_reaction_body', args: {'emoji': r.emoji}),
       ));
     }
+    // La liste Messages se recharge : la ligne remonte et dit qui a réagi.
+    if (fresh) newInbound.value++;
   }
 
   /// Recompte à partir de la dernière photo connue, avec la même règle que
