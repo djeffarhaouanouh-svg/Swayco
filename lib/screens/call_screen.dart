@@ -1510,8 +1510,15 @@ class _CallScreenState extends State<CallScreen> {
   /// éviter. Les moteurs constructeur (ici `com.samsung.SMT`) sont connus pour
   /// router l'audio à leur façon, hors de l'attribut qu'on pose. Forcer
   /// Google quand il est installé élimine cette variable sans toucher au
-  /// reste du pipeline. Non confirmé en conditions réelles : à vérifier au
-  /// prochain test, avec ce même panneau de diagnostic.
+  /// reste du pipeline.
+  ///
+  /// `.timeout(...)` sur `setEngine` : le premier essai (sans lui) est resté
+  /// bloqué — ni la ligne de succès ni celle d'échec n'étaient jamais
+  /// sorties au journal, donc le moteur n'a jamais réellement été changé, et
+  /// le test n'avait rien testé. Même classe de bug que les autres
+  /// `await` bornés de ce fichier (connexion LiveKit, teardown CallKit) :
+  /// un appel de plugin qui ne répond jamais ne doit pas bloquer en
+  /// silence.
   Future<void> _logAndroidTtsEngine() async {
     try {
       final def = await _deviceTts.getDefaultEngine;
@@ -1522,7 +1529,9 @@ class _CallScreenState extends State<CallScreen> {
           all is List &&
           all.contains(_kGoogleTtsEngine)) {
         try {
-          await _deviceTts.setEngine(_kGoogleTtsEngine);
+          await _deviceTts
+              .setEngine(_kGoogleTtsEngine)
+              .timeout(const Duration(seconds: 5));
           DebugOverlay.log('tts engine switched to Google ($def → $_kGoogleTtsEngine)');
         } catch (e) {
           DebugOverlay.log('tts setEngine(Google) failed: $e — stays on $def');
