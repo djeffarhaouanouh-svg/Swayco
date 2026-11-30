@@ -1112,14 +1112,14 @@ class _DiscoverHeader extends StatelessWidget {
               right: 0,
               // Centre un peu sous celui de la boite du logo : les minuscules de
               // « swaycø » pesent vers le bas, le bouton s'aligne sur leur milieu.
-              top: 2,
+              top: 0,
               child: PadTap(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => showPaywallSheet(context, source: 'discover_bar'),
                 child: Sparkles(
                   child: Container(
-                  height: 30,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
                       begin: Alignment.centerLeft,
@@ -1140,15 +1140,15 @@ class _DiscoverHeader extends StatelessWidget {
                     children: const [
                       Icon(
                         Icons.workspace_premium_rounded,
-                        size: 16,
+                        size: 18,
                         color: Colors.white,
                       ),
-                      SizedBox(width: 5),
+                      SizedBox(width: 6),
                       Text(
                         'Pro',
                         style: TextStyle(
                           color: Colors.white,
-                          fontSize: 14,
+                          fontSize: 15,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -1177,7 +1177,7 @@ class _DiscoverHeader extends StatelessWidget {
 /// tout de suite ce qu'on vient d'allumer), puis les autres dans l'ordre du
 /// globe. La bande revient au début à chaque changement.
 /// Diamètre des bulles de la rangée (sans libellé dessous : plus grandes).
-const double _kBubble = 60.0;
+const double _kBubble = 55.0;
 
 /// Où la bande des pays commence : juste après le bouton filtre (16 + 60).
 const double _kRowStart = 80.0;
