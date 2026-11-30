@@ -13,8 +13,10 @@ typedef ProfileVisit = ({String viewerId, DateTime at});
 /// Une personne qui a ouvert mon profil, et quand pour la dernière fois.
 typedef ProfileView = ({RemoteProfile profile, DateTime at});
 
-/// Les réglages des vues : [history] coupé, je n'apparais plus chez les autres
-/// et je ne vois plus les miennes ; [notify], une notification par jour au plus.
+/// Les réglages des vues : [history] coupé, mes visites chez les autres ne
+/// sont plus tracées et je n'en reçois plus de nouvelles — mais celles d'avant
+/// (des deux côtés) restent consultables, pour toujours ; [notify], une
+/// notification par jour au plus.
 typedef ProfileViewSettings = ({bool history, bool notify});
 
 const ProfileViewSettings kDefaultViewSettings = (history: true, notify: false);
@@ -154,7 +156,9 @@ abstract final class ProfileViewsApi {
       // Table des réglages absente : la liste reste lisible.
       debugPrint('profile view settings: $e');
     }
-    if (!mine.history) return ProfileViewsData(settings: mine);
+    // Couper n'arrête que le TRACKING des nouvelles visites (voir la RLS,
+    // migration 0110) : l'écran reste consultable même OFF, figé sur ce qui a
+    // été vu pendant qu'on était ON.
 
     final now = DateTime.now();
     final since = ProfileViewsData.startOf(now, 60).toUtc().toIso8601String();

@@ -112,7 +112,7 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
       body = LoadFailedView(onRetry: _load);
     } else if (data == null) {
       body = Center(child: CircularProgressIndicator(color: SC.accentFg));
-    } else if (!data.settings.history) {
+    } else if (!data.settings.history && data.visits.isEmpty) {
       body = _off();
     } else {
       body = ValueListenableBuilder<bool>(
