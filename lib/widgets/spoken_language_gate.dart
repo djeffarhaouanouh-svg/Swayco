@@ -11,29 +11,26 @@ import 'wheel_picker_sheet.dart';
 /// le dernier choix fait pour un appel. Aucune des deux : un pop-up l'explique,
 /// puis une roue.
 ///
-/// L'appelant ([required] faux) peut renoncer : `null`, et rien ne doit partir.
-/// Celui qui vient de décrocher ([required] vrai) n'a pas d'« Annuler » et
-/// repart toujours avec une langue (celle que la roue proposait, au pire).
+/// Elle peut renoncer : `null`, et rien ne doit partir. (Au décroché, c'est
+/// l'écran d'appel qui demande, une fois dans l'appel.)
 Future<String?> ensureCallLanguage(
   BuildContext context, {
   required String account,
-  bool required = false,
 }) async {
   if (account.trim().isNotEmpty) return account.trim();
   final saved = await UserPrefs.loadCallSpokenLang();
   if (saved.lang.isNotEmpty) return saved.lang;
   final suggested = await resolveSpokenLanguage(preselect: '');
-  if (!context.mounted) return required ? suggested : null;
+  if (!context.mounted) return null;
   Analytics.track('lang_missing_shown');
   final go = await showSwaycoNotice(
     context: context,
     icon: Icons.translate_rounded,
     message: AppStrings.t('call_lang_missing'),
     buttonLabel: AppStrings.t('call_lang_missing_cta'),
-    secondaryLabel: required ? null : AppStrings.t('cancel'),
+    secondaryLabel: AppStrings.t('cancel'),
   );
-  if (!required && go != true) return null;
-  if (!context.mounted) return required ? suggested : null;
+  if (go != true || !context.mounted) return null;
   final langs = callLanguages;
   final start = langs.indexWhere((l) => l.code == suggested);
   final picked = await showWheelPicker(
@@ -43,8 +40,8 @@ Future<String?> ensureCallLanguage(
     labels: [for (final l in langs) '${l.flag}  ${l.label}'],
     initialIndex: start < 0 ? 0 : start,
   );
-  if (picked == null && !required) return null;
-  final code = picked == null ? suggested : langs[picked].code;
+  if (picked == null) return null;
+  final code = langs[picked].code;
   await UserPrefs.saveCallSpokenLang(code, dontAsk: saved.dontAsk);
   return code;
 }
