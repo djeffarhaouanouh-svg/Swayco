@@ -118,6 +118,27 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   late final PageController _pageController =
       PageController(initialPage: NavTab.index.value);
 
+  /// Les 4 onglets, construits UNE SEULE FOIS pour toute la durée de l'écran.
+  ///
+  /// Avant, cette liste était recréée à l'intérieur des `ValueListenableBuilder`
+  /// des pastilles de non-lus (plus bas dans [build]) — donc à CHAQUE fois que
+  /// l'un de ces compteurs changeait, pas seulement au changement d'onglet.
+  /// Or arriver sur Messages marque justement la conversation comme lue, ce
+  /// qui fait changer `ChatUnread.count`, ce qui reconstruisait toute la
+  /// liste des pages — l'écran qu'on venait d'ouvrir redémarrait de zéro.
+  /// Bug signalé le 2026-11-30 : « la page Messages se relance dès qu'on va
+  /// dessus ».
+  ///
+  /// Ces 4 écrans ne dépendent que de [widget.translation] (stable pour toute
+  /// la durée de vie de cet État) : aucune raison qu'ils soient recréés pour
+  /// un compteur de badge qui ne les concerne pas.
+  late final List<Widget> _pages = [
+    ChatScreen(translation: widget.translation),
+    const DiscoverScreen(),
+    const FriendRequestsScreen(),
+    const ProfileScreen(),
+  ];
+
   /// Select a tab: update the shared index. Unread badges clear when the
   /// matching *content* is actually read (a thread opened, Demandes seen),
   /// not merely because the tab was tapped — landing on Messages with 17
@@ -792,170 +813,184 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
       child: Scaffold(
       backgroundColor: SC.tabBg,
       extendBody: true,
-      body: ValueListenableBuilder<int>(
-        valueListenable: NavTab.index,
-        builder: (context, index, _) => ValueListenableBuilder<int>(
-          valueListenable: ChatUnread.count,
-          builder: (context, unread, _) => ValueListenableBuilder<int>(
-            valueListenable: FriendRequestUnread.count,
-            builder: (context, pending, _) => ValueListenableBuilder<int>(
-              valueListenable: ReceivedActivityUnread.count,
-              builder: (context, activity, _) {
-                final pages = <Widget>[
-                  ChatScreen(translation: widget.translation),
-                  const DiscoverScreen(),
-                  const FriendRequestsScreen(),
-                  const ProfileScreen(),
-                ];
-                return Stack(
-                  children: [
-                    // Swipe horizontally between tabs (Snapchat-style). Each
-                    // page is kept alive so its state (scroll position, the
-                    // Discover deck, subscriptions) survives a swipe away,
-                    // exactly like the old IndexedStack.
-                    PageView(
-                      controller: _pageController,
-                      onPageChanged: _selectTab,
-                      physics: const NeverScrollableScrollPhysics(),
-                      children: [
-                        for (final p in pages) _KeepAlivePage(child: p),
-                      ],
-                    ),
-                    // Barre rangée par le défilement / une carte : un tap
-                    // n'importe où la rappelle (sans bloquer ce qu'il touche).
-                    Positioned.fill(
-                      child: ValueListenableBuilder<bool>(
-                        valueListenable: NavChrome.autoHidden,
-                        builder: (context, auto, _) => auto
-                            ? const NavTapRestore()
-                            : const SizedBox.shrink(),
-                      ),
-                    ),
-                    Positioned(
-                      left: GlassNavBar.floatSide,
-                      right: GlassNavBar.floatSide,
-                      bottom: MediaQuery.paddingOf(context).bottom +
-                          GlassNavBar.floatBottom,
-                      // A page can ask for the bottom of the screen (the
-                      // Discover info panel does): the bar slides out below.
-                      child: ValueListenableBuilder<bool>(
-                        valueListenable: NavChrome.hidden,
-                        builder: (context, hidden, child) {
-                          // Rangée par le défilement / le glisser d'une carte :
-                          // un peu plus lent que le panneau d'infos. « Réduire
-                          // les animations » : instantané.
-                          final auto = NavChrome.autoHidden.value;
-                          final still = MediaQuery.disableAnimationsOf(context);
-                          final slideMs = auto ? 420 : 260;
-                          return IgnorePointer(
-                            ignoring: hidden,
-                            child: AnimatedSlide(
-                              offset:
-                                  hidden ? const Offset(0, 1.8) : Offset.zero,
-                              duration: still
-                                  ? Duration.zero
-                                  : Duration(milliseconds: slideMs),
-                              curve: Curves.easeOutCubic,
-                              // Rangée par le défilement : elle se RESSERRE de
-                              // 45 % en descendant (largeur et icônes à 55 %,
-                              // ancrée en bas au centre) et se rouvre à 100 %
-                              // en remontant. Pas pour le panneau d'infos de
-                              // Discover (autoHidden faux) : elle y glisse comme
-                              // avant.
-                              child: AnimatedScale(
-                                scale: auto && hidden ? 0.55 : 1.0,
-                                alignment: Alignment.bottomCenter,
+      body: Builder(
+        builder: (context) {
+          return Stack(
+            children: [
+              // Swipe horizontally between tabs (Snapchat-style). Each page
+              // is kept alive so its state (scroll position, the Discover
+              // deck, subscriptions) survives a swipe away, exactly like the
+              // old IndexedStack.
+              //
+              // `_pages` est un champ construit UNE FOIS (voir sa doc) : ni ce
+              // PageView ni les pages elles-mêmes ne dépendent plus des
+              // compteurs de badges ci-dessous — c'est précisément ce qui
+              // empêchait Messages de redémarrer à chaque arrivée.
+              PageView(
+                controller: _pageController,
+                onPageChanged: _selectTab,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (final p in _pages) _KeepAlivePage(child: p),
+                ],
+              ),
+              // Barre rangée par le défilement / une carte : un tap
+              // n'importe où la rappelle (sans bloquer ce qu'il touche).
+              Positioned.fill(
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: NavChrome.autoHidden,
+                  builder: (context, auto, _) => auto
+                      ? const NavTapRestore()
+                      : const SizedBox.shrink(),
+                ),
+              ),
+              Positioned(
+                left: GlassNavBar.floatSide,
+                right: GlassNavBar.floatSide,
+                bottom: MediaQuery.paddingOf(context).bottom +
+                    GlassNavBar.floatBottom,
+                // A page can ask for the bottom of the screen (the Discover
+                // info panel does): the bar slides out below.
+                //
+                // Les 4 ValueListenableBuilder qui suivent (onglet + 3
+                // compteurs de badges) ne portent plus QUE sur cette barre —
+                // avant, ils enveloppaient tout le Stack ci-dessus, donc
+                // reconstruisaient le PageView (et redémarraient l'écran
+                // actif) à chaque changement de badge. Signalé le
+                // 2026-11-30 : « la page Messages se relance dès qu'on va
+                // dessus » — arriver sur Messages marque la conversation lue,
+                // ce qui changeait `ChatUnread.count`, ce qui reconstruisait
+                // tout.
+                child: ValueListenableBuilder<int>(
+                  valueListenable: NavTab.index,
+                  builder: (context, index, _) => ValueListenableBuilder<int>(
+                    valueListenable: ChatUnread.count,
+                    builder: (context, unread, _) => ValueListenableBuilder<int>(
+                      valueListenable: FriendRequestUnread.count,
+                      builder: (context, pending, _) => ValueListenableBuilder<int>(
+                        valueListenable: ReceivedActivityUnread.count,
+                        builder: (context, activity, _) => ValueListenableBuilder<bool>(
+                          valueListenable: NavChrome.hidden,
+                          builder: (context, hidden, child) {
+                            // Rangée par le défilement / le glisser d'une
+                            // carte : un peu plus lent que le panneau
+                            // d'infos. « Réduire les animations » :
+                            // instantané.
+                            final auto = NavChrome.autoHidden.value;
+                            final still =
+                                MediaQuery.disableAnimationsOf(context);
+                            final slideMs = auto ? 420 : 260;
+                            return IgnorePointer(
+                              ignoring: hidden,
+                              child: AnimatedSlide(
+                                offset: hidden
+                                    ? const Offset(0, 1.8)
+                                    : Offset.zero,
                                 duration: still
                                     ? Duration.zero
                                     : Duration(milliseconds: slideMs),
                                 curve: Curves.easeOutCubic,
-                                child: AnimatedOpacity(
-                                  opacity: hidden ? 0 : 1,
+                                // Rangée par le défilement : elle se
+                                // RESSERRE de 45 % en descendant (largeur et
+                                // icônes à 55 %, ancrée en bas au centre) et
+                                // se rouvre à 100 % en remontant. Pas pour le
+                                // panneau d'infos de Discover (autoHidden
+                                // faux) : elle y glisse comme avant.
+                                child: AnimatedScale(
+                                  scale: auto && hidden ? 0.55 : 1.0,
+                                  alignment: Alignment.bottomCenter,
                                   duration: still
                                       ? Duration.zero
-                                      : Duration(
-                                          milliseconds: auto ? 300 : 200,
-                                        ),
-                                  child: child,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                        // Rebuild on every pager tick so the highlight pill
-                        // glides with the swipe instead of snapping at the end.
-                        child: AnimatedBuilder(
-                          animation: _pageController,
-                          builder: (context, _) {
-                            final frac = _pageController.hasClients
-                                ? (_pageController.page ?? index.toDouble())
-                                : index.toDouble();
-                            return GlassNavBar(
-                              selected: index,
-                              selectedFraction: frac,
-                              unreadChat: unread,
-                              unreadRequests: pending + activity,
-                              onSelect: _selectTab,
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                    // La poignée que laisse la barre rangée par le défilement :
-                    // un tap (ou un glissement vers le haut) la rappelle tout de
-                    // suite. Absente quand c'est le panneau d'infos de Discover
-                    // qui l'a cachée.
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      height: NavChrome.handleZone,
-                      child: ValueListenableBuilder<bool>(
-                        valueListenable: NavChrome.autoHidden,
-                        builder: (context, auto, _) => IgnorePointer(
-                          ignoring: !auto,
-                          child: AnimatedOpacity(
-                            opacity: auto ? 1 : 0,
-                            duration: MediaQuery.disableAnimationsOf(context)
-                                ? Duration.zero
-                                : const Duration(milliseconds: 250),
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: NavChrome.show,
-                              onVerticalDragEnd: (d) {
-                                if ((d.primaryVelocity ?? 0) < -150) {
-                                  NavChrome.show();
-                                }
-                              },
-                              child: Align(
-                                alignment: const Alignment(0, 0.45),
-                                child: Container(
-                                  width: 44,
-                                  height: 5,
-                                  decoration: BoxDecoration(
-                                    color: SC.light
-                                        ? SC.brandBlueDeep
-                                            .withValues(alpha: 0.35)
-                                        : Colors.white.withValues(alpha: 0.55),
-                                    borderRadius: BorderRadius.circular(99),
+                                      : Duration(milliseconds: slideMs),
+                                  curve: Curves.easeOutCubic,
+                                  child: AnimatedOpacity(
+                                    opacity: hidden ? 0 : 1,
+                                    duration: still
+                                        ? Duration.zero
+                                        : Duration(
+                                            milliseconds: auto ? 300 : 200,
+                                          ),
+                                    child: child,
                                   ),
                                 ),
                               ),
+                            );
+                          },
+                          // Rebuild on every pager tick so the highlight pill
+                          // glides with the swipe instead of snapping at the
+                          // end.
+                          child: AnimatedBuilder(
+                            animation: _pageController,
+                            builder: (context, _) {
+                              final frac = _pageController.hasClients
+                                  ? (_pageController.page ?? index.toDouble())
+                                  : index.toDouble();
+                              return GlassNavBar(
+                                selected: index,
+                                selectedFraction: frac,
+                                unreadChat: unread,
+                                unreadRequests: pending + activity,
+                                onSelect: _selectTab,
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // La poignée que laisse la barre rangée par le défilement : un
+              // tap (ou un glissement vers le haut) la rappelle tout de
+              // suite. Absente quand c'est le panneau d'infos de Discover qui
+              // l'a cachée.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: NavChrome.handleZone,
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: NavChrome.autoHidden,
+                  builder: (context, auto, _) => IgnorePointer(
+                    ignoring: !auto,
+                    child: AnimatedOpacity(
+                      opacity: auto ? 1 : 0,
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 250),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: NavChrome.show,
+                        onVerticalDragEnd: (d) {
+                          if ((d.primaryVelocity ?? 0) < -150) {
+                            NavChrome.show();
+                          }
+                        },
+                        child: Align(
+                          alignment: const Alignment(0, 0.45),
+                          child: Container(
+                            width: 44,
+                            height: 5,
+                            decoration: BoxDecoration(
+                              color: SC.light
+                                  ? SC.brandBlueDeep.withValues(alpha: 0.35)
+                                  : Colors.white.withValues(alpha: 0.55),
+                              borderRadius: BorderRadius.circular(99),
                             ),
                           ),
                         ),
                       ),
                     ),
-                    // « Pas de connexion » : plein écran, par-dessus tout, quand
-                    // il n'y a aucun réseau depuis plus de 2 s. Un appel est une
-                    // route poussée au-dessus : il n'est jamais touché.
-                    const Positioned.fill(child: OfflineOverlay()),
-                  ],
-                );
-              },
-            ),
-          ),
-        ),
+                  ),
+                ),
+              ),
+              // « Pas de connexion » : plein écran, par-dessus tout, quand il
+              // n'y a aucun réseau depuis plus de 2 s. Un appel est une route
+              // poussée au-dessus : il n'est jamais touché.
+              const Positioned.fill(child: OfflineOverlay()),
+            ],
+          );
+        },
       ),
     ),
     );

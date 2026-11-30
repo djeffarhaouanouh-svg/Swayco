@@ -185,6 +185,19 @@ class _CallScreenState extends State<CallScreen> {
   RemoteProfile? _peerProfile;
   Duration? _finalDuration;
 
+  /// La carte de fin d'appel se ferme toute seule après ce délai — sans ça
+  /// l'utilisateur reste bloqué dessus s'il ne pense pas à taper la croix.
+  /// Annulé dans [dispose] : un `pop()` manuel plus tôt (croix, bouton
+  /// retour) détruit déjà l'écran avant qu'il ne se déclenche.
+  static const Duration _kEndedAutoCloseAfter = Duration(seconds: 7);
+  Timer? _endedAutoCloseTimer;
+
+  /// Panneau de diagnostic (voir [DebugOverlay.showOnScreenInRelease]),
+  /// inséré après la première frame dans [initState] et retiré dans
+  /// [dispose] — jamais laissé pendre sur l'Overlay après avoir quitté
+  /// l'écran.
+  OverlayEntry? _debugOverlayEntry;
+
   /// Wraps the shareable part of the summary card so it can be captured to a
   /// PNG and shared ("partager la page").
   final GlobalKey _shareCardKey = GlobalKey();
@@ -1324,7 +1337,12 @@ class _CallScreenState extends State<CallScreen> {
       }
       await Future<void>.delayed(_kVoiceLoadGap);
       if (!mounted) return;
-      return _loadDeviceVoiceLangs(attempt: attempt + 1);
+      // `await` : sans lui, le `finally` ci-dessous s'exécute dès que la
+      // tentative suivante est PLANIFIÉE, pas quand elle est finie. Le verrou
+      // `_loadingVoiceLangs` était donc relâché alors que la chaîne de
+      // réessais tournait encore, et un second chargement pouvait démarrer en
+      // parallèle. Signalé par un lint apparu en Flutter 3.47.
+      return await _loadDeviceVoiceLangs(attempt: attempt + 1);
     } finally {
       if (attempt == 1) _loadingVoiceLangs = false;
     }
@@ -1470,7 +1488,13 @@ class _CallScreenState extends State<CallScreen> {
         _deviceVoiceTags.values.first;
   }
 
-  /// QUEL moteur de synthèse répond, et lesquels sont installés.
+  /// Identifiant du moteur Google — c'est l'engin de référence Android, celui
+  /// que l'astuce de routage d'appel ([_applyAndroidTtsRouting],
+  /// `USAGE_ASSISTANCE_NAVIGATION_GUIDANCE`) a toujours ciblé.
+  static const String _kGoogleTtsEngine = 'com.google.android.tts';
+
+  /// QUEL moteur de synthèse répond, et lesquels sont installés — et bascule
+  /// sur celui de Google s'il existe et que ce n'est pas déjà lui.
   ///
   /// Android en accepte plusieurs, et celui par défaut n'est pas forcément le
   /// mieux fourni : un moteur constructeur à sept langues peut être devant
@@ -1478,12 +1502,41 @@ class _CallScreenState extends State<CallScreen> {
   /// « pas de voix pour l'anglais » ne disait pas s'il fallait installer une
   /// voix ou changer de moteur. Android seulement, la méthode n'existe pas
   /// ailleurs.
+  ///
+  /// EXPÉRIMENTAL, ajouté le 2026-11-30 : un test sur appareil Samsung a
+  /// montré `speak()` qui annonce un succès (`speak done`, bon volume) sans
+  /// qu'aucun son ne sorte pendant l'appel — exactement le symptôme que
+  /// [_applyAndroidTtsRouting] documente, mais qu'elle ne suffit plus à
+  /// éviter. Les moteurs constructeur (ici `com.samsung.SMT`) sont connus pour
+  /// router l'audio à leur façon, hors de l'attribut qu'on pose. Forcer
+  /// Google quand il est installé élimine cette variable sans toucher au
+  /// reste du pipeline.
+  ///
+  /// `.timeout(...)` sur `setEngine` : le premier essai (sans lui) est resté
+  /// bloqué — ni la ligne de succès ni celle d'échec n'étaient jamais
+  /// sorties au journal, donc le moteur n'a jamais réellement été changé, et
+  /// le test n'avait rien testé. Même classe de bug que les autres
+  /// `await` bornés de ce fichier (connexion LiveKit, teardown CallKit) :
+  /// un appel de plugin qui ne répond jamais ne doit pas bloquer en
+  /// silence.
   Future<void> _logAndroidTtsEngine() async {
     try {
       final def = await _deviceTts.getDefaultEngine;
       final all = await _deviceTts.getEngines;
       final list = all is List ? all.join(", ") : '$all';
       DebugOverlay.log('tts engine=$def — installés: $list');
+      if (def != _kGoogleTtsEngine &&
+          all is List &&
+          all.contains(_kGoogleTtsEngine)) {
+        try {
+          await _deviceTts
+              .setEngine(_kGoogleTtsEngine)
+              .timeout(const Duration(seconds: 5));
+          DebugOverlay.log('tts engine switched to Google ($def → $_kGoogleTtsEngine)');
+        } catch (e) {
+          DebugOverlay.log('tts setEngine(Google) failed: $e — stays on $def');
+        }
+      }
     } catch (e) {
       DebugOverlay.log('tts engine: lecture impossible ($e)');
     }
@@ -1907,6 +1960,26 @@ class _CallScreenState extends State<CallScreen> {
       // that used to skip it.
       _ringTimeout = Timer(const Duration(seconds: 25), _onRingTimeout);
     }
+    // Panneau de diagnostic (DebugOverlay.showOnScreenInRelease) — via un
+    // OverlayEntry indépendant plutôt qu'un enfant de plus dans le Stack
+    // principal de cet écran, pour ne risquer aucune casse dans son
+    // imbrication existante. Posé après la première frame (l'Overlay de la
+    // route n'est pas garanti prêt dès initState), retiré dans dispose().
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _debugOverlayEntry != null) return;
+      final overlay = Overlay.maybeOf(context, rootOverlay: true);
+      if (overlay == null) return;
+      _debugOverlayEntry = OverlayEntry(
+        builder: (_) => const Align(
+          alignment: Alignment.topCenter,
+          child: Padding(
+            padding: EdgeInsets.only(top: 4, left: 8, right: 8),
+            child: DebugOverlayPanel(),
+          ),
+        ),
+      );
+      overlay.insert(_debugOverlayEntry!);
+    });
   }
 
   /// Ring window elapsed with no one joining — the callee declined (and the
@@ -2999,6 +3072,10 @@ class _CallScreenState extends State<CallScreen> {
       _releaseCallSignal();
       setState(() => _ended = true);
       unawaited(_prepareEndedCard());
+      _endedAutoCloseTimer?.cancel();
+      _endedAutoCloseTimer = Timer(_kEndedAutoCloseAfter, () {
+        if (mounted) Navigator.of(context).pop();
+      });
       return;
     }
     if (mounted) Navigator.of(context).pop();
@@ -3525,6 +3602,9 @@ class _CallScreenState extends State<CallScreen> {
     _chatFocus.dispose();
     _splashTimer?.cancel();
     _ringTimeout?.cancel();
+    _endedAutoCloseTimer?.cancel();
+    _debugOverlayEntry?.remove();
+    _debugOverlayEntry = null;
     // call_ended is emitted here, not in _hangUp(), because dispose()
     // runs on every exit path (hang-up, peer-left auto-hangup, system
     // back) â€” so the call is counted exactly once with its duration.
@@ -3990,9 +4070,9 @@ class _CallScreenState extends State<CallScreen> {
 
     if (_connectError != null) {
       return Scaffold(
-        backgroundColor: SC.dBg,
+        backgroundColor: Colors.black,
         appBar: AppBar(
-          backgroundColor: SC.dBg,
+          backgroundColor: Colors.black,
           foregroundColor: SC.dTextPrimary,
           title: Text(AppStrings.t('call_could_not_join')),
           leading: IconButton(
@@ -4066,11 +4146,19 @@ class _CallScreenState extends State<CallScreen> {
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light.copyWith(
           statusBarColor: Colors.transparent,
-          systemNavigationBarColor: SC.dBg,
+          // `SC.dBg` (#0A0F1C) a un ton navy visible contre le NOIR PUR du
+          // reste de l'écran d'appel (vidéo, incrustations caméra coupée) —
+          // signalé par une capture d'écran du 2026-11-30 : deux bandes bleu
+          // nuit, une en haut (derrière l'heure/la batterie), une en bas
+          // (derrière la barre système), le milieu de l'écran restant noir.
+          // Changé ici uniquement : `SC.dBg` reste utilisé ailleurs dans
+          // l'app (14 fichiers), ce n'est pas à cet écran de le redéfinir
+          // globalement.
+          systemNavigationBarColor: Colors.black,
           systemNavigationBarIconBrightness: Brightness.light,
         ),
         child: Scaffold(
-          backgroundColor: SC.dBg,
+          backgroundColor: Colors.black,
           // Don't shrink the video when the keyboard opens — keep it full
           // screen; only the chat composer lifts above the keyboard (it adds
           // viewInsets.bottom itself).

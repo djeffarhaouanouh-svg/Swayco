@@ -3,14 +3,20 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
+// La configuration de session audio de livekit_client 2.14 est publiée comme
+// `@experimental` : l'API peut bouger d'une version à l'autre. On l'assume en
+// connaissance de cause, parce qu'il n'existe aucune autre façon d'imposer
+// `mixWithOthers` sur iOS — sans lui la voix de traduction est muette pendant
+// un appel. Ce `ignore_for_file` est donc volontairement étroit : ce fichier
+// est le seul du projet à toucher cette API, et c'est ici qu'il faudra
+// repasser si une future version la renomme.
+//
+// (Les deux `implementation_imports` d'avant — native_audio.dart et
+// audio_management.dart — ont disparu avec le callback global
+// `onConfigureNativeAudio` qu'ils servaient : tout est désormais exporté par
+// le barrel public.)
+// ignore_for_file: experimental_member_use
 import 'package:livekit_client/livekit_client.dart';
-// Not re-exported by livekit's barrel, but we need them to make LiveKit's own
-// iOS audio-session config use mixWithOthers too (it otherwise overrides the
-// AppDelegate's mix config when the call connects).
-// ignore: implementation_imports
-import 'package:livekit_client/src/support/native_audio.dart';
-// ignore: implementation_imports
-import 'package:livekit_client/src/track/audio_management.dart';
 
 import '../swayco/realtime_translation_port.dart';
 import 'livekit_web_audio.dart';
@@ -94,23 +100,67 @@ class AudioController extends ChangeNotifier {
   /// l'écouteur.
   Future<void> bind(Room room, {bool video = false}) async {
     _room = room;
-    // Make LiveKit's own iOS audio-session config use mixWithOthers too, so it
-    // doesn't override the AppDelegate's mix config when the call connects.
-    // BOTH configurators must agree for iOS to actually mix the two WebRTC
-    // flows (LiveKit original + the live engine translation) instead of silencing one.
-    if (!kIsWeb) {
-      onConfigureNativeAudio = (AudioTrackState state) async {
-        final base = await defaultNativeAudioConfigurationFunc(state);
-        if (base.appleAudioCategory == AppleAudioCategory.soloAmbient) {
-          return base; // mixWithOthers is invalid for soloAmbient
-        }
-        return base.copyWith(
-          appleAudioCategoryOptions: {
-            ...?base.appleAudioCategoryOptions,
-            AppleAudioCategoryOption.mixWithOthers,
-          },
-        );
-      };
+    // ⚠️ iOS : NE PLUS TOUCHER À LA SESSION AUDIO NATIVE. Historique complet,
+    // à lire avant de retenter quoi que ce soit ici :
+    //
+    //   1. livekit_client 2.7.0 forçait `mixWithOthers` sur iOS via le
+    //      callback global `onConfigureNativeAudio`, pour que la voix de
+    //      traduction ne soit pas coupée par la session audio de LiveKit.
+    //   2. La 2.14 a supprimé ce callback. Le remplacement documenté,
+    //      `AudioManager.setAudioSessionOptions`, fait basculer LiveKit en
+    //      mode MANUEL — la doc du SDK le dit noir sur blanc : « LiveKit
+    //      stops managing the session from room, connect, and engine
+    //      lifecycle, and the app owns it from here. » Posé dans `bind()`
+    //      avec une config `playAndRecord` + `mixWithOthers`, testé le
+    //      2026-11-29 : RÉGRESSION BIEN PLUS GRAVE que celle qu'on voulait
+    //      corriger — plus personne ne s'entendait dans AUCUN sens (ni la
+    //      voix brute, ni la traduction), alors que la réception seule
+    //      fonctionnait. Cause probable : passer en mode manuel retire à
+    //      LiveKit l'activation automatique de la session au bon moment
+    //      (connexion, démarrage du moteur), et rien ici ne la refait à sa
+    //      place.
+    //   3. Revert : plus aucun appel à `setAudioSessionOptions` sur iOS.
+    //      LiveKit reste en mode AUTOMATIQUE, son comportement d'origine de
+    //      la 2.14 (`ResolvedAudioSessionPolicy.appleConfiguration`, sans
+    //      `mixWithOthers` — elle ignore toute config qu'on lui donne tant
+    //      qu'on reste en automatique). Conséquence ACCEPTÉE : la voix de
+    //      traduction peut redevenir muette sur iPhone, comme avant que la
+    //      correction 2.7.0 n'existe. C'est un mal connu et ancien, pas une
+    //      régression nouvelle — préférable à des appels qui ne marchent
+    //      plus du tout.
+    //
+    // Pour y revenir un jour : il faudra reproduire ce que l'automatique
+    // fait tout seul (activer/désactiver la session au bon moment du cycle
+    // de vie de la salle), pas seulement poser la config une fois dans
+    // `bind()`. À faire sur un vrai appareil, jamais à l'aveugle (voir
+    // CLAUDE.md, « Call audio: don't tinker »).
+    //
+    // ── Android : ne pas accaparer le focus audio ────────────────────────
+    //
+    // RÉGRESSION RÉELLE constatée le 2026-11-29 : la 2.14 prend
+    // automatiquement le focus audio Android en continu pendant l'appel
+    // (`AndroidAudioSessionConfiguration.communication` par défaut porte
+    // `manageAudioFocus: true`, `focusMode: gain` — lu dans
+    // audio_session.dart du SDK). Fonctionnalité NOUVELLE de la 2.14
+    // (changelog : « Automatically configure audio mode for Android ») ;
+    // 2.7.0 ne gérait pas le focus audio Android tout seul. Conséquence : le
+    // message de traduction arrivait bien (le canal de données n'est pas
+    // concerné par le focus audio), mais AUCUN son n'en sortait — le moteur
+    // de synthèse vocale Android (flutter_tts, sur son propre flux) ne
+    // pouvait plus jamais obtenir le focus pour parler.
+    //
+    // Contrairement à iOS ci-dessus, poser cette config pour Android N'A PAS
+    // montré la même casse lors du test qui a révélé le problème ci-dessus
+    // (seul le texte sans audio manquait, pas l'appel entier) — gardé pour
+    // cette seule plateforme, pas pour iOS.
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      await AudioManager.instance.setAudioSessionOptions(
+        AudioSessionOptions.communication(
+          android: AndroidAudioSessionConfiguration.communication.copyWith(
+            manageAudioFocus: const ValueOrAbsent.value(false),
+          ),
+        ),
+      );
     }
     _prefs = await UserPrefs.loadAudio();
     // Chaque appel démarre pareil : TOUS les volumes au maximum, quoi qu'on ait

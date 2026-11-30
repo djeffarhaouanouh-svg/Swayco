@@ -129,7 +129,10 @@ abstract final class BlockApi {
           .where((id) => id.isNotEmpty)
           .toList(growable: false);
       if (ids.isEmpty) return const [];
-      return ProfileApi.fetchByIds(ids);
+      // `await` obligatoire : sans lui la Future est rendue AVANT d'être
+      // résolue, donc un échec réseau dans fetchByIds échappe au catch
+      // ci-dessous et remonte à l'appelant au lieu de rendre une liste vide.
+      return await ProfileApi.fetchByIds(ids);
     } catch (e) {
       debugPrint('BlockApi.fetchMyBlockedProfiles failed: $e');
       return const [];

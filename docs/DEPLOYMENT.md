@@ -49,19 +49,23 @@ ne le signale. Il est maintenant versionné dans
 Règle générale : si un build local marche et que le build CI échoue
 bizarrement, la première question est « ce fichier est-il suivi par git ? ».
 
-### Le SDK 3.41.2, jamais le 3.47
+### Un seul SDK : 3.47.1
 
-`flutter analyze` et `flutter run` de la machine utilisent le 3.47 global et
-acceptent sans broncher une API trop récente. Elle ne casse qu'au build de
-release, c'est-à-dire au pire moment. Un cas réel : `onReorderItem` sur
-`ReorderableListView` (Flutter ≥ 3.47) a fait échouer Android **et** iOS en
-pleine release.
-
-Vérifier avant de pousser :
+Machine de dev, CI et builds de release tournent sur la même version. Ce qu'on
+analyse est donc ce qu'on publie, et le piège d'avant — une API trop récente
+acceptée par le SDK local puis refusée au build de release, au pire moment —
+n'existe plus.
 
 ```bash
-../flutter-3.41.2/bin/flutter analyze lib/le_fichier_touche.dart
+flutter analyze
+flutter test
 ```
+
+Le projet était épinglé en 3.41.2 parce que `livekit_client 2.7.0` ne
+compilait pas sur Dart 3.13. `livekit_client 2.14.0` (avec
+`flutter_webrtc 1.6.3`) lève ce blocage. **Ces deux-là sont épinglés à
+l'exact dans `pubspec.yaml`** : ils portent l'audio d'appel, on ne les laisse
+pas glisser tout seuls.
 
 ### Chaque module backend a besoin de sa ligne `COPY`
 
@@ -74,29 +78,20 @@ n'a l'air cassé.
 Le job CI `dockerfile-covers-backend` attrape l'oubli désormais. Il reste à
 ajouter la ligne à la main.
 
-### `pubspec.lock` ne verrouille pas pour le SDK des releases
+### `pubspec.lock` verrouille de nouveau — corrigé
 
-Constaté pendant l'audit : le `pubspec.lock` du dépôt a été écrit par le
-**3.47**, alors que les releases se construisent en **3.41.2**. À chaque
-`flutter test` ou `flutter build` avec le 3.41.2, le fichier est **re-résolu** —
-il ajoute `flutter_secure_storage` et rétrograde un paquet de `0.7.2` à
-`0.6.7`. Vérifié en le restaurant trois fois de suite : il se modifie chaque
-fois.
+Pendant l'audit, le `pubspec.lock` du dépôt avait été écrit par le **3.47**
+alors que les releases se construisaient en **3.41.2** : chaque build le
+re-résolvait sur place. Le verrou ne verrouillait donc rien pour la cible qui
+comptait, et deux builds à deux dates pouvaient embarquer des versions
+différentes sans qu'aucun commit ne le montre.
 
-Conséquence : **le verrou ne verrouille rien pour la cible qui compte.** Les
-builds de release et la CI partent d'une résolution faite sur place, pas de
-celle du dépôt. Deux builds à deux dates peuvent donc embarquer des versions
-différentes sans qu'aucun commit ne le montre, et une résolution qui échouerait
-un jour casserait la CI sans qu'un seul fichier n'ait changé.
+**Réglé par la montée en 3.47.1** : un seul SDK, donc une seule résolution. Le
+`pubspec.lock` du dépôt est désormais celui que la CI et les builds de release
+utilisent réellement.
 
-Ce n'est pas corrigé ici, parce que régénérer le lock avec le 3.41.2 change les
-versions réellement embarquées — donc potentiellement l'audio d'appel, qui est
-la partie la plus fragile du projet. À faire à froid, sur une branche, avec un
-appel testé dans les deux sens, comme la montée de `livekit_client`.
-
-En attendant : **ne pas commiter les modifications de `pubspec.lock`** qui
-apparaissent après un run en 3.41.2. Ce sont du bruit d'outillage, pas une
-décision.
+Il doit être **commité** à chaque changement de dépendance — ce n'est plus du
+bruit d'outillage, c'est la liste exacte de ce qui part en production.
 
 ### Le numéro de build
 
