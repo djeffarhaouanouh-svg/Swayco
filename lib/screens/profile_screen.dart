@@ -59,6 +59,7 @@ import '../widgets/swayco_animations.dart';
 import '../widgets/swayco_dialog.dart';
 import '../widgets/swayco_popups_extra.dart';
 import '../widgets/wheel_picker_sheet.dart';
+import '../widgets/boost_button.dart';
 import '../widgets/pro_banner.dart';
 import 'chat_thread_screen.dart';
 import 'photo_crop_screen.dart';
@@ -241,6 +242,21 @@ class _ProfileScreenState extends State<ProfileScreen>
       _peerLikedMe = rel?.peerLikedMe ?? false;
       _loading = false;
     });
+  }
+
+  /// The backend credits a Boost from the RevenueCat webhook, a few seconds
+  /// after the store sheet closes: poll my row until boosted_until shows up.
+  Future<void> _awaitBoostCredit() async {
+    for (var i = 0; i < 10; i++) {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (!mounted) return;
+      final me = await ProfileApi.fetchById(_deviceId);
+      if (!mounted) return;
+      if (me != null && me.isBoosted) {
+        setState(() => _remote = me);
+        return;
+      }
+    }
   }
 
   Future<void> _unmatchPeer() async {
@@ -1276,6 +1292,15 @@ class _ProfileScreenState extends State<ProfileScreen>
           ],
         ),
         children: [
+          // « Booster mon profil » en tête du panneau : ouvre le paywall Boost.
+          section(
+            BoostButton(
+              boostedUntil: remote?.boostedUntil,
+              onPurchased: _awaitBoostCredit,
+              hero: true,
+            ),
+            top: 0,
+          ),
           section(
             ProfileViewsCard(
               onOpen: () => Navigator.of(context).push<void>(
