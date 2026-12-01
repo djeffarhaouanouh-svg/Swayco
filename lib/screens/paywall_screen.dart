@@ -37,7 +37,8 @@ Future<void> _pushPaywall(BuildContext context, Widget screen) {
   );
 }
 
-/// Le paywall simple « Swayco Pro ». Jamais ouvert à qui est déjà Pro.
+/// Le paywall simple « Swayco Pro ». Un compte déjà Pro peut l'ouvrir aussi :
+/// le bouton « Pro » de Discover et « Mon abonnement » ne restent jamais muets.
 ///
 /// [source] : d'où on l'ouvre (`discover_bar`, `settings`, la limite des
 /// nouvelles personnes…). Il part dans l'événement `paywall_vue`, pour savoir
@@ -45,9 +46,8 @@ Future<void> _pushPaywall(BuildContext context, Widget screen) {
 Future<void> showPaywallSheet(
   BuildContext context, {
   String source = 'unknown',
-}) async {
-  if (RevenueCat.proActive.value) return;
-  await _pushPaywall(context, _SimplePaywall(source: source));
+}) {
+  return _pushPaywall(context, _SimplePaywall(source: source));
 }
 
 /// L'aperçu de mon profil, Gratuit / Pro (depuis le profil).

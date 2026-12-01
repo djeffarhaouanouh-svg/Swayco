@@ -76,11 +76,11 @@ void main() {
     }
   }
 
-  testWidgets('déjà Pro : les écrans d’abonnement ne s’ouvrent pas',
+  testWidgets('déjà Pro : le bouton Pro ouvre quand même l’écran',
       (tester) async {
     RevenueCat.proActive.value = true;
     await open(tester, (c) => showPaywallSheet(c, source: 'test'));
-    expect(find.byType(PaywallFrame), findsNothing);
+    expect(find.byType(PaywallFrame), findsOneWidget);
   });
 
   testWidgets('l’aperçu : la bascule change les lignes', (tester) async {
