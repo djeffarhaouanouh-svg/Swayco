@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/blank_photo.dart';
 import '../widgets/failure_sheet.dart';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -559,6 +560,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         maxEdge: 1600,
       );
       if (cropped == null || !mounted) return;
+      // Dit tout de suite : à la fin de l'inscription il serait trop tard.
+      final blank = await isBlankPhoto(cropped);
+      if (!mounted) return;
+      if (blank) {
+        showUploadFailedSheet(context,
+            error: const BlankPhotoException(),
+            photoBytes: cropped,
+            onRetry: _pickPhoto,
+            onPickOther: _pickPhoto);
+        return;
+      }
       HapticFeedback.selectionClick();
       SwaycoSounds.play(SwSound.photoAdded);
       setState(() => _photoBytes = cropped);

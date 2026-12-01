@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'blank_photo.dart';
 import 'account_guard.dart';
 import 'auth_service.dart';
 import 'discover_mix.dart';
@@ -752,6 +753,7 @@ abstract final class ProfileApi {
     }
     if (deviceId.isEmpty) throw ArgumentError('deviceId vide');
     if (bytes.isEmpty) throw ArgumentError('image vide');
+    await ensureRealPhoto(bytes);
 
     final ext = contentType.endsWith('png') ? 'png' : 'jpg';
     final path = '$deviceId.$ext';
@@ -811,6 +813,7 @@ abstract final class ProfileApi {
     }
     if (deviceId.isEmpty) throw ArgumentError('deviceId vide');
     if (bytes.isEmpty) throw ArgumentError('image vide');
+    await ensureRealPhoto(bytes);
 
     final ext = contentType.endsWith('png') ? 'png' : 'jpg';
     final path = 'discover/$deviceId.$ext';
@@ -858,6 +861,7 @@ abstract final class ProfileApi {
     }
     if (deviceId.isEmpty) throw ArgumentError('deviceId vide');
     if (bytes.isEmpty) throw ArgumentError('image vide');
+    await ensureRealPhoto(bytes);
     if (current.length >= profilePhotosMax) {
       throw StateError('Galerie pleine ($profilePhotosMax photos max)');
     }

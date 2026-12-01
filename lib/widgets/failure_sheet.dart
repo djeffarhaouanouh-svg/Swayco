@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/app_strings.dart';
+import '../services/blank_photo.dart';
 import '../theme/swayco_theme.dart';
 import 'popup_kit.dart';
 
@@ -69,6 +70,20 @@ Future<void> showUploadFailedSheet(
   Uint8List? photoBytes,
 }) {
   if (error != null) debugPrint('upload failed: $error');
+  // Image unie : réessayer ne sert à rien, il faut en choisir une autre.
+  if (error is BlankPhotoException) {
+    return showFailureSheet(
+      context,
+      icon: Icons.priority_high_rounded,
+      tone: FailureTone.red,
+      title: AppStrings.t('photo_blank_title'),
+      body: AppStrings.t('photo_blank_body'),
+      primaryLabel: AppStrings.t('fail_upload_other'),
+      primaryIcon: Icons.photo_library_rounded,
+      onPrimary: onPickOther ?? onRetry,
+      leading: photoBytes == null ? null : _PhotoThumb(bytes: photoBytes),
+    );
+  }
   return showFailureSheet(
     context,
     icon: Icons.priority_high_rounded,
