@@ -14,6 +14,7 @@ import 'package:image_picker/image_picker.dart';
 import '../services/analytics.dart';
 
 import '../services/app_strings.dart';
+import '../services/muted_calls.dart';
 import '../services/profile_views_api.dart';
 import '../widgets/profile_views_card.dart';
 import 'profile_views_screen.dart';
@@ -1011,7 +1012,22 @@ class _ProfileScreenState extends State<ProfileScreen>
     return NavAutoHide(tab: NavTab.profile, child: page);
   }
 
-  /// ⋮ : retirer des amis, signaler, bloquer.
+  /// La personne ne peut plus faire sonner mon téléphone (ou le peut à
+  /// nouveau). Elle n'en est pas prévenue : chez elle, ça sonne sans réponse.
+  Future<void> _toggleCallMute() async {
+    if (_targetId.isEmpty) return;
+    final mute = !MutedCalls.isMuted(_targetId);
+    await MutedCalls.setMuted(_targetId, mute);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppStrings.t(
+            mute ? 'calls_muted_done' : 'calls_unmuted_done')),
+      ),
+    );
+  }
+
+  /// ⋮ : sourdine des appels, retirer des amis, signaler, bloquer.
   Widget _moreMenu() {
     return PopupMenuButton<String>(
       tooltip: AppStrings.t('tooltip_more'),
@@ -1022,11 +1038,37 @@ class _ProfileScreenState extends State<ProfileScreen>
         side: BorderSide(color: SC.glassBorder),
       ),
       onSelected: (v) {
+        if (v == 'mute') _toggleCallMute();
         if (v == 'unmatch') _unmatchPeer();
         if (v == 'report') _reportPeer();
         if (v == 'block') _toggleBlock();
       },
       itemBuilder: (ctx) => [
+        // Bloquée, elle ne peut déjà plus appeler.
+        if (!_peerBlocked)
+          PopupMenuItem<String>(
+            value: 'mute',
+            child: Row(
+              children: [
+                Icon(
+                  MutedCalls.isMuted(_targetId)
+                      ? Icons.notifications_active_outlined
+                      : Icons.notifications_off_outlined,
+                  size: 18,
+                  color: SC.textPrimary,
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    AppStrings.t(MutedCalls.isMuted(_targetId)
+                        ? 'calls_unmute'
+                        : 'calls_mute'),
+                    style: TextStyle(color: SC.textPrimary),
+                  ),
+                ),
+              ],
+            ),
+          ),
         if (_matched)
           PopupMenuItem<String>(
             value: 'unmatch',
