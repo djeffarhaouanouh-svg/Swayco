@@ -105,9 +105,19 @@ mixin _PaywallPurchase<T extends StatefulWidget> on State<T> {
   bool _busy = false;
 
   /// Mesure du paywall (`paywall_vue`, `achat_demarre`, `achat_annule`,
-  /// `achat_reussi`, `achat_echoue`) : d'où il a été ouvert, et quelle offre.
+  /// `achat_reussi`, `achat_echoue`, `paywall_ferme`) : d'où il a été ouvert, et
+  /// quelle offre.
   String paywallSource = 'unknown';
   String paywallPlan = 'pro';
+
+  /// Depuis l'ouverture : la durée part dans `paywall_ferme` à la fermeture.
+  final Stopwatch _openFor = Stopwatch()..start();
+
+  @override
+  void dispose() {
+    _trackPaywall('paywall_ferme', {'seconds': _openFor.elapsed.inSeconds});
+    super.dispose();
+  }
 
   /// Un événement du paywall, avec toujours la source, l'offre, le prix affiché
   /// et l'essai gratuit s'il y en a un : c'est ce qui permet de comparer les
@@ -1007,6 +1017,13 @@ class _BoostPaywall extends StatefulWidget {
 class _BoostPaywallState extends State<_BoostPaywall> {
   bool _busy = false;
   String? _price;
+  final Stopwatch _openFor = Stopwatch()..start();
+
+  @override
+  void dispose() {
+    _trackBoost('paywall_ferme', {'seconds': _openFor.elapsed.inSeconds});
+    super.dispose();
+  }
 
   /// Mesure du Boost : mêmes noms d'événements que le Pro, plan `boost`.
   void _trackBoost(String event, [Map<String, dynamic>? extra]) {
