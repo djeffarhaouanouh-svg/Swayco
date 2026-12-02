@@ -173,7 +173,10 @@ mixin _PaywallPurchase<T extends StatefulWidget> on State<T> {
       case PurchaseOutcome.cancelled:
         _trackPaywall('achat_annule');
       default:
-        _trackPaywall('achat_echoue', {'outcome': outcome.name});
+        _trackPaywall('achat_echoue', {
+          'outcome': outcome.name,
+          'detail': RevenueCat.failureDetail(outcome),
+        });
     }
     if (!mounted) return;
     if (outcome == PurchaseOutcome.success) {
@@ -1042,7 +1045,10 @@ class _BoostPaywallState extends State<_BoostPaywall> {
       case PurchaseOutcome.cancelled:
         _trackBoost('achat_annule');
       default:
-        _trackBoost('achat_echoue', {'outcome': outcome.name});
+        _trackBoost('achat_echoue', {
+          'outcome': outcome.name,
+          'detail': RevenueCat.failureDetail(outcome),
+        });
     }
     if (!mounted) return;
     setState(() => _busy = false);

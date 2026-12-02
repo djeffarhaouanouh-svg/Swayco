@@ -114,6 +114,22 @@ abstract final class RevenueCat {
   /// console, and guessing the cause cost several build cycles.
   static String lastUnavailableReason = '';
 
+  /// Raison technique du dernier achat refusé par le store (code RevenueCat,
+  /// code natif, message), pour la mesure du paywall. Jamais montrée telle
+  /// quelle à la personne.
+  static String lastPurchaseError = '';
+
+  /// Ce qu'on joint à l'événement `achat_echoue` : la raison technique, courte.
+  static String failureDetail(PurchaseOutcome outcome) {
+    final raw = outcome == PurchaseOutcome.unavailable
+        ? lastUnavailableReason
+        : lastPurchaseError;
+    return raw.length > 240 ? raw.substring(0, 240) : raw;
+  }
+
+  static String _describe(PlatformException e, PurchasesErrorCode code) =>
+      '${code.name} ${e.code} ${e.message ?? ''}'.trim();
+
   /// Attach purchases to the signed-in Supabase user id (call on sign-in).
   static Future<void> identify(String userId) async {
     if (userId.isEmpty) return;
@@ -370,6 +386,7 @@ abstract final class RevenueCat {
     required String packageId,
     required String entitlementId,
   }) async {
+    lastPurchaseError = '';
     final params = await _purchaseParams(packageId);
     if (params == null) return PurchaseOutcome.unavailable;
     try {
@@ -384,10 +401,12 @@ abstract final class RevenueCat {
         return PurchaseOutcome.cancelled;
       }
       debugPrint('RevenueCat purchase error: ${e.message}');
+      lastPurchaseError = _describe(e, code);
       if (code == PurchasesErrorCode.networkError) return PurchaseOutcome.network;
       return PurchaseOutcome.error;
     } catch (e) {
       debugPrint('RevenueCat purchase error: $e');
+      lastPurchaseError = '$e';
       return PurchaseOutcome.error;
     }
   }
@@ -395,6 +414,7 @@ abstract final class RevenueCat {
   /// Buy the consumable [packageId] once. Success = the store charged; what it
   /// grants is credited server-side by the RevenueCat webhook.
   static Future<PurchaseOutcome> purchaseConsumable(String packageId) async {
+    lastPurchaseError = '';
     final params = await _purchaseParams(packageId);
     if (params == null) return PurchaseOutcome.unavailable;
     try {
@@ -406,10 +426,12 @@ abstract final class RevenueCat {
         return PurchaseOutcome.cancelled;
       }
       debugPrint('RevenueCat consumable error: ${e.message}');
+      lastPurchaseError = _describe(e, code);
       if (code == PurchasesErrorCode.networkError) return PurchaseOutcome.network;
       return PurchaseOutcome.error;
     } catch (e) {
       debugPrint('RevenueCat consumable error: $e');
+      lastPurchaseError = '$e';
       return PurchaseOutcome.error;
     }
   }
