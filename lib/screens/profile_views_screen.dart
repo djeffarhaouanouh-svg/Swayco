@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../services/app_strings.dart';
 import '../services/auth_service.dart';
@@ -9,6 +11,7 @@ import '../services/locations.dart';
 import '../services/profile_api.dart';
 import '../services/profile_views_api.dart';
 import '../services/revenue_cat.dart';
+import '../services/supabase_service.dart';
 import '../theme/swayco_theme.dart';
 import '../widgets/load_failed_view.dart';
 import '../widgets/popup_kit.dart' show popupDisplay;
@@ -39,15 +42,45 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
   /// Essai gratuit que la boutique accorde à CETTE personne, sinon `null`.
   int? _trialDays;
 
+  StreamSubscription<List<Map<String, dynamic>>>? _sub;
+  Timer? _debounce;
+
   @override
   void initState() {
     super.initState();
     _load();
+    _watch();
     if (RevenueCat.isSupported) {
       RevenueCat.trialDaysOf(RevenueCat.proPackageId).then((d) {
         if (mounted) setState(() => _trialDays = d);
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  /// Une nouvelle visite arrive en direct (plus besoin de rouvrir l'écran) :
+  /// on recharge, avec un petit anti-rebond pour ne pas relire la liste à
+  /// chaque ligne si plusieurs arrivent d'un coup.
+  void _watch() {
+    final me = AuthService.currentUserId;
+    if (me.isEmpty || !isSupabaseReady) return;
+    _sub = Supabase.instance.client
+        .from('profile_views')
+        .stream(primaryKey: ['viewed_id', 'viewer_id', 'day'])
+        .eq('viewed_id', me)
+        .listen(
+          (_) {
+            _debounce?.cancel();
+            _debounce = Timer(const Duration(milliseconds: 400), _load);
+          },
+          onError: (e) => debugPrint('profile views stream error: $e'),
+        );
   }
 
   Future<void> _load() async {
