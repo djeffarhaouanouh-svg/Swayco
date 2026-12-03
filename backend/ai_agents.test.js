@@ -178,7 +178,9 @@ test('reply delays: stable, varied, ordered by level, and inside the reply windo
   assert.ok(t.MAX_DELAY_MS + 0 < t.REPLY_WINDOW_MS);
   assert.ok(t.REPLY_WINDOW_MS >= 24 * HOUR);
   for (const level of [3, 2, 1]) assert.ok(stats[level].max <= t.MAX_DELAY_MS && stats[level].min >= 3 * 60000);
-  assert.ok(t.REPLIES_BY_LEVEL[3] > t.REPLIES_BY_LEVEL[2] && t.REPLIES_BY_LEVEL[2] > t.REPLIES_BY_LEVEL[1]);
+  // Quota remonté à 3 pour tous les niveaux (était 1 au niveau 1) : la
+  // distinction par niveau reste dans le délai, pas dans le nombre de réponses.
+  assert.ok(t.REPLIES_BY_LEVEL[3] === 3 && t.REPLIES_BY_LEVEL[2] === 3 && t.REPLIES_BY_LEVEL[1] === 3);
 });
 
 test('a reply never becomes impossible: delay + sleep always fit the window', () => {

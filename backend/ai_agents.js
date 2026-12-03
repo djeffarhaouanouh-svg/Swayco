@@ -352,8 +352,13 @@ function nextLevel(prev, rate7, rate30) {
   return prev;
 }
 
-/** Réponses max / jour / conversation, selon le niveau. */
-const REPLIES_BY_LEVEL = { 3: 3, 2: 2, 1: 1 };
+/**
+ * Réponses max / jour / conversation. Le niveau 1 (très sollicitée) était
+ * plafonné à 1 seule réponse par jour : remonté à 3 pour tout le monde, comme
+ * les niveaux 2 et 3 — la distinction par niveau reste dans le DÉLAI
+ * (DELAY_BY_LEVEL), pas dans le nombre de réponses.
+ */
+const REPLIES_BY_LEVEL = { 3: 3, 2: 3, 1: 3 };
 
 /**
  * Délai de réponse : un MÉLANGE de tranches [poids %, min, max] par niveau, pour
