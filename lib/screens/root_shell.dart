@@ -200,7 +200,11 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
         await Future<void>.delayed(const Duration(milliseconds: 150));
       }
       if (nav == null || !mounted) return;
-      await nav.push<void>(
+      // Déjà dans un fil : le nouveau le REMPLACE, sinon « retour » ramenait
+      // au fil d'avant (comme l'historique d'un navigateur) au lieu de la page
+      // Messages. Seuls les fils sont retirés : un appel en cours reste.
+      final previous = openChatThreadRoutes();
+      final opened = nav.push<void>(
         chatThreadRoute(
           builder: (_) => ChatThreadScreen(
             conversationId: convId,
@@ -218,6 +222,10 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
           ),
         ),
       );
+      for (final route in previous) {
+        if (route.navigator == nav && route.isActive) nav.removeRoute(route);
+      }
+      await opened;
     } catch (e) {
       // Au pire on reste sur la liste, qui montre la ligne bleue.
       debugPrint('open thread from push failed: $e');

@@ -145,6 +145,10 @@ Route<void> chatThreadRoute({required WidgetBuilder builder}) {
 }
 
 /// PageRouteBuilder qui expose son controleur : la fermeture au doigt le pilote.
+/// Les fils de discussion ouverts en ce moment, du plus ancien au plus récent.
+List<Route<void>> openChatThreadRoutes() =>
+    List.unmodifiable(_ChatThreadRoute._open);
+
 class _ChatThreadRoute extends PageRouteBuilder<void> {
   _ChatThreadRoute({
     required super.pageBuilder,
@@ -153,7 +157,21 @@ class _ChatThreadRoute extends PageRouteBuilder<void> {
     super.reverseTransitionDuration,
   });
 
+  static final List<_ChatThreadRoute> _open = [];
+
   AnimationController? get dragController => controller;
+
+  @override
+  void install() {
+    super.install();
+    _open.add(this);
+  }
+
+  @override
+  void dispose() {
+    _open.remove(this);
+    super.dispose();
+  }
 }
 
 /// Vrai tant que la fermeture suit le doigt (ou finit de se poser).
