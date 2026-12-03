@@ -46,10 +46,6 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
   int _opened = 0;
   /// Tout ce qu'on m'a envoyé : en attente (à traiter) et accepté.
   List<IncomingFriendRequest> _items = const [];
-  List<IncomingFriendRequest> get _requests => [
-        for (final r in _items)
-          if (r.friendship.status == 'pending') r,
-      ];
   // Profiles who liked one of my photos, newest first.
   bool _loading = true;
   String? _error;
@@ -186,7 +182,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
         _boosted = boosted;
         _loading = false;
       });
-      FriendRequestUnread.setCount(_requests.length);
+      FriendRequestUnread.recount();
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -218,7 +214,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
             else
               r,
         ]);
-    FriendRequestUnread.setCount(_requests.length);
+    FriendRequestUnread.recount();
     try {
       await FriendshipApi.accept(req.friendship.id);
       Analytics.track(
@@ -228,7 +224,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _items = before);
-      FriendRequestUnread.setCount(_requests.length);
+      FriendRequestUnread.recount();
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }
@@ -250,13 +246,13 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
       ];
       if (_items.isEmpty) _emptyKind = LikesEmptyKind.caughtUp;
     });
-    FriendRequestUnread.setCount(_requests.length);
+    FriendRequestUnread.recount();
     try {
       await FriendshipApi.reject(req.friendship.id);
     } catch (e) {
       if (!mounted) return;
       setState(() => _items = before);
-      FriendRequestUnread.setCount(_requests.length);
+      FriendRequestUnread.recount();
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(friendlyError(e))));
     }

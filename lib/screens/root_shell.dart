@@ -146,7 +146,10 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   /// waiting in a row must still show on the nav icon.
   void _selectTab(int i) {
     NavTab.select(i);
-    if (i == NavTab.demandes) ReceivedActivityUnread.markSeen();
+    if (i == NavTab.demandes) {
+      ReceivedActivityUnread.markSeen();
+      unawaited(FriendRequestUnread.markSeen());
+    }
   }
 
   @override
