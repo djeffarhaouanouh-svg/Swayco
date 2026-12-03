@@ -560,6 +560,26 @@ class BubbleFace extends StatelessWidget {
               top: activity == PeerActivity.typing ? -8 : -3,
               child: ActivityBadge(kind: activity!),
             ),
+          // Même pastille verte que la liste des messages (chat_screen), ici
+          // aussi en haut : vaut pour tout le monde, IA comprises — c'est la
+          // même règle isPeerOnline partout, pas un cas particulier. Les
+          // badges d'activité (écrit / appel) priment : pas de pastille verte
+          // quand l'un des deux est affiché, sur une bulle aussi petite ça se
+          // chevaucherait.
+          if (activity == null && isPeerOnline(profile))
+            Positioned(
+              right: -1,
+              top: -1,
+              child: Container(
+                width: 13,
+                height: 13,
+                decoration: BoxDecoration(
+                  color: SC.online,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: SC.bg, width: 2.5),
+                ),
+              ),
+            ),
         ],
       ),
     );
