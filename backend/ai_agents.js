@@ -677,6 +677,12 @@ async function sendMessage(ctx, ai, target, body, { audioUrl = '' } = {}) {
     ...(audioUrl ? { audio_url: audioUrl } : {}),
   });
   if (error) throw new Error(error.message);
+  // Connexion <-> réponse synchronisées : elle apparaît « en ligne » (meme
+  // regle que les humains, lib/services/presence_service.dart, fenetre de
+  // 3 min) exactement quand elle parle, pas seulement quand le battement
+  // pg_cron independant (migration 0111) tombe sur elle par hasard.
+  await sb.from('profiles').update({ last_seen: new Date().toISOString() }).eq('id', ai.id)
+    .then(({ error: e }) => { if (e) console.error('[ai] last_seen touch error', e.message); });
   await ctx.notifyUser(target.id, {
     title: aiLabel(ai),
     body: audioUrl ? loc(VOICE_BODY, langOf(target)) : body,
