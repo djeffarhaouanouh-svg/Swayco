@@ -59,6 +59,13 @@ const ASSIST_IDS = new Set([
   'a55c20e7-bc57-4b5b-bfb7-10c450569ee5', // Yamila
   '740124cd-d0c2-4965-b27c-33e296690c41', // Hortencia
 ]);
+
+// Lenny et Amine : jamais de réponse auto sur les comptes assistés, Iasmim
+// tient à leur répondre elle-même, quel que soit le délai.
+const ASSIST_EXCLUDE_SENDERS = new Set([
+  '7a623c72-1723-4b91-9ae7-2a792fe1b484', // Amine
+  'b7f044e4-72f3-49e1-a4a1-d20ebcac8608', // Lenny
+]);
 // Doit couvrir le plus long délai (MAX_DELAY_MS : 10 h) PLUS l'attente du
 // réveil quand le délai tombe la nuit (≤ 11 h : coucher 23 h, réveil 10 h) :
 // 21 h au pire. Avec 18 h, une réponse pouvait devenir impossible.
@@ -823,6 +830,9 @@ async function processReplies(ctx) {
     if (takenRefs.has(`msg:${m.id}`)) continue; // déjà pris en charge (ref unique)
     const instant = TEST_INSTANT_TARGETS.has(m.sender);
     const assist = ASSIST_IDS.has(m.recipient);
+    // Lenny et Amine : Iasmim répond toujours elle-même sur ses comptes
+    // assistés, jamais l'IA à sa place pour eux deux.
+    if (assist && ASSIST_EXCLUDE_SENDERS.has(m.sender)) continue;
     const level = await attentionLevel(sb, m.recipient).catch(() => 3);
     // Nouvel inscrit (< 48 h) : réponse rapide, sans sommeil, quota large.
     const newcomer = !instant && !assist && isNewcomer(await getProfile(sb, m.sender));
