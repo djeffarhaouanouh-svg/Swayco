@@ -890,14 +890,15 @@ let autoRunning = false;
 const { localParts, tzOf } = require('./engagement')._test;
 
 /**
- * Heures de sommeil PROPRES à chaque compte, à l'heure de son pays : elle se
- * couche entre 23 h et 2 h et se réveille entre 7 h et 10 h (stable par
- * compte) : une jeune adulte, pas quelqu'un qui dort à 20 h.
- * Endormie : aucune réponse, aucun like ; elle répond à son réveil.
+ * Heures de sommeil PROPRES à chaque compte, à l'heure de son pays : resserré
+ * (2026-12) à une vraie coupure nocturne courte, entre 2 h et 4 h jusqu'à 7 h
+ * ou 8 h (stable par compte), au lieu de 23 h-2 h -> 7 h-10 h qui la rendait
+ * injoignable trop longtemps. Endormie : aucune réponse, aucun like ; elle
+ * répond à son réveil.
  */
 function sleepWindow(aiId) {
   const h = hash(String(aiId));
-  return { bed: 23 + (h % 4), wake: 7 + (Math.floor(h / 4) % 4) };
+  return { bed: 2 + (h % 3), wake: 7 + (Math.floor(h / 3) % 2) };
 }
 
 function isAwakeAt(ai, hour) {

@@ -200,21 +200,26 @@ test('a reply never becomes impossible: delay + sleep always fit the window', ()
         assert.ok(wait + extra <= t.REPLY_WINDOW_MS / HOUR, `ai=${i} start=${startHour} L${level}: ${wait + extra} h`);
       }
     }
-    assert.ok(wake >= 7 && wake <= 10);
+    assert.ok(wake === 7 || wake === 8);
   }
 });
 
-test('each AI sleeps at its own hours, and only at night', () => {
+test('each AI sleeps at its own hours, and only a short stretch of night', () => {
   const wins = new Set();
   for (let i = 0; i < 300; i++) {
     const w = t.sleepWindow(`ai-${i}`);
     wins.add(`${w.bed}-${w.wake}`);
-    assert.ok([23, 24, 25, 26].includes(w.bed), `bed ${w.bed}`);
-    assert.ok(w.wake >= 7 && w.wake <= 10, `wake ${w.wake}`);
-    for (const h of [10, 12, 14, 17, 20, 21, 22]) {
-      assert.equal(t.isAwakeAt({ id: `ai-${i}` }, h), h >= w.wake, `h=${h} wake=${w.wake}`);
+    // Resserré (2026-12) : coucher entre 2 h et 4 h, réveil entre 7 h et 8 h.
+    assert.ok([2, 3, 4].includes(w.bed), `bed ${w.bed}`);
+    assert.ok(w.wake === 7 || w.wake === 8, `wake ${w.wake}`);
+    for (let h = 0; h < 24; h++) {
+      const asleep = h >= w.bed && h < w.wake;
+      assert.equal(t.isAwakeAt({ id: `ai-${i}` }, h), !asleep, `h=${h} bed=${w.bed} wake=${w.wake}`);
     }
-    for (const h of [3, 4, 5, 6]) assert.equal(t.isAwakeAt({ id: `ai-${i}` }, h), false);
+    // Toujours éveillée en journée et en soirée.
+    for (const h of [10, 12, 14, 17, 20, 21, 22, 23, 0, 1]) {
+      assert.equal(t.isAwakeAt({ id: `ai-${i}` }, h), true, `h=${h} should stay awake`);
+    }
   }
   assert.ok(wins.size >= 6, `only ${wins.size} distinct windows`);
 });
