@@ -556,7 +556,7 @@ class BubbleFace extends StatelessWidget {
             ),
           if (activity != null)
             Positioned(
-              left: activity == PeerActivity.typing ? -2 : -4,
+              right: activity == PeerActivity.typing ? -2 : -4,
               top: activity == PeerActivity.typing ? -8 : -3,
               child: ActivityBadge(kind: activity!),
             ),
