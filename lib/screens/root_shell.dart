@@ -421,7 +421,28 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     });
   }
 
+  /// Appels croisés : la personne qui m'appelle est celle que j'appelle en ce
+  /// moment. Les deux appels visent la MÊME salle (nom symétrique) : on est
+  /// déjà dans l'appel avec elle. On ne sonne pas, on ne décroche pas une
+  /// seconde fois, et SURTOUT on ne refuse rien — un refus fermerait l'écran
+  /// d'attente de l'autre, qui est justement dans notre salle. La sonnerie
+  /// CallKit déjà affichée est retirée ; l'id est marqué traité AVANT, pour
+  /// que l'événement « terminé » qu'iOS renvoie ne parte pas en refus.
+  bool _swallowCrossedCall(String callId, String callerId) {
+    final calling = CallLauncher.outgoingPeer;
+    if (calling == null || callerId.isEmpty || callerId != calling) {
+      return false;
+    }
+    _handledCallIds.add(callId);
+    _endCallKitCancelSub(callId);
+    unawaited(LocalNotifications.cancelIncomingCall());
+    unawaited(IosCallKit.endCall(callId));
+    debugPrint('[call] crossed call from $callerId — already in our room');
+    return true;
+  }
+
   Future<void> _handleIncomingCall(IncomingCall call) async {
+    if (_swallowCrossedCall(call.id, call.callerId)) return;
     // En sourdine pour ce contact : on n'affiche rien, on ne fait pas sonner,
     // et on éteint le ringer de fond s'il s'est déclenché.
     if (MutedCalls.isMuted(call.callerId)) {
@@ -642,6 +663,13 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
       }
     }
     if (roomName.isEmpty) {
+      unawaited(IosCallKit.endCall(callId));
+      return;
+    }
+    // Accepté dans CallKit alors que j'appelle déjà cette personne : même
+    // salle, on y est déjà. Pas de seconde connexion.
+    if (CallLauncher.outgoingPeer != null &&
+        callerId == CallLauncher.outgoingPeer) {
       unawaited(IosCallKit.endCall(callId));
       return;
     }

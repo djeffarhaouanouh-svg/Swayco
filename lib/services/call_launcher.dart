@@ -81,6 +81,17 @@ abstract final class CallLauncher {
   /// call screen pops, then reset in the finally below.
   static bool _starting = false;
 
+  /// The peer I am calling right now (from the moment the ring goes out until
+  /// my call screen closes), else null.
+  ///
+  /// Two people who call each other at the same instant both land in the SAME
+  /// LiveKit room ([roomNameFor] is symmetric) — but each also receives the
+  /// other's ring. Answering it opened a second call screen and a second Room
+  /// on the same phone (seen 2026-12-03: doubled call_started, a crash in the
+  /// LiveKit connect path). root_shell swallows a ring from this peer instead:
+  /// the call we are already in IS the call with them.
+  static String? outgoingPeer;
+
   static Future<bool> startCall(
     BuildContext context, {
     required String peerDeviceId,
@@ -175,6 +186,7 @@ abstract final class CallLauncher {
       if (!context.mounted) return false;
 
       final room = roomNameFor(myId, peerDeviceId);
+      outgoingPeer = peerDeviceId;
       final token = await fetchLiveKitToken(
         roomName: room,
         identity: _newIdentity(),
@@ -240,6 +252,7 @@ abstract final class CallLauncher {
       return false;
     } finally {
       _starting = false;
+      outgoingPeer = null;
     }
   }
 }
