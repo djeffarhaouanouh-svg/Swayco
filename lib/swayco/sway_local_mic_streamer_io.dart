@@ -701,22 +701,22 @@ class LocalSttMicStreamer implements SwayMicStreamer {
     // purpose, to be heard, so they are flushed and published with `force`
     // (which is what gets them past the mute re-check in _translateAndSend).
     // Everything captured after the edge is simply not fed to the VAD.
-    // Le micro RESTE OUVERT pendant la traduction : on peut donc couper la
-    // parole, ce que le portillon interdisait.
+    // Portillon TTS REMIS le 2026-12-03 (il avait été retiré le 29/07, ada00d7,
+    // parce que le PCM post-annulation d'écho de WebRTC suffisait alors).
     //
-    // Ce portillon datait du temps où la STT ouvrait sa PROPRE capture, à côté
-    // de WebRTC : elle recevait le micro brut, synthèse vocale comprise, et
-    // l'écho se transcrivait proprement avant de repartir chez le
-    // correspondant. Depuis le 24 juillet la STT lit le PCM que WebRTC a déjà
-    // traité — annulation d'écho comprise —, donc la fuite qu'il fallait
-    // museler est traitée en amont.
-    //
-    // Reste le micro coupé, qui lui ferme toujours : quand on demande le
-    // silence, rien ne doit sortir.
-    if (isSendMuted) {
+    // Depuis livekit_client 2.14 / flutter_webrtc 1.6.3 (29/11), ça ne suffit
+    // plus : appel Lenny ↔ Iasmim sur haut-parleur, chaque téléphone
+    // réentendait la voix de traduction qu'il jouait (niveau micro ×3 par
+    // rapport à l'appel du 26/11, 33 traductions envoyées contre 19, pop-up
+    // « on ne te comprend pas » chez elle) : la traduction repartait chez
+    // l'autre, qui l'entendait en double. La synthèse vocale ne passe pas par
+    // la lecture WebRTC, donc l'annulation d'écho n'a pas de référence pour
+    // elle. Coût connu : on ne peut pas couper la parole pendant une traduction.
+    if (isSendMuted || isTranslationPlaying) {
       if (!_gated) {
         _gated = true;
-        DebugOverlay.log('stt gate CLOSED (muted)');
+        DebugOverlay.log(
+            'stt gate CLOSED (${isSendMuted ? 'muted' : 'tts'})');
         _flushForGateClose(onTranslation);
       }
       _lastVoiceMs = DateTime.now().millisecondsSinceEpoch;

@@ -34,13 +34,34 @@ class AsrModelDownloader {
   /// lives beside the language models rather than inside one, because it is
   /// shared and must survive [pruneExcept] wiping the others on a language
   /// switch. Returns the on-disk path.
-  static Future<String> ensureSegmenter() async {
+  ///
+  /// Two call setups can ask at the same instant (seen 2026-12-03: a doubled
+  /// call start). Both used to stream into the same `.tmp`, the first renamed
+  /// it away, the second's rename threw — "VAD FAILED", and the call fell back
+  /// to the cloud engine. Concurrent callers now share one download.
+  static Future<String> ensureSegmenter() {
+    final running = _segmenterJob;
+    if (running != null) return running;
+    final job = _ensureSegmenter();
+    _segmenterJob = job;
+    job.whenComplete(() => _segmenterJob = null).ignore();
+    return job;
+  }
+
+  static Future<String>? _segmenterJob;
+
+  static Future<String> _ensureSegmenter() async {
     final base = await sttDir();
     final dest = File('${base.path}/$_segmenterFile');
     if (await dest.exists() && await dest.length() > 0) return dest.path;
     final tmp = File('${dest.path}.tmp');
     await AsrModelDownloader()._downloadTo(kSegmenterUrl, tmp);
-    await tmp.rename(dest.path);
+    try {
+      await tmp.rename(dest.path);
+    } on FileSystemException {
+      // Someone else (another isolate, an older run) already put it in place.
+      if (!(await dest.exists() && await dest.length() > 0)) rethrow;
+    }
     return dest.path;
   }
 
