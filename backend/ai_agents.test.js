@@ -164,21 +164,20 @@ test('reply delays: stable, varied, ordered by level, and inside the reply windo
   }
   // Plus d'attention → plus lent en moyenne.
   assert.ok(stats[3].avg < stats[2].avg && stats[2].avg < stats[1].avg);
-  // Moyennes plausibles (≈ 1h30, 3h, 4h40).
-  assert.ok(stats[3].avg > 5 * 60000 && stats[3].avg < 20 * 60000, `L3 ${stats[3].avg / HOUR}`);
-  assert.ok(stats[2].avg > 12 * 60000 && stats[2].avg < 35 * 60000, `L2 ${stats[2].avg / HOUR}`);
-  assert.ok(stats[1].avg > 30 * 60000 && stats[1].avg < 80 * 60000, `L1 ${stats[1].avg / HOUR}`);
+  // Moyennes plausibles (≈ 8 min, 16 min, 26 min — tout dans 3-40 min).
+  assert.ok(stats[3].avg > 5 * 60000 && stats[3].avg < 12 * 60000, `L3 ${stats[3].avg / 60000}`);
+  assert.ok(stats[2].avg > 10 * 60000 && stats[2].avg < 22 * 60000, `L2 ${stats[2].avg / 60000}`);
+  assert.ok(stats[1].avg > 18 * 60000 && stats[1].avg < 32 * 60000, `L1 ${stats[1].avg / 60000}`);
   // Pas toutes absentes : une part répond en moins de 30 min à chaque niveau.
   for (const level of [3, 2, 1]) {
     const quick = stats[level].ds.filter((d) => d <= 30 * 60 * 1000).length / stats[level].ds.length;
     assert.ok(quick >= 0.05, `L${level} quick ${quick}`);
   }
-  // Le plus long délai + son attente de réveil reste dans la fenêtre : endormie,
-  // elle répond à son réveil (≤ 10 h), jamais au-delà de MAX(délai, 10 h).
-  assert.equal(t.MAX_DELAY_MS, 3 * HOUR);
+  // Toujours entre 3 et 40 min, quel que soit le niveau.
+  assert.equal(t.MAX_DELAY_MS, 40 * 60000);
   assert.ok(t.MAX_DELAY_MS + 0 < t.REPLY_WINDOW_MS);
   assert.ok(t.REPLY_WINDOW_MS >= 24 * HOUR);
-  for (const level of [3, 2, 1]) assert.ok(stats[level].max <= t.MAX_DELAY_MS && stats[level].min >= 20 * 1000);
+  for (const level of [3, 2, 1]) assert.ok(stats[level].max <= t.MAX_DELAY_MS && stats[level].min >= 3 * 60000);
   assert.ok(t.REPLIES_BY_LEVEL[3] > t.REPLIES_BY_LEVEL[2] && t.REPLIES_BY_LEVEL[2] > t.REPLIES_BY_LEVEL[1]);
 });
 

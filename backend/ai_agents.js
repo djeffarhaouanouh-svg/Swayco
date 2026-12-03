@@ -357,19 +357,19 @@ const REPLIES_BY_LEVEL = { 3: 3, 2: 2, 1: 1 };
 
 /**
  * Délai de réponse : un MÉLANGE de tranches [poids %, min, max] par niveau, pour
- * qu'elles ne répondent pas toutes au bout de plusieurs heures : parfois vite
- * (elle a son téléphone en main), souvent un peu plus tard, parfois bien plus
- * tard. Moyennes ≈ 1 h 30 (niveau 3), 3 h (niveau 2), 4 h 40 (niveau 1). Le
- * maximum (10 h) reste largement dans la fenêtre de 18 h, même si elle dort :
- * endormie, elle répond à son réveil (7 h–10 h), jamais plus de ~10 h après.
+ * qu'elles ne répondent pas toutes au même rythme : parfois vite (elle a son
+ * téléphone en main), souvent un peu plus tard, parfois vers la fin de la
+ * fourchette. Toujours entre 3 et 40 min, quel que soit le niveau — seule la
+ * moyenne glisse avec le niveau (≈ 8 min niveau 3, 16 min niveau 2, 26 min
+ * niveau 1).
  */
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 const DELAY_BY_LEVEL = {
-  // Accéléré (2026-11) : moyennes ≈ 11 min (niveau 3), 20 min (2), 50 min (1).
-  3: [[50, 20 * 1000, 3 * MIN], [35, 3 * MIN, 20 * MIN], [15, 20 * MIN, 1 * HOUR]],
-  2: [[40, 30 * 1000, 5 * MIN], [40, 5 * MIN, 30 * MIN], [20, 30 * MIN, 90 * MIN]],
-  1: [[30, 1 * MIN, 10 * MIN], [40, 10 * MIN, 1 * HOUR], [30, 1 * HOUR, 3 * HOUR]],
+  // Accéléré de nouveau (2026-12) : 3 à 40 min pour tout le monde.
+  3: [[50, 3 * MIN, 6 * MIN], [35, 6 * MIN, 12 * MIN], [15, 12 * MIN, 18 * MIN]],
+  2: [[40, 6 * MIN, 12 * MIN], [40, 12 * MIN, 22 * MIN], [20, 22 * MIN, 30 * MIN]],
+  1: [[30, 10 * MIN, 20 * MIN], [40, 20 * MIN, 32 * MIN], [30, 32 * MIN, 40 * MIN]],
 };
 const MAX_DELAY_MS = Math.max(
   ...Object.values(DELAY_BY_LEVEL).flatMap((tr) => tr.map((t) => t[2])),
