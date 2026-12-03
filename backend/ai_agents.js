@@ -169,7 +169,11 @@ const containsCliche = (text, userText = '') =>
 // ── Acces donnees ────────────────────────────────────────────────────────────
 
 const PROFILE_COLS =
-  'id, display_name, language, country, city, gender, age, job, bio, interests, is_ai, created_at, discover_photo_url, photos, avatar_url';
+  'id, display_name, language, country, city, gender, age, job, bio, interests, is_ai, created_at, discover_photo_url, photos, avatar_url, is_pro, subscription_tier';
+
+/** Vrai si le compte (celui qui parle, IA ou assisté) a un abonnement payant. */
+const isProAccount = (p) =>
+  p?.is_pro === true || ['plus', 'ultra_plus'].includes(String(p?.subscription_tier || '').toLowerCase());
 
 async function getProfile(sb, id) {
   if (!UUID.test(String(id))) return null;
@@ -519,6 +523,9 @@ function systemPrompt(ai, personaRow, ownLang, level = 3, opts = {}) {
     ...(String(ai.bio || '').trim() && personaRow && personaRow.persona
       ? [`Your profile bio, shown on your card: « ${String(ai.bio).trim()} ». Stay consistent with it, but never quote it word for word.`]
       : []),
+    isProAccount(ai)
+      ? 'Your account has the paid Pro/Plus subscription. Stay consistent with that if it comes up (no restrictions, no ads on your side), but never bring it up yourself.'
+      : 'Your account is a free account, no paid subscription. Stay consistent with that if it comes up, but never bring it up yourself.',
     '',
     'If someone asks whether you are an AI or a bot, answer in one very short, casual sentence in your own language. No technical explanation, no long disclaimer. Keep the conversation natural.',
     `Write in ${LANG_NAME[ownLang] || 'English'} (YOUR own language), ALWAYS, whatever language they write in: never switch to theirs, never mix languages. The app translates your messages for them, as it does for everyone.`,
