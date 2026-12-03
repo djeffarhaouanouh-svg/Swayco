@@ -784,7 +784,11 @@ async function processReplies(ctx) {
 
   // Le DERNIER message humain de chaque conversation avec un compte IA.
   const latest = new Map();
+  // Combien de messages (tous expéditeurs) dans chaque conversation, sur les
+  // dernières 24 h : sert à repérer le tout premier message d'une discussion.
+  const convCounts = new Map();
   for (const m of recent) {
+    convCounts.set(m.conversation_id, (convCounts.get(m.conversation_id) || 0) + 1);
     if (!aiSet.has(m.recipient) || aiSet.has(m.sender)) continue;
     if (!UUID.test(String(m.sender)) || m.sender === m.recipient) continue;
     if (!latest.has(m.conversation_id)) latest.set(m.conversation_id, m);
@@ -834,8 +838,13 @@ async function processReplies(ctx) {
     // assistés, jamais l'IA à sa place pour eux deux.
     if (assist && ASSIST_EXCLUDE_SENDERS.has(m.sender)) continue;
     const level = await attentionLevel(sb, m.recipient).catch(() => 3);
+    // Tout premier message d'une discussion (une seule ligne dans cette
+    // conversation sur 24 h) : réponse rapide, comme pour un nouvel inscrit —
+    // c'est LE moment où on décide de continuer à parler ou pas.
+    const freshConvo = (convCounts.get(m.conversation_id) || 0) <= 1;
     // Nouvel inscrit (< 48 h) : réponse rapide, sans sommeil, quota large.
-    const newcomer = !instant && !assist && isNewcomer(await getProfile(sb, m.sender));
+    const newcomer = !instant && !assist &&
+      (freshConvo || isNewcomer(await getProfile(sb, m.sender)));
     const delay = assist ? ASSIST_DELAY_MS
       : newcomer ? newcomerDelayMs(m.id) : replyDelayForLevel(m.id, level);
     if (!instant && now - Date.parse(m.created_at) < delay) continue;
