@@ -155,6 +155,12 @@ test('newcomer (< 48 h): replies in 3-10 min, stable; older accounts are not new
   assert.equal(t.NEWCOMER_REPLIES_PER_DAY, 10);
 });
 
+test('newcomer: first request to an AI is accepted 2-3 min later, stable per request', () => {
+  const ds = Array.from({ length: 2000 }, (_, i) => t.newcomerAcceptDelayMs(`fr-${i}`));
+  assert.ok(Math.min(...ds) >= 2 * 60 * 1000 && Math.max(...ds) < 3 * 60 * 1000);
+  assert.equal(t.newcomerAcceptDelayMs('fr-7'), t.newcomerAcceptDelayMs('fr-7'));
+});
+
 test('reply delays: stable, varied, ordered by level, and inside the reply window', () => {
   const stats = {};
   for (const level of [3, 2, 1]) {

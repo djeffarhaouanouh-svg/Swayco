@@ -1059,6 +1059,74 @@ async function autoAcceptLikes(ctx) {
   }
   return done;
 }
+
+// ── Nouvel inscrit : sa première demande à une IA est acceptée en ~2 min ──────
+// La première impression décide de la rétention. Pendant ses 48 premières
+// heures, la PREMIÈRE demande qu'un humain envoie à une IA est acceptée 2 à
+// 3 min plus tard, à coup sûr : pas de tirage selon le niveau, pas de sommeil,
+// pas de quota de likes de l'IA. Une seule fois par personne (toute acceptation
+// automatique passée compte) ; ensuite, règles normales (autoAcceptLikes).
+// Tourne dans la file (15 s), pas dans le cycle autonome (10 min, trop lent).
+const NEWCOMER_ACCEPT_MIN_MS = 2 * 60 * 1000;
+
+function newcomerAcceptDelayMs(friendshipId) {
+  return NEWCOMER_ACCEPT_MIN_MS + (hash(`nc-accept:${friendshipId}`) % 60000);
+}
+
+async function autoAcceptNewcomers(ctx) {
+  const { sb } = ctx;
+  const now = Date.now();
+  const { data: fetched } = await sb.from('friendships')
+    .select('id, requester, addressee, created_at')
+    .eq('status', 'pending')
+    .gte('created_at', new Date(now - NEWCOMER_WINDOW_MS).toISOString())
+    .lt('created_at', new Date(now - NEWCOMER_ACCEPT_MIN_MS).toISOString())
+    .order('created_at', { ascending: true }).limit(500);
+  if (!fetched || fetched.length === 0) return 0;
+  const aiSet = await aiIdsAmong(sb, fetched.flatMap((r) => [r.addressee, r.requester]));
+  const prot = await protectedIds(sb);
+  const rows = fetched.filter((r) => aiSet.has(r.addressee) && !aiSet.has(r.requester)
+    && !prot.has(r.requester) && now - Date.parse(r.created_at) >= newcomerAcceptDelayMs(r.id));
+  if (rows.length === 0) return 0;
+  // Seuls les comptes de moins de 48 h : une seule lecture pour tous.
+  const fresh = new Set();
+  const humans = [...new Set(rows.map((r) => r.requester))].filter((i) => UUID.test(String(i)));
+  for (const part of chunks(humans, 100)) {
+    const { data } = await sb.from('profiles').select('id')
+      .in('id', part).gte('created_at', new Date(now - NEWCOMER_WINDOW_MS).toISOString());
+    for (const p of data || []) fresh.add(p.id);
+  }
+  let done = 0;
+  const served = new Set();
+  for (const r of rows) {
+    if (!fresh.has(r.requester) || served.has(r.requester)) continue;
+    // Déjà une acceptation automatique (n'importe quand) : la règle a servi.
+    const { count } = await sb.from('ai_actions').select('id', { count: 'exact', head: true })
+      .eq('target_id', r.requester).eq('kind', 'like').eq('source', 'auto').like('ref', 'fr:%')
+      .in('status', ['pending', 'running', 'done']);
+    if (count) { served.add(r.requester); continue; }
+    // Cette demande a déjà été tentée (bloqué, etc.) : on passe à la suivante.
+    const { data: tried } = await sb.from('ai_actions').select('id').eq('ref', `fr:${r.id}`).limit(1);
+    if (tried && tried.length) continue;
+    const target = await getProfile(sb, r.requester);
+    if (!target || target.is_ai || !isNewcomer(target)) continue;
+    const ai = await getProfile(sb, r.addressee);
+    if (!ai || !ai.is_ai) continue;
+    const claim = await sb.from('ai_actions').insert({
+      ai_id: ai.id, target_id: r.requester, kind: 'like', source: 'auto',
+      ref: `fr:${r.id}`, status: 'running',
+    }).select('id').single();
+    if (claim.error) continue; // déjà traité
+    try {
+      const res = await doLike(ctx, ai, target);
+      await finish(sb, claim.data.id, res.status, res.detail);
+      if (res.status === 'done') { done++; served.add(r.requester); }
+    } catch (e) {
+      await finish(sb, claim.data.id, 'failed', e?.message || String(e));
+    }
+  }
+  return done;
+}
 // ── Accueil : 7 IA sur 7 jours après la photo ────────────────────────────────
 //
 // Une personne qui poste sa photo reçoit des likes d'IA : 2 le premier jour,
@@ -1598,6 +1666,7 @@ function start({ supabase, notifyUser }) {
       await guard('queue', processQueue);
       await guard('replies', processReplies);
       await guard('voice', processVoiceReady);
+      if (process.env.AI_AUTONOMOUS === '1') await guard('newcomer_accept', autoAcceptNewcomers);
     } finally { queueRunning = replying = false; }
   }, QUEUE_TICK_MS);
   q.unref?.();
@@ -1628,6 +1697,7 @@ module.exports = {
     DELAY_BY_LEVEL, MAX_DELAY_MS, REPLY_WINDOW_MS, STYLE_WEIGHTS, pickStyle,
     welcomeTarget, welcomeSequence, continentOf, photoPostedAt, WELCOME_DAYS, WELCOME_LIKES_TOTAL, LATAM, ASIA, autoWelcome,
     autoAcceptLikes, acceptRoll, ACCEPT_CHANCE, AUTO_ACCEPT_PER_USER_PER_DAY,
+    autoAcceptNewcomers, newcomerAcceptDelayMs,
     protectedIds, resetProtectedCache: () => { protectedCache = { at: 0, ids: new Set() }; },
     sleepWindow, isAwakeAt, isPhotoRequest, isInsult, generate, tidyReply, cleanPersona, localClock,
     nudgeCandidates, nudgeGapMs, processNudges, NUDGE_MAX_PER_CONV, NUDGE_MIN_GAP_MS,
