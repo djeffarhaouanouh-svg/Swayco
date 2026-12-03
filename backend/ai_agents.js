@@ -9,6 +9,10 @@
 //   repondeur       un humain ecrit a un compte IA -> il repond, apres un delai
 //                   humain (5-30 s). Au plus REPLIES_PER_DAY reponses par jour
 //                   et par conversation ; au-dela : SILENCE, aucun message.
+//   assiste         ASSIST_IDS (le compte reel d'Iasmim + les 6 IA qu'elle
+//                   pilote a la main) : delai fixe de 15 min, sans sommeil ni
+//                   quota. Si elle repond elle-meme avant, le garde-fou
+//                   « deja repondu apres ce message » annule l'IA.
 //   autonome        accepte les likes recus, souhaite la bienvenue aux
 //                   nouveaux inscrits, avec AUTO_LIKES_PER_DAY ajouts par jour
 //                   et par compte, aux heures ou le compte est « reveille ».
@@ -37,6 +41,23 @@ const HISTORY_MESSAGES = 14;
 // 15 s : « tout de suite » = quelques secondes.
 const TEST_INSTANT_TARGETS = new Set([
   // Mode test terminé : liste vide. Pour tester un compte, ajouter son id ici.
+]);
+
+// Comptes « assistés » : Iasmim (son compte réel) et les 6 comptes IA qu'elle
+// pilote à la main depuis « Changer de compte ». Règle demandée : si elle ne
+// répond pas elle-même dans les 15 min qui suivent un message reçu, l'IA
+// répond à sa place — ni sommeil, ni quota, ni palier d'attention, juste ce
+// délai fixe. Si elle répond avant (même à 14 min 59), l'IA ne dit rien (le
+// garde-fou « déjà répondu après ce message », plus bas, couvre ce cas).
+const ASSIST_DELAY_MS = 15 * 60 * 1000;
+const ASSIST_IDS = new Set([
+  '2b5383a3-9afa-4369-add9-87fe3f6298e6', // Iasmim — compte réel
+  'd58c4699-e5b3-4da5-ab68-d384b609686b', // Samara
+  '0c5a6039-1192-4578-9a78-1a889afdce30', // Vitoria
+  '2bb88951-431f-42ab-8ab0-80b71934d630', // Claudia
+  '389dd3bf-c10a-42c1-b0bd-b18968e6af64', // Salomé
+  'a55c20e7-bc57-4b5b-bfb7-10c450569ee5', // Yamila
+  '740124cd-d0c2-4965-b27c-33e296690c41', // Hortencia
 ]);
 // Doit couvrir le plus long délai (MAX_DELAY_MS : 10 h) PLUS l'attente du
 // réveil quand le délai tombe la nuit (≤ 11 h : coucher 23 h, réveil 10 h) :
@@ -733,6 +754,7 @@ async function processReplies(ctx) {
   if (!recent || recent.length === 0) return 0;
 
   const aiSet = await aiIdsAmong(sb, recent.map((m) => m.recipient));
+  for (const id of ASSIST_IDS) aiSet.add(id);
   if (aiSet.size === 0) return 0;
 
   // Le DERNIER message humain de chaque conversation avec un compte IA.
@@ -782,16 +804,19 @@ async function processReplies(ctx) {
     if (prot.has(m.sender)) continue; // protégé : aucune IA ne lui répond
     if (takenRefs.has(`msg:${m.id}`)) continue; // déjà pris en charge (ref unique)
     const instant = TEST_INSTANT_TARGETS.has(m.sender);
+    const assist = ASSIST_IDS.has(m.recipient);
     const level = await attentionLevel(sb, m.recipient).catch(() => 3);
     // Nouvel inscrit (< 48 h) : réponse rapide, sans sommeil, quota large.
-    const newcomer = !instant && isNewcomer(await getProfile(sb, m.sender));
-    const delay = newcomer ? newcomerDelayMs(m.id) : replyDelayForLevel(m.id, level);
+    const newcomer = !instant && !assist && isNewcomer(await getProfile(sb, m.sender));
+    const delay = assist ? ASSIST_DELAY_MS
+      : newcomer ? newcomerDelayMs(m.id) : replyDelayForLevel(m.id, level);
     if (!instant && now - Date.parse(m.created_at) < delay) continue;
-    const dailyLimit = instant ? Infinity : newcomer ? NEWCOMER_REPLIES_PER_DAY
+    const dailyLimit = assist ? Infinity : instant ? Infinity : newcomer ? NEWCOMER_REPLIES_PER_DAY
       : (REPLIES_BY_LEVEL[level] ?? REPLIES_PER_DAY);
 
     // Endormie : elle répondra à son réveil (le message reste dans la fenêtre).
-    if (!instant && !newcomer) {
+    // Les comptes assistés n'ont pas de sommeil : 15 min, point final.
+    if (!instant && !newcomer && !assist) {
       const sleeper = await getProfile(sb, m.recipient);
       if (!sleeper || !isAwake(sleeper)) continue;
     }
@@ -821,7 +846,9 @@ async function processReplies(ctx) {
     try {
       const ai = await getProfile(sb, m.recipient);
       const target = await getProfile(sb, m.sender);
-      if (!ai || ai.is_ai !== true || !target) { await finish(sb, claimId, 'failed', 'profile_missing'); continue; }
+      if (!ai || (ai.is_ai !== true && !ASSIST_IDS.has(ai.id)) || !target) {
+        await finish(sb, claimId, 'failed', 'profile_missing'); continue;
+      }
       if (await isBlocked(sb, ai.id, target.id)) { await finish(sb, claimId, 'skipped', 'blocked'); continue; }
       const { data: hist } = await sb.from('messages').select('sender, body, created_at')
         .eq('conversation_id', m.conversation_id).order('created_at', { ascending: false }).limit(HISTORY_MESSAGES);
