@@ -860,7 +860,11 @@ async function processReplies(ctx) {
       const text = await generate(ctx, ai, target, history, voiceAsk ? 'voice_ack' : 'reply', m.id);
       if (!text) { await finish(sb, claimId, 'failed', 'empty_generation'); continue; }
       await sendMessage(ctx, ai, target, text);
-      await finish(sb, claimId, 'done', null);
+      // Log admin : marque les reponses du filet de 15 min (ASSIST_IDS), pour
+      // les distinguer des reponses normales des comptes IA dans ai_actions.
+      // Pour le compte reel d'Iasmim en particulier, c'est la seule trace que
+      // ce message n'est pas d'elle.
+      await finish(sb, claimId, 'done', assist ? 'assist_15min' : null);
       sent++;
     } catch (e) {
       await finish(sb, claimId, 'failed', e?.message || String(e));

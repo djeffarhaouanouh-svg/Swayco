@@ -239,7 +239,7 @@ class _OnlineBubblesRowState extends State<OnlineBubblesRow> {
           )
         else
         SizedBox(
-          height: _kBubble + 12 + 6 + 16 + 14,
+          height: _kBubble + 6 + 6 + 16 + 14,
           child: AnimatedList(
             key: _listKey,
             scrollDirection: Axis.horizontal,
@@ -344,7 +344,8 @@ class _BubbleState extends State<_Bubble> {
           mainAxisSize: MainAxisSize.min,
           children: [
             // De la place au-dessus de la photo pour les badges (appel / écrit).
-            const SizedBox(height: 12),
+            // Remontée légèrement (12 -> 6) : la rangée se tenait trop bas.
+            const SizedBox(height: 6),
             ValueListenableBuilder<int>(
               valueListenable: ActivitySignal.revision,
               builder: (_, _, _) => BubbleFace(
