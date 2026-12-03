@@ -318,8 +318,15 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
       case 'country_open':
         NavTab.select(NavTab.discover);
       case 'online_broadcast':
-        // "5 Japonaises en ligne" pull notification → open Discover so they
-        // can browse / call whoever is online right now.
+        // "5 Japonaises en ligne" pull notification → open Discover ON that
+        // country and gender. The plain feed buried them among everyone else.
+        final country = '${intent.data['country'] ?? ''}'.trim();
+        if (country.isNotEmpty) {
+          discoverCountryRequest.value = (
+            country: country,
+            gender: '${intent.data['gender'] ?? 'f'}',
+          );
+        }
         NavTab.select(NavTab.discover);
       // 'incoming_call' needs no routing — the ring modal is shown by
       // the realtime subscription / poll whatever tab is open.

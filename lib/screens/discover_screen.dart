@@ -107,6 +107,14 @@ Color get _kSurface =>
 // DiscoverScreen
 // ══════════════════════════════════════════════════════════════════════════════
 
+/// Ouvrir le fil sur un pays, depuis la notification « 3 Colombiennes en
+/// ligne » : le pays tel qu'écrit en base (`Colombie`) et le genre annoncé
+/// (`f` / `m`). Sans ça, le tap menait au fil mélangé, où ces profils étaient
+/// noyés parmi tous les autres — « j'en vois 0 ». Consommé (remis à null) par
+/// le Discover dès qu'il est prêt.
+final ValueNotifier<({String country, String gender})?>
+    discoverCountryRequest = ValueNotifier(null);
+
 class DiscoverScreen extends StatefulWidget {
   const DiscoverScreen({super.key, this.backdrop = false});
 
@@ -710,6 +718,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       });
     });
     _bootstrap();
+    discoverCountryRequest.addListener(_onCountryRequest);
     NavTab.index.addListener(_onNavTab);
     _pollTimer = WebPoll.every(const Duration(seconds: 12), _refreshFriendships);
     friendsChanged.addListener(_refreshFriendships);
@@ -723,6 +732,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (!widget.backdrop) NavChrome.show();
     _pollTimer?.cancel();
     friendsChanged.removeListener(_refreshFriendships);
+    discoverCountryRequest.removeListener(_onCountryRequest);
     NavTab.index.removeListener(_onNavTab);
     _scroll.dispose();
     super.dispose();
@@ -769,6 +779,38 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     unawaited(UserPrefs.markScrollCoachSeen());
   }
 
+  /// Le premier chargement est fini : une demande de pays arrivée avant
+  /// (notification touchée à froid) ne doit pas être écrasée par lui.
+  bool _booted = false;
+
+  void _onCountryRequest() {
+    final req = discoverCountryRequest.value;
+    if (req == null || !_booted || _myId.isEmpty) return;
+    discoverCountryRequest.value = null;
+    final want = req.country.trim().toLowerCase();
+    String? key;
+    for (final e in kGlobeCountries.entries) {
+      if (e.value.dbName.toLowerCase() == want) key = e.key;
+    }
+    if (key == null) return; // pays absent du globe : le fil normal
+    setState(() {
+      _countryKeys = {key!};
+      _gender = req.gender == 'm' ? GenderFilter.homme : GenderFilter.femme;
+    });
+    Analytics.track('screen_view', props: {
+      'screen': 'discover',
+      'country_filter': key,
+      'gender_filter': _gender.name,
+      'source': 'online_broadcast',
+    });
+    unawaited(_loadFeed(countries: _filterCountries));
+  }
+
+  void _markBooted() {
+    _booted = true;
+    _onCountryRequest();
+  }
+
   Future<void> _bootstrap() async {
     final id = await DeviceId.getOrCreate();
     if (!mounted) return;
@@ -810,6 +852,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       });
       debugPrint('discover: feed=${feed.length} cards=${_cards.length}');
       AppBoot.markHomeReady();
+      _markBooted();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _precacheFirst();
       });
@@ -825,6 +868,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         });
       }
       AppBoot.markHomeReady();
+      if (mounted) _markBooted();
     }
   }
 
