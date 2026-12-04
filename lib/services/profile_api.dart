@@ -469,7 +469,7 @@ class RemoteProfile {
 const int profileBioMaxLength = 80;
 
 /// Maximum number of characters allowed in a display name. Matches the
-/// clamp applied when deriving the handle in [ProfileApi._deriveHandle].
+/// clamp applied when deriving the handle in [ProfileApi.deriveHandle].
 const int profileNameMaxLength = 24;
 
 /// How long a user must wait between display-name ("prénom") changes, the way
@@ -509,11 +509,18 @@ abstract final class ProfileApi {
 
   /// Build a deterministic handle from the user's display name + device id
   /// so it stays stable across edits but is unique per install.
-  static String _deriveHandle(String displayName, String deviceId) {
-    final sanitized = displayName
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9]+'), '')
-        .substring(0, displayName.length.clamp(0, 24));
+  ///
+  /// The cut uses the SANITIZED length: cutting at the raw name's length threw
+  /// a RangeError for any name holding an accent, a space, a hyphen or a
+  /// non-Latin script (« Zoé », « Jean-Marc », さくら…), which the upsert
+  /// swallowed — the account finished onboarding with no `profiles` row.
+  @visibleForTesting
+  static String deriveHandle(String displayName, String deviceId) {
+    final cleaned = displayName.toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9]+'),
+      '',
+    );
+    final sanitized = cleaned.substring(0, cleaned.length.clamp(0, 24));
     final suffix = deviceId.replaceAll('-', '').substring(0, 6);
     final base = sanitized.isEmpty ? 'user' : sanitized;
     return '$base-$suffix';
@@ -582,7 +589,7 @@ abstract final class ProfileApi {
     try {
       final row = <String, dynamic>{
         'id': deviceId,
-        'handle': _deriveHandle(displayName, deviceId),
+        'handle': deriveHandle(displayName, deviceId),
         'display_name': displayName,
         'language': language,
         'avatar_color': _deriveAvatarColor(displayName + deviceId),
