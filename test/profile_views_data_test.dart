@@ -20,16 +20,17 @@ void main() {
     ],
   );
 
-  test('les périodes comptent en jours calendaires', () {
-    expect(data.count(7, now), 4);
-    expect(data.count(30, now), 6);
+  test('visiteurs uniques, en jours calendaires', () {
+    // a revient deux jours : compté une seule fois.
+    expect(data.count(7, now), 3);
+    expect(data.count(30, now), 5);
   });
 
   test('évolution comparée à la période précédente', () {
-    // 4 visites sur 7 jours contre 2 les 7 jours d'avant.
-    expect(data.deltaPercent(7, now), 100);
-    // 6 contre 1.
-    expect(data.deltaPercent(30, now), 500);
+    // 3 visiteurs sur 7 jours contre 2 (d, e) les 7 jours d'avant.
+    expect(data.deltaPercent(7, now), 50);
+    // 5 contre 1 (f).
+    expect(data.deltaPercent(30, now), 400);
   });
 
   test('pas de pourcentage sans période précédente', () {

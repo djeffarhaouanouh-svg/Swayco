@@ -44,14 +44,26 @@ class ProfileViewsData {
     return visits.where((v) => !v.at.isBefore(from));
   }
 
-  /// Nombre de visites sur les [days] derniers jours.
-  int count(int days, DateTime now) => _within(days, now).length;
+  /// Nombre de VISITEURS UNIQUES sur les [days] derniers jours : quelqu'un qui
+  /// revient plusieurs jours ne compte qu'une fois, comme dans la liste.
+  int count(int days, DateTime now) =>
+      {for (final v in _within(days, now)) v.viewerId}.length;
+
+  /// Visiteurs uniques de la période d'avant (jours [days]..[days]*2).
+  int _countBefore(int days, DateTime now) {
+    final from = startOf(now, days * 2);
+    final to = startOf(now, days);
+    return {
+      for (final v in visits)
+        if (!v.at.isBefore(from) && v.at.isBefore(to)) v.viewerId,
+    }.length;
+  }
 
   /// Évolution en % par rapport à la période d'avant ; `null` si elle est vide
   /// (aucun pourcentage honnête à annoncer).
   int? deltaPercent(int days, DateTime now) {
     final current = count(days, now);
-    final before = count(days * 2, now) - current;
+    final before = _countBefore(days, now);
     if (before == 0) return null;
     return ((current - before) * 100 / before).round();
   }
