@@ -4218,15 +4218,21 @@ class _CallScreenState extends State<CallScreen> {
                 //   5. Empty-room placeholder if no remote yet.
                 if (_selfMain && local != null && _camOn)
                   GestureDetector(
+                    behavior: HitTestBehavior.opaque,
                     onTap: remoteCount > 0
                         ? () => setState(() => _selfMain = false)
                         : null,
-                    child: VideoTrackRenderer(
-                      local,
-                      fit: VideoViewFit.cover,
-                      mirrorMode: _camFacingBack
-                          ? VideoViewMirrorMode.off
-                          : VideoViewMirrorMode.mirror,
+                    // livekit 2.14 pose son propre GestureDetector (mise au
+                    // point / zoom) sur une caméra LOCALE : il gagnait le tap,
+                    // et l'échange des images ne se faisait plus.
+                    child: IgnorePointer(
+                      child: VideoTrackRenderer(
+                        local,
+                        fit: VideoViewFit.cover,
+                        mirrorMode: _camFacingBack
+                            ? VideoViewMirrorMode.off
+                            : VideoViewMirrorMode.mirror,
+                      ),
                     ),
                   )
                 else if (_selfMain && remoteCount > 0)
@@ -4337,6 +4343,7 @@ class _CallScreenState extends State<CallScreen> {
                       children: [
                         Positioned.fill(
                           child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
                       onTap: () => setState(() => _selfMain = !_selfMain),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(14),
@@ -4371,12 +4378,16 @@ class _CallScreenState extends State<CallScreen> {
                             }
                             // Main = remote, PiP = local.
                             if (local != null && _camOn) {
-                              return VideoTrackRenderer(
-                                local,
-                                fit: VideoViewFit.cover,
-                                mirrorMode: _camFacingBack
-                                    ? VideoViewMirrorMode.off
-                                    : VideoViewMirrorMode.mirror,
+                              // Sans IgnorePointer, le détecteur de mise au
+                              // point de livekit 2.14 avale le tap d'échange.
+                              return IgnorePointer(
+                                child: VideoTrackRenderer(
+                                  local,
+                                  fit: VideoViewFit.cover,
+                                  mirrorMode: _camFacingBack
+                                      ? VideoViewMirrorMode.off
+                                      : VideoViewMirrorMode.mirror,
+                                ),
                               );
                             }
                             return _CameraOffTile(
