@@ -531,6 +531,13 @@ async function notifyUser(recipientUid, payload) {
           out.results.push({ id: t.id, skipped: 'cancel-not-web' });
           return;
         }
+        if (payload.type === 'call_cancel' && t.platform === 'ios') {
+          // iPhone : c'est le push VoIP (cible `ios_voip`) qui éteint CallKit.
+          // Par FCM, la ligne partait avec un bloc `notification`, et iOS
+          // affichait une bannière intitulée « call_cancel » (vu 2026-12-04).
+          out.results.push({ id: t.id, skipped: 'cancel-ios-voip-only' });
+          return;
+        }
         if (t.platform === 'web') {
           if (!wp) {
             out.results.push({ id: t.id, skipped: 'vapid-missing' });
