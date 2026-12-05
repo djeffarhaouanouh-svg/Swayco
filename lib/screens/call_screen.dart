@@ -515,7 +515,6 @@ class _CallScreenState extends State<CallScreen> {
         _probeFresh = false;
       }
       _hotTicks = hot ? _hotTicks + 1 : 0;
-      _trackVoiceRun(hot);
       // La pastille ne bat que sur de la vraie parole : lui donner le bruit de
       // fond la ferait trembler tout l'appel.
       _localVoice = hot ? lvl : 0.0;
@@ -653,14 +652,14 @@ class _CallScreenState extends State<CallScreen> {
   void _onMyTranscript() {
     final line = widget.translation.localTranscript?.value;
     if (line == null) return;
-    if (line.text.trim().isNotEmpty) _lastTranscriptAt = DateTime.now();
     _trackPhraseLevel(line);
     _addTurn(_SpokenTurn(
       mine: true,
       text: line.text,
       delivered: line.delivered,
     ));
-    _trackDeliveryStreak(line);
+    // Plus de pop-up « on ne te comprend pas » pendant l'appel (retirée le
+    // 2026-12-05 à la demande : elle se déclenchait pour rien).
   }
 
   // Niveau du micro pendant la phrase en cours (mesure seule, rien n'est affiché) :
@@ -686,77 +685,6 @@ class _CallScreenState extends State<CallScreen> {
         'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
       });
     } catch (_) {}
-  }
-
-  /// Suit les phrases dites qui n'arrivent pas jusqu'au pair. Une qui passe —
-  /// même un seul mot — remet tout à zéro ; [_kLangCheckThreshold] refus
-  /// d'affilée déclenchent, UNE fois par appel, la question « bonne langue ? »
-  /// avec le sélecteur de langues à la clé.
-  void _trackDeliveryStreak(SpokenLine line) {
-    if (line.delivered) {
-      _undeliveredStreak = 0;
-      return;
-    }
-    // Un segment vide n'est pas un échec de traduction, juste du silence capté.
-    if (line.text.trim().isEmpty) return;
-    _bumpFailureStreak();
-  }
-
-  /// Une phrase de plus qui n'est pas passée (non livrée, ou voix captée sans
-  /// aucun texte). À [_kLangCheckThreshold] d'affilée : la pop-up « langue
-  /// d'écoute », une seule fois par appel.
-  void _bumpFailureStreak() {
-    // Pas sur le WEB : la reconnaissance y passe par le cloud et reconnaît la
-    // langue toute seule (« ton micro écoute en français » y serait faux), et la
-    // mesure du micro y donne de fausses alertes sans qu'on parle.
-    if (kIsWeb) return;
-    if (++_undeliveredStreak < _kLangCheckThreshold ||
-        _langCheckShown ||
-        _sheetOpen ||
-        !mounted) {
-      return;
-    }
-    _langCheckShown = true;
-    _undeliveredStreak = 0;
-    _promptSpokenLanguageCheck();
-  }
-
-  // ── Voix captée mais aucun texte ─────────────────────────────────────────
-  // Quand le micro écoute dans une langue et qu'on en parle une autre, rien ne
-  // sort : pas de phrase « refusée », juste du silence côté traduction. On compte
-  // alors une phrase non reconnue si ma voix a tenu au moins [_kVoiceRunTicks]
-  // relevés (~1,5 s) sans qu'aucun texte n'arrive dans les [_kNoTextWindow].
-  int _voiceRunTicks = 0;
-  DateTime? _voiceRunStart;
-  DateTime _lastTranscriptAt = DateTime.fromMillisecondsSinceEpoch(0);
-  static const int _kVoiceRunTicks = 2;
-  // Large : le texte n'arrive ici qu'APRÈS la traduction, qui peut traîner sur
-  // un réseau lent. Trop court, une phrase bien comprise passait pour ratée.
-  static const Duration _kNoTextWindow = Duration(seconds: 8);
-
-  void _trackVoiceRun(bool hot) {
-    if (hot && _remoteVoice < 0.02) {
-      _voiceRunStart ??= DateTime.now();
-      _voiceRunTicks++;
-      return;
-    }
-    final start = _voiceRunStart;
-    final ticks = _voiceRunTicks;
-    _voiceRunStart = null;
-    _voiceRunTicks = 0;
-    if (start == null || ticks < _kVoiceRunTicks) return;
-    Timer(_kNoTextWindow, () {
-      if (!mounted) return;
-      // Un texte est arrivé depuis le début de la voix : elle a été comprise.
-      if (_lastTranscriptAt.isAfter(start)) return;
-      // Seulement s'il y a vraiment quelque chose à traduire.
-      if (!_translationEnabled || !_micOn || _langCheckShown) return;
-      if (_peerListenLang.isEmpty ||
-          _baseLang(_peerListenLang) == _baseLang(_mySourceLang)) {
-        return;
-      }
-      _bumpFailureStreak();
-    });
   }
 
   bool _micOn = true;
@@ -1843,20 +1771,6 @@ class _CallScreenState extends State<CallScreen> {
   /// Déjà dit pendant cet appel : le bandeau ne revient pas à chaque phrase.
   bool _sttRefusalShown = false;
 
-  /// Phrases dites d'affilée que la traduction n'a pas pu rendre — la route de
-  /// réparation les a refusées (`unclear`), elles ne sont jamais parties chez le
-  /// pair. Une seule phrase, ou un seul mot, qui PASSE remet le compteur à zéro.
-  /// Trois d'affilée, c'est presque toujours la langue d'envoi qui n'est pas
-  /// celle qu'on parle : le recogniser tourne sur la mauvaise et ne rend que du
-  /// charabia.
-  int _undeliveredStreak = 0;
-
-  /// Combien d'échecs consécutifs avant de demander si la langue est la bonne.
-  static const int _kLangCheckThreshold = 2;
-
-  /// Déjà proposé pendant cet appel : on ne redemande pas à chaque phrase.
-  bool _langCheckShown = false;
-
   /// Le système a refusé la reconnaissance vocale. On le dit UNE fois, en clair
   /// et longuement — c'est la moitié de la fonctionnalité qui vient de tomber,
   /// et l'utilisateur n'a aucun autre moyen de le savoir : sa voix part bien,
@@ -1885,28 +1799,6 @@ class _CallScreenState extends State<CallScreen> {
     });
   }
 
-  /// Trois phrases dites d'affilée qui ne sont pas passées. La cause la plus
-  /// probable, et la seule sur laquelle l'utilisateur peut agir : la langue
-  /// d'envoi n'est pas celle qu'il parle. On le demande franchement, une seule
-  /// fois par appel ; « Changer la langue » ouvre le même sélecteur que la
-  /// pastille.
-  void _promptSpokenLanguageCheck() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      Analytics.track('lang_check_shown');
-      showSwaycoLanguageCheck(
-        context: context,
-        languageCode: _mySourceLang,
-      ).then((change) {
-        if (change == true && mounted) {
-          Analytics.track('lang_check_change');
-          // La roue « je parle » est entourée de jaune : c'est elle qu'il faut
-          // corriger.
-          _openLanguagePairSheet(highlightSpoken: true);
-        }
-      });
-    });
-  }
 
   /// Déjà demandé pendant cet appel (voir [_promptMissingLanguage]).
   bool _langMissingShown = false;
