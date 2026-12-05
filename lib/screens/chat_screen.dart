@@ -245,6 +245,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final cached = await ChatListCache.load(uid);
     if (cached == null || !mounted || _friends.isNotEmpty) return;
     setState(() {
+      // Sans mon id, [_conversationIdFor] cherchait `dm--<autre>` : aucune
+      // ligne ne trouvait son dernier message, et toute la liste affichait
+      // « vous ne vous êtes pas encore parlé » le temps du vrai chargement
+      // (signalé par Iasmim, 2026-12-06).
+      _myId = uid;
       _friends = cached.friends;
       _latestByConv = cached.latestByConv;
       _loading = false;
