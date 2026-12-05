@@ -520,3 +520,14 @@ test('protectedIds : les comptes dont l\'email est protégé (insensible à la c
   t.resetProtectedCache();
   assert.equal((await t.protectedIds(mk([], [], true))).size, 0);
 });
+
+
+test('historyText: a photo or a voice note is never an empty message', () => {
+  assert.equal(t.historyText({ body: 'oi', image_url: null }), 'oi');
+  assert.equal(t.historyText({ body: '', image_url: 'https://x/y.png' }), '[sent a photo]');
+  assert.equal(t.historyText({ body: 'olha', image_url: 'https://x/y.png' }), 'olha [sent a photo]');
+  assert.equal(t.historyText({ body: '', audio_url: 'https://x/a.m4a' }), '[sent a voice message]');
+  // A transcribed voice note keeps its words, without the tag.
+  assert.equal(t.historyText({ body: 'tudo bem', audio_url: 'https://x/a.m4a' }), 'tudo bem');
+  assert.match(t.PHOTO_RECEIVED_PROMPT, /never say you did not receive it/);
+});

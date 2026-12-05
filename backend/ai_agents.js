@@ -571,6 +571,21 @@ function tidyReply(text, style) {
   return kept.join(' ');
 }
 
+/**
+ * Ce que le modèle lit pour un message de l'historique. Une photo ou un vocal
+ * n'ont souvent pas de texte : sans repère, l'IA voyait un message vide et
+ * niait l'avoir reçu.
+ */
+function historyText(m) {
+  const body = String((m && m.body) || '').trim();
+  const tags = [];
+  if (m && m.image_url) tags.push('[sent a photo]');
+  if (m && m.audio_url && !body) tags.push('[sent a voice message]');
+  return [body, ...tags].filter(Boolean).join(' ');
+}
+
+const PHOTO_RECEIVED_PROMPT = 'They just sent you a photo. You cannot see what it shows. Acknowledge that you got it in a few natural words (never say you did not receive it), without describing, guessing or judging what is in it, then carry on the conversation.';
+
 async function generate(ctx, ai, target, history, mode, seed = '') {
   const sb = ctx.sb;
   const { data: personaRow } = await sb.from('ai_personas').select('persona').eq('user_id', ai.id).maybeSingle();
@@ -592,6 +607,12 @@ async function generate(ctx, ai, target, history, mode, seed = '') {
   let extra = mode === 'reply' && isPhotoRequest(lastUser)
     ? ['They just asked you for a photo. Say briefly, in your own words and with a light or firm tone as fits you, that you do not send photos. Do not lecture, do not get angry, and do not hold a grudge: if they move on, carry on the conversation normally.']
     : [];
+  // Une photo reçue : l'IA ne la voit pas. Sans ça elle ne lisait qu'un message
+  // vide et répondait « je n'ai reçu aucune photo » (Kona, 2026-12-03).
+  const lastMsg = history.length ? history[history.length - 1] : null;
+  if (mode === 'reply' && lastMsg && lastMsg.sender !== ai.id && lastMsg.image_url) {
+    extra = [...extra, PHOTO_RECEIVED_PROMPT];
+  }
   if (mode === 'nudge') extra = [NUDGE_PROMPT];
   if (mode === 'voice_ack') extra = [VOICE_ACK_PROMPT];
   if (mode === 'voice_script') extra = [VOICE_SCRIPT_PROMPT];
@@ -608,7 +629,7 @@ async function generate(ctx, ai, target, history, mode, seed = '') {
     ].filter(Boolean).join(' ; ');
     turn = [{ role: 'user', content: `Write the first message to someone you just discovered (${facts || 'no details'}). Mention one concrete thing from their profile if there is one, otherwise ask a simple open question. Do not introduce yourself in a formal way.` }];
   } else {
-    turn = history.map((m) => ({ role: m.sender === ai.id ? 'assistant' : 'user', content: String(m.body || '') }));
+    turn = history.map((m) => ({ role: m.sender === ai.id ? 'assistant' : 'user', content: historyText(m) }));
   }
 
   // Rappel de langue en DERNIER : sans lui, le modèle bascule dans la langue du
@@ -887,7 +908,7 @@ async function processReplies(ctx) {
         await finish(sb, claimId, 'failed', 'profile_missing'); continue;
       }
       if (await isBlocked(sb, ai.id, target.id)) { await finish(sb, claimId, 'skipped', 'blocked'); continue; }
-      const { data: hist } = await sb.from('messages').select('sender, body, created_at')
+      const { data: hist } = await sb.from('messages').select('sender, body, image_url, audio_url, created_at')
         .eq('conversation_id', m.conversation_id).order('created_at', { ascending: false }).limit(HISTORY_MESSAGES);
       const history = (hist || []).reverse();
       // Quelqu'un demande un vocal : l'IA prépare ce qu'elle dirait (file d'attente
@@ -1418,7 +1439,7 @@ async function processNudges(ctx) {
       if (claim.error) continue; // déjà pris (ref unique)
 
       try {
-        const { data: hist } = await sb.from('messages').select('sender, body, created_at')
+        const { data: hist } = await sb.from('messages').select('sender, body, image_url, audio_url, created_at')
           .eq('conversation_id', c.conversation).order('created_at', { ascending: false }).limit(HISTORY_MESSAGES);
         const text = await generate(ctx, ai, target, (hist || []).reverse(), 'nudge', c.latest.id);
         if (!text) { await finish(sb, claim.data.id, 'failed', 'empty_generation'); continue; }
@@ -1629,7 +1650,7 @@ async function catchUp(ctx, { dryRun = true, round = 1, immediate = false } = {}
       }).select('id').single();
       if (claim.error) continue;
       try {
-        const { data: hist } = await sb.from('messages').select('sender, body, created_at')
+        const { data: hist } = await sb.from('messages').select('sender, body, image_url, audio_url, created_at')
           .eq('conversation_id', p.conversation).order('created_at', { ascending: false }).limit(HISTORY_MESSAGES);
         const text = await generate(ctx, ai, target, (hist || []).reverse(), p.mode, `${p.ref}`);
         if (!text) { await finish(sb, claim.data.id, 'failed', 'empty_generation'); failed++; continue; }
@@ -1706,7 +1727,7 @@ module.exports = {
     DELAY_BY_LEVEL, MAX_DELAY_MS, REPLY_WINDOW_MS, STYLE_WEIGHTS, pickStyle,
     welcomeTarget, welcomeSequence, continentOf, photoPostedAt, WELCOME_DAYS, WELCOME_LIKES_TOTAL, LATAM, ASIA, autoWelcome,
     autoAcceptLikes, acceptRoll, ACCEPT_CHANCE, AUTO_ACCEPT_PER_USER_PER_DAY,
-    autoAcceptNewcomers, newcomerAcceptDelayMs,
+    autoAcceptNewcomers, newcomerAcceptDelayMs, historyText, PHOTO_RECEIVED_PROMPT,
     protectedIds, resetProtectedCache: () => { protectedCache = { at: 0, ids: new Set() }; },
     sleepWindow, isAwakeAt, isPhotoRequest, isInsult, generate, tidyReply, cleanPersona, localClock,
     nudgeCandidates, nudgeGapMs, processNudges, NUDGE_MAX_PER_CONV, NUDGE_MIN_GAP_MS,
