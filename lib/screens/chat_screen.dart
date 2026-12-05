@@ -1324,9 +1324,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         return;
       }
       if (!mounted) return;
-      // Pas d'invitation tant qu'aucune langue n'est choisie.
-      final myLang = await ensureCallLanguage(context, account: me.sourceLang);
-      if (myLang == null) return;
+      // Pas d'invitation tant qu'aucune langue n'est choisie : « Quelle
+      // langue vas-tu parler ? », comme avant un appel.
+      final spokenLang =
+          await chooseCallLanguage(context, account: me.sourceLang);
+      if (spokenLang == null) return;
       final invite = await GuestInviteApi.create();
       if (invite == null) {
         if (!mounted) return;
@@ -1356,9 +1358,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           // re-share the link from there.
         }
       }
-      // Which language will be spoken, resolved before minting the token:
-      // it carries it into the LiveKit metadata the peer translates FROM.
-      final spokenLang = await resolveSpokenLanguage(preselect: myLang);
+      // [spokenLang] was resolved before minting the token: it carries it into
+      // the LiveKit metadata the peer translates FROM.
       if (!mounted) return;
       final token = await fetchLiveKitToken(
         roomName: invite.roomName,

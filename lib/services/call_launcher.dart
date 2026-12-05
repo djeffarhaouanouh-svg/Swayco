@@ -172,18 +172,16 @@ abstract final class CallLauncher {
       final me = await resolveMyIdentity();
       final myName = me.name;
       if (!context.mounted) return false;
-      // Aucune langue : on la demande d'abord. Rien ne part (ni jeton, ni
-      // sonnerie) tant qu'elle n'est pas choisie.
-      final mySourceLang =
-          await ensureCallLanguage(context, account: me.sourceLang);
-      if (mySourceLang == null) return false;
-
-      // Which language will actually be spoken. Resolved BEFORE the token is
-      // minted on purpose: the token carries it into the LiveKit metadata,
-      // which is what tells the peer's app what to translate FROM. Nothing is
-      // asked — the language is changed mid-call on the dock instead.
-      final spokenLang = await resolveSpokenLanguage(preselect: mySourceLang);
-      if (!context.mounted) return false;
+      // Which language will actually be spoken: « Quelle langue vas-tu
+      // parler ? » (présélection = la langue du compte), sauf « Ne plus me
+      // demander » ; aucune langue du tout = le warning orange d'abord. Rien ne
+      // part (ni jeton, ni sonnerie) tant qu'elle n'est pas choisie. Resolved
+      // BEFORE the token is minted on purpose: the token carries it into the
+      // LiveKit metadata, which is what tells the peer's app what to translate
+      // FROM.
+      final spokenLang =
+          await chooseCallLanguage(context, account: me.sourceLang);
+      if (spokenLang == null || !context.mounted) return false;
 
       final room = roomNameFor(myId, peerDeviceId);
       outgoingPeer = peerDeviceId;

@@ -565,9 +565,12 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
       // Compte sans langue : le dernier choix fait pour un appel. Aucun des
       // deux : on entre quand même, et l'écran d'appel la demande par-dessus
       // les caméras (l'autre n'attend pas).
-      final myLang = me.sourceLang.isNotEmpty
-          ? me.sourceLang
-          : (await UserPrefs.loadCallSpokenLang()).lang;
+      // « Ne plus me demander » coché : la langue mémorisée, sans pop-up (sinon
+      // l'écran d'appel pose la question, présélectionnée sur le compte).
+      final savedCall = await UserPrefs.loadCallSpokenLang();
+      final myLang = savedCall.dontAsk && savedCall.lang.isNotEmpty
+          ? savedCall.lang
+          : (me.sourceLang.isNotEmpty ? me.sourceLang : savedCall.lang);
       // Cold-launch retry: when the app is woken from a killed/backgrounded
       // state by a CallKit accept, iOS networking often isn't ready yet, so
       // the very first POST /livekit/token stalls and hits the 12s timeout

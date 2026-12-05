@@ -73,6 +73,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   // '' means "not chosen yet" — calls fall back to the interface language
   // (see UserPrefs.loadCallSpokenLang / resolveSpokenLanguage).
   String _callLang = '';
+
+  /// « Ne plus me demander » coché dans le pop-up de langue avant l'appel.
+  bool _callLangDontAsk = false;
   String get _callLangLabel {
     if (_callLang.isEmpty) return AppStrings.t('settings_call_lang_default');
     return findCallLanguageByCode(_callLang)?.label ?? _callLang.toUpperCase();
@@ -91,7 +94,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted && ok) setState(() => _canSwitchAccount = true);
     });
     UserPrefs.loadCallSpokenLang().then((saved) {
-      if (mounted) setState(() => _callLang = saved.lang);
+      if (mounted) {
+        setState(() {
+          _callLang = saved.lang;
+          _callLangDontAsk = saved.dontAsk;
+        });
+      }
     });
   }
 
@@ -669,6 +677,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       label: AppStrings.t('call_language'),
                       trailing: _SubtleText(_callLangLabel),
                       onTap: _openCallLanguagePicker,
+                    ),
+                    // Le pop-up « Quelle langue vas-tu parler ? » : décoché par
+                    // « Ne plus me demander », on le réactive ici.
+                    _SettingsToggleRow(
+                      icon: Icons.record_voice_over_outlined,
+                      label: AppStrings.t('settings_call_lang_ask'),
+                      value: !_callLangDontAsk,
+                      onChanged: (v) async {
+                        setState(() => _callLangDontAsk = !v);
+                        final saved = await UserPrefs.loadCallSpokenLang();
+                        await UserPrefs.saveCallSpokenLang(
+                          saved.lang,
+                          dontAsk: !v,
+                        );
+                      },
                     ),
                   ],
                 ),

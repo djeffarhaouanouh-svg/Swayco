@@ -1803,6 +1803,36 @@ class _CallScreenState extends State<CallScreen> {
   /// Déjà demandé pendant cet appel (voir [_promptMissingLanguage]).
   bool _langMissingShown = false;
 
+  /// « Quelle langue vas-tu parler ? » déjà posé pendant cet appel décroché.
+  bool _langAskShown = false;
+
+  /// Appel DÉCROCHÉ avec une langue connue : le pop-up « Quelle langue vas-tu
+  /// parler ? », présélectionné sur la langue du compte, par-dessus les caméras
+  /// (l'autre est déjà en ligne, on ne le fait pas attendre avant). Rien si
+  /// « Ne plus me demander » est coché. Le choix relance le recogniser.
+  Future<void> _promptCallLanguage() async {
+    final saved = await UserPrefs.loadCallSpokenLang();
+    if (!mounted || saved.dontAsk || _mySourceLang.trim().isEmpty) return;
+    final initial = catalogueCallLanguage(_mySourceLang).isNotEmpty
+        ? catalogueCallLanguage(_mySourceLang)
+        : _mySourceLang;
+    Analytics.track('call_lang_ask_shown', props: {'incoming': true});
+    final choice = await showCallLanguageChoice(
+      context: context,
+      initial: initial,
+      incoming: true,
+    );
+    if (!mounted || choice == null) return;
+    await UserPrefs.saveCallSpokenLang(choice.lang, dontAsk: choice.dontAsk);
+    Analytics.track('call_lang_ask_done', props: {
+      'incoming': true,
+      'changed': choice.lang != initial,
+      'dont_ask': choice.dontAsk,
+    });
+    if (!mounted) return;
+    await _changeSpokenLanguage(choice.lang);
+  }
+
   /// Aucune langue choisie (on a décroché sans langue enregistrée) : rien ne se
   /// traduirait, sans que rien ne le dise. On l'explique, puis les roues
   /// s'ouvrent. Quelle que soit la façon de fermer, une langue est appliquée.
@@ -4041,6 +4071,18 @@ class _CallScreenState extends State<CallScreen> {
       _langMissingShown = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_promptMissingLanguage());
+      });
+    } else if (!widget.isCaller &&
+        // Un appel d'ami décroché (pas un invité par lien : il vient de
+        // choisir sa langue sur la page d'accueil de l'invitation).
+        (widget.peerId ?? '').isNotEmpty &&
+        !_langAskShown &&
+        !_langMissingShown &&
+        _mySourceLang.trim().isNotEmpty) {
+      // Décroché : l'appel sortant, lui, a posé la question avant de partir.
+      _langAskShown = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_promptCallLanguage());
       });
     }
 

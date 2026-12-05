@@ -40,6 +40,57 @@ Future<String?> ensureCallLanguage(
   return code;
 }
 
+/// La langue parlée pour un appel qui PART (ou une invitation) : le pop-up
+/// « Quelle langue vas-tu parler ? », présélectionné sur la langue du compte
+/// ([account]). Pas de pop-up quand la personne a coché « Ne plus me
+/// demander » (la langue mémorisée sert), ni quand elle vient de choisir sa
+/// langue dans le warning orange (aucune langue définie).
+///
+/// `null` : elle renonce, rien ne doit partir.
+Future<String?> chooseCallLanguage(
+  BuildContext context, {
+  required String account,
+}) async {
+  final before = await UserPrefs.loadCallSpokenLang();
+  final hadLanguage =
+      account.trim().isNotEmpty || before.lang.trim().isNotEmpty;
+  if (!context.mounted) return null;
+  final base = await ensureCallLanguage(context, account: account);
+  if (base == null) return null;
+  // Tout juste choisie dans le warning : on ne redemande pas.
+  if (!hadLanguage) return base;
+  if (before.dontAsk) return resolveSpokenLanguage(preselect: base);
+  if (!context.mounted) return null;
+  final initial = catalogueCallLanguage(account).isNotEmpty
+      ? catalogueCallLanguage(account)
+      : await resolveSpokenLanguage(preselect: base);
+  if (!context.mounted) return null;
+  Analytics.track('call_lang_ask_shown', props: {'incoming': false});
+  final choice = await showCallLanguageChoice(
+    context: context,
+    initial: initial,
+  );
+  if (choice == null) return null;
+  await UserPrefs.saveCallSpokenLang(choice.lang, dontAsk: choice.dontAsk);
+  Analytics.track('call_lang_ask_done', props: {
+    'incoming': false,
+    'changed': choice.lang != initial,
+    'dont_ask': choice.dontAsk,
+  });
+  return choice.lang;
+}
+
+/// [code] ramené à une langue de la roue d'appel (`ja-JP` → `ja`, `pt` →
+/// `pt-BR` / `pt-PT`), ou `''` si elle n'y est pas.
+String catalogueCallLanguage(String code) {
+  if (code.trim().isEmpty) return '';
+  final wanted = callLanguageCode(code.trim());
+  for (final c in [wanted, wanted.split(RegExp('[-_]')).first.toLowerCase()]) {
+    if (callLanguages.any((l) => l.code == c)) return c;
+  }
+  return '';
+}
+
 /// Quelle langue on va parler pendant l'appel — répondu SANS rien demander.
 ///
 /// Il y avait ici un dialogue obligatoire avant chaque appel. Il n'a plus lieu
