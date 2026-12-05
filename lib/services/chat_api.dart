@@ -892,6 +892,10 @@ abstract final class ChatApi {
     }
   }
 
+  /// Faux dès que la base répond que `latest_message_per_conversation`
+  /// n'existe pas (migration 0113 non appliquée).
+  static bool _latestRpcAvailable = true;
+
   /// Latest message per conversation that involves [meId]. Used by the
   /// chat list to render WhatsApp-style "last message" previews and to
   /// order rows by recent activity.
@@ -908,6 +912,40 @@ abstract final class ChatApi {
   }) async {
     if (meId.isEmpty) {
       return (latest: <String, ChatMessage>{}, complete: true);
+    }
+    // Une seule requête, une ligne par conversation (migration 0113) : plus
+    // de 500 Ko de messages à chaque ouverture, plus de rattrapage 8 par 8
+    // pour les vieux fils d'un gros compte. Fonction absente (migration pas
+    // encore appliquée) ou en échec : l'ancien chemin ci-dessous, inchangé.
+    if (_latestRpcAvailable) {
+      try {
+        final rows = await _client.rpc(
+          'latest_message_per_conversation',
+          params: {'p_user_id': meId},
+        );
+        if (rows is List) {
+          final out = <String, ChatMessage>{};
+          for (final r in rows) {
+            final msg =
+                ChatMessage.fromMap(Map<String, dynamic>.from(r as Map));
+            if (msg.conversationId.isEmpty) continue;
+            final prev = out[msg.conversationId];
+            if (prev == null || msg.createdAt.isAfter(prev.createdAt)) {
+              out[msg.conversationId] = msg;
+            }
+          }
+          return (latest: out, complete: true);
+        }
+      } on PostgrestException catch (e) {
+        // PGRST202 : la fonction n'existe pas encore — inutile de redemander
+        // à chaque ouverture pendant cette session.
+        if (e.code == 'PGRST202' || e.code == '42883') {
+          _latestRpcAvailable = false;
+        }
+        debugPrint('latest_message_per_conversation failed: $e');
+      } catch (e) {
+        debugPrint('latest_message_per_conversation failed: $e');
+      }
     }
     final rows = await _client
         .from('messages')
