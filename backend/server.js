@@ -33,6 +33,8 @@ const {
 } = require('./auth_gate');
 // Portillon vers DeepSeek : file d'attente + reprise sur 429 (voir le fichier).
 const { gatedFetch } = require('./upstream_gate');
+// Règles de /translation/fix indépendantes du modèle (« OK » seul, consigne française).
+const { isBareOk, FR_HINT } = require('./fix_rules');
 
 /** Plafond de notifications par compte vérifié (voir auth_gate.js). */
 const _notifySenderLimit = createSenderLimiter({ windowMs: 60000, max: 30 });
@@ -1568,8 +1570,9 @@ const FIX_HINTS = {
   // are identical (5/5, "roi" -> "loyer" included) and the refusals are
   // identical, for ~33 fewer billed tokens per call: ~$4.4k -> ~$3.1k per
   // million hour-long calls. Do not grow it back without re-measuring both.
-  fr: '\nFrench: liaison slides the word boundary, so a real word lands where '
-    + 'none fits ("ton loyer" -> "ton roi"). Re-cut the sounds, not the letters.',
+  // Texte dans fix_rules.js : liaison + « le français parlé n'est pas faux »
+  // (OK, ouais, « je sais pas » restent tels quels), 2026-12-06.
+  fr: FR_HINT,
   de: '\nGerman: umlauts change the word (nutzen/nützen, schon/schön).',
   it: '\nItalian: a final accented vowel marks the passato remoto (lasciò, tornò); '
     + 'without it the verb becomes present tense.',
@@ -2026,6 +2029,24 @@ app.post('/translation/fix', _limText, async (req, res) => {
   if (!FIX_KEY && !OPENAI_API_KEY) {
     return res.status(500).json({ error: 'fix_misconfigured' });
   }
+
+  // « OK » seul : valable dans toutes les langues, jamais réparé ni refusé.
+  // Avant, le modèle le jugeait incompréhensible (« OK » n'est pas un mot
+  // français) et la phrase était supprimée : rien n'était traduit ni prononcé.
+  if (isBareOk(text)) {
+    const out = 'OK';
+    if (req.body?.stream === true) {
+      res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.write(`${JSON.stringify({ out })}\n`);
+      res.write(`${JSON.stringify({
+        done: true, engine: 'rule', route: 'ok-shortcut', fixed: text, unclear: false,
+        hit: 0, miss: 0, outTok: 0,
+      })}\n`);
+      return res.end();
+    }
+    return res.json({ text: out, fixed: text, engine: 'rule', route: 'ok-shortcut', unclear: false });
+  }
+
   const ctx = (req.body?.context && typeof req.body.context === 'object')
     ? req.body.context : {};
   const g = (v) => (v === 'm' || v === 'f' ? v : '');
