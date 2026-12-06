@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:timezone/timezone.dart' as tz;
@@ -173,7 +173,7 @@ abstract final class LocalNotifications {
   static Future<void> cancelIncomingCall() async {
     if (kIsWeb) return;
     await ensureReady();
-    await _plugin.cancel(callNotificationId);
+    await _safeCancel(callNotificationId);
   }
 
   /// Schedule the "you haven't finished setting up your account" reminder to
@@ -255,20 +255,33 @@ abstract final class LocalNotifications {
     }
   }
 
+  /// `cancel` peut échouer sur Android release (« TypeToken must be created
+  /// with a type argument » : le réducteur de code R8 retire les signatures
+  /// génériques que le plugin lit). Annuler un rappel n'est jamais vital : on
+  /// l'écrit dans le journal au lieu de laisser l'erreur remonter, non gérée
+  /// (40 erreurs « fatales » sur 6 comptes depuis le 30/11, Amine entre autres).
+  static Future<void> _safeCancel(int id) async {
+    try {
+      await _plugin.cancel(id);
+    } catch (e) {
+      debugPrint('LocalNotifications.cancel($id) failed: $e');
+    }
+  }
+
   /// L’ancien rappel « tes swipes sont de retour » (limite par jour retirée).
   static const int swipesBackId = 424245;
 
   static Future<void> cancelSwipesBackReminder() async {
     if (kIsWeb) return;
     await ensureReady();
-    await _plugin.cancel(swipesBackId);
+    await _safeCancel(swipesBackId);
   }
 
   /// Annule le rappel « dernier message special » (plus aucun, ou deja fait).
   static Future<void> cancelSpecialLeftReminder() async {
     if (kIsWeb) return;
     await ensureReady();
-    await _plugin.cancel(specialLeftId);
+    await _safeCancel(specialLeftId);
   }
 
   /// Drop the pending onboarding reminder (called once onboarding completes,
@@ -276,7 +289,7 @@ abstract final class LocalNotifications {
   static Future<void> cancelOnboardingReminder() async {
     if (kIsWeb) return;
     await ensureReady();
-    await _plugin.cancel(onboardingReminderId);
+    await _safeCancel(onboardingReminderId);
   }
 
   /// Standard heads-up banner for a non-call event (chat / friend / like).

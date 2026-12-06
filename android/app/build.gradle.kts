@@ -68,6 +68,12 @@ android {
 
     buildTypes {
         release {
+            // Règles de conservation du réducteur de code (voir le fichier) :
+            // sans elles, flutter_local_notifications plante en release.
+            proguardFiles(
+                getDefaultProguardFile("proguard-android.txt"),
+                "proguard-rules.pro",
+            )
             // Use the release keystore when key.properties is present,
             // otherwise fall back to debug (handy for local CI / quick
             // `flutter run --release` without the keystore on disk).
