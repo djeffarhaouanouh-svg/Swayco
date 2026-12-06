@@ -531,3 +531,22 @@ test('historyText: a photo or a voice note is never an empty message', () => {
   assert.equal(t.historyText({ body: 'tudo bem', audio_url: 'https://x/a.m4a' }), 'tudo bem');
   assert.match(t.PHOTO_RECEIVED_PROMPT, /never say you did not receive it/);
 });
+
+test('callDeclineDelayMs: between 6 and 13 s, stable per call', () => {
+  const ds = Array.from({ length: 500 }, (_, i) => t.callDeclineDelayMs(`call-${i}`));
+  assert.ok(ds.every((d) => d >= t.CALL_DECLINE_MIN_MS && d < t.CALL_DECLINE_MIN_MS + t.CALL_DECLINE_SPREAD_MS));
+  assert.equal(t.callDeclineDelayMs('abc'), t.callDeclineDelayMs('abc'));
+  assert.ok(new Set(ds).size > 50, 'delays should spread out, not be constant');
+  // Always under the caller's 25 s ring timeout.
+  assert.ok(Math.max(...ds) < 25000);
+});
+
+test('processCallsToAi is a no-op when AI_CALL_DECLINE=0', async () => {
+  process.env.AI_CALL_DECLINE = '0';
+  try {
+    const sb = { from() { throw new Error('must not query'); } };
+    assert.equal(await t.processCallsToAi({ sb }), 0);
+  } finally {
+    delete process.env.AI_CALL_DECLINE;
+  }
+});

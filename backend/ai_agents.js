@@ -603,7 +603,7 @@ async function generate(ctx, ai, target, history, mode, seed = '') {
   // raison de répondre) ; sinon le style est tiré au sort.
   // Vocal (accusé ou texte dit à voix haute) : pas de style tiré au sort, la consigne suffit.
   const style = mode === 'nudge' ? 'question'
-    : mode.startsWith('voice_') ? ''
+    : mode.startsWith('voice_') || mode === 'call_declined' ? ''
     : pickStyle(level, seed || `${ai.id}:${target.id}:${lastUser}`);
   // Demande de photo : une limite posée en une phrase, sans rancune. La
   // conversation reprend normalement si la personne passe à autre chose.
@@ -616,6 +616,7 @@ async function generate(ctx, ai, target, history, mode, seed = '') {
   if (mode === 'reply' && lastMsg && lastMsg.sender !== ai.id && lastMsg.image_url) {
     extra = [...extra, PHOTO_RECEIVED_PROMPT];
   }
+  if (mode === 'call_declined') extra = [CALL_DECLINED_PROMPT];
   if (mode === 'nudge') extra = [NUDGE_PROMPT];
   if (mode === 'voice_ack') extra = [VOICE_ACK_PROMPT];
   if (mode === 'voice_script') extra = [VOICE_SCRIPT_PROMPT];
@@ -633,6 +634,8 @@ async function generate(ctx, ai, target, history, mode, seed = '') {
     turn = [{ role: 'user', content: `Write the first message to someone you just discovered (${facts || 'no details'}). Mention one concrete thing from their profile if there is one, otherwise ask a simple open question. Do not introduce yourself in a formal way.` }];
   } else {
     turn = history.map((m) => ({ role: m.sender === ai.id ? 'assistant' : 'user', content: historyText(m) }));
+    // Pas de message de la personne à qui répondre : l'appel manqué en tient lieu.
+    if (mode === 'call_declined') turn.push({ role: 'user', content: '[tried to call you]' });
   }
 
   // Rappel de langue en DERNIER : sans lui, le modèle bascule dans la langue du
@@ -1346,6 +1349,85 @@ const NUDGE_MAX_PER_TICK = 5;
 const NUDGE_PROMPT =
   'The conversation went quiet: they have not answered for a while. Write ONE short, casual message to pick it back up, like a friend who just thought of them: a light question or a small thing from your day, tied to something they said if it fits. Never mention that they stopped replying, never guilt-trip, never say you miss them, never apologise. A few words, at most two short sentences.';
 
+// ── Appels vers une IA ───────────────────────────────────────────────────────
+// Une IA ne peut pas décrocher. Avant : la personne regardait « ça sonne »
+// pendant 25 s, puis « pas de réponse » — 6 appels en 14 jours, 0 réponse
+// (relevé le 2026-12-06), et c'est souvent le premier appel d'un nouvel
+// inscrit. Maintenant l'IA « refuse » au bout de quelques secondes, comme une
+// personne qui n'est pas disponible, et dit en une phrase qu'elle préfère
+// écrire. Coupable : AI_CALL_DECLINE=0.
+
+const CALL_DECLINE_MIN_MS = 6000;
+const CALL_DECLINE_SPREAD_MS = 7000; // refus entre 6 et 13 s
+const CALL_WINDOW_MS = 40 * 1000;
+const CALL_MSG_COOLDOWN_MS = 30 * 60 * 1000; // un seul mot par conversation et par 30 min
+
+const CALL_DECLINED_PROMPT =
+  'They just tried to call you and you could not pick up. In your own words, say in ONE short friendly sentence that you cannot talk by call right now and that you would rather chat here. Do not invent a specific place or activity, do not over-apologise, do not ask them to call back.';
+
+const handledCalls = new Map(); // id d'appel -> instant du traitement
+const callMsgAt = new Map(); // conversation -> instant du dernier mot
+
+/** Délai avant le refus, stable pour un appel donné. */
+function callDeclineDelayMs(callId) {
+  return CALL_DECLINE_MIN_MS + (hash(`call-decline:${callId}`) % CALL_DECLINE_SPREAD_MS);
+}
+
+async function declineCallToAi(ctx, call) {
+  const { sb } = ctx;
+  const ringSeconds = Math.max(0, Math.round((Date.now() - Date.parse(call.created_at)) / 1000));
+  // L'appel est terminé (historique), sans écraser une fin déjà posée.
+  await sb.from('incoming_calls')
+    .update({ ended_at: new Date().toISOString(), duration_seconds: ringSeconds })
+    .eq('id', call.id).is('ended_at', null);
+  // L'appelant le sait tout de suite : même canal que le refus d'une vraie
+  // personne (IncomingCallApi.broadcastDecline), son écran d'attente se ferme.
+  try {
+    const ch = sb.channel(`call-decline:${call.id}`);
+    await ch.send({ type: 'broadcast', event: 'declined', payload: {} });
+    await sb.removeChannel(ch);
+  } catch (e) { console.warn('[ai] call decline broadcast', e?.message || e); }
+
+  // Un mot, une fois : jamais à une personne protégée ni bloquée.
+  const conv = convIdFor(call.callee, call.caller);
+  const last = callMsgAt.get(conv) || 0;
+  if (Date.now() - last < CALL_MSG_COOLDOWN_MS) return;
+  if ((await protectedIds(sb)).has(call.caller)) return;
+  if (await isBlocked(sb, call.callee, call.caller)) return;
+  const ai = await getProfile(sb, call.callee);
+  const target = await getProfile(sb, call.caller);
+  if (!ai || ai.is_ai !== true || !target) return;
+  callMsgAt.set(conv, Date.now());
+  const { data: hist } = await sb.from('messages')
+    .select('sender, body, image_url, audio_url, created_at')
+    .eq('conversation_id', conv).order('created_at', { ascending: false }).limit(HISTORY_MESSAGES);
+  const text = await generate(ctx, ai, target, (hist || []).reverse(), 'call_declined', call.id);
+  if (text) await sendMessage(ctx, ai, target, text);
+}
+
+/** Refuse les appels qui sonnent chez une IA depuis quelques secondes. */
+async function processCallsToAi(ctx) {
+  if (process.env.AI_CALL_DECLINE === '0') return 0;
+  const { sb } = ctx;
+  const now = Date.now();
+  const { data: rows } = await sb.from('incoming_calls')
+    .select('id, caller, callee, created_at')
+    .is('ended_at', null)
+    .gte('created_at', new Date(now - CALL_WINDOW_MS).toISOString());
+  for (const [id, at] of handledCalls) if (now - at > 5 * 60 * 1000) handledCalls.delete(id);
+  if (!rows || !rows.length) return 0;
+  const aiSet = await aiIdsAmong(sb, rows.map((r) => r.callee));
+  let n = 0;
+  for (const r of rows) {
+    if (!aiSet.has(r.callee) || aiSet.has(r.caller)) continue;
+    if (handledCalls.has(r.id)) continue;
+    if (now - Date.parse(r.created_at) < callDeclineDelayMs(r.id)) continue;
+    handledCalls.set(r.id, now);
+    try { await declineCallToAi(ctx, r); n++; } catch (e) { console.error('[ai] call decline', e?.message || e); }
+  }
+  return n;
+}
+
 /** Silence nécessaire avant la relance n° `n` (0 = la 1re), stable par conversation. */
 function nudgeGapMs(conversationId, n) {
   const h = hash(`nudge:${conversationId}:${n}`);
@@ -1704,6 +1786,16 @@ function start({ supabase, notifyUser }) {
   }, QUEUE_TICK_MS);
   q.unref?.();
 
+  // Les appels vers une IA : un tour rapide à part (le refus doit tomber dans
+  // les 6 à 13 s, avant que la sonnerie de l'appelant coupe à 25 s).
+  let callsRunning = false;
+  const c = setInterval(async () => {
+    if (callsRunning) return;
+    callsRunning = true;
+    try { await guard('call_decline', processCallsToAi); } finally { callsRunning = false; }
+  }, 3000);
+  c.unref?.();
+
   const autonomous = process.env.AI_AUTONOMOUS === '1';
   if (autonomous) {
     const t = setInterval(async () => {
@@ -1731,6 +1823,7 @@ module.exports = {
     welcomeTarget, welcomeSequence, continentOf, photoPostedAt, WELCOME_DAYS, WELCOME_LIKES_TOTAL, LATAM, ASIA, autoWelcome,
     autoAcceptLikes, acceptRoll, ACCEPT_CHANCE, AUTO_ACCEPT_PER_USER_PER_DAY,
     autoAcceptNewcomers, newcomerAcceptDelayMs, historyText, PHOTO_RECEIVED_PROMPT,
+    callDeclineDelayMs, processCallsToAi, CALL_DECLINE_MIN_MS, CALL_DECLINE_SPREAD_MS,
     protectedIds, resetProtectedCache: () => { protectedCache = { at: 0, ids: new Set() }; },
     sleepWindow, isAwakeAt, isPhotoRequest, isInsult, generate, tidyReply, cleanPersona, localClock,
     nudgeCandidates, nudgeGapMs, processNudges, NUDGE_MAX_PER_CONV, NUDGE_MIN_GAP_MS,
