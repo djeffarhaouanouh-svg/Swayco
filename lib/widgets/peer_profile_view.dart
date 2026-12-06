@@ -171,6 +171,10 @@ class _PeerProfileViewState extends State<PeerProfileView>
   void _drag(DragUpdateDetails d) => _move(d.delta.dy);
 
   void _move(double dy) {
+    // Le doigt bouge encore alors que le profil vient d'être fermé : le
+    // contrôleur est détruit, et `stop()` plantait (« Null check operator »,
+    // Amanda, 2026-12-05).
+    if (!mounted) return;
     _top.stop();
     _top.value = (_top.value + dy).clamp(_full - 12, _mid + 24);
   }
@@ -186,6 +190,7 @@ class _PeerProfileViewState extends State<PeerProfileView>
   }
 
   void _settle(double velocity) {
+    if (!mounted) return;
     final projected = _top.value + velocity * 0.15;
     final target = (projected - _full).abs() < (projected - _mid).abs()
         ? _full
