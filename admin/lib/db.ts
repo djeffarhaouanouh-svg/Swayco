@@ -14,6 +14,8 @@ import { createSupabaseServiceClient } from "./supabase/service";
 export type Row = Record<string, unknown>;
 
 const PAGE = 1000;
+/** Nombre de pages demandées en même temps. */
+const PARALLEL = 8;
 /** Garde-fou : au-delà, on s'arrête (200 requêtes) plutôt que de bloquer la page. */
 const MAX_ROWS = 200_000;
 
@@ -31,15 +33,28 @@ export async function pagedRows(
   try {
     const sb = createSupabaseServiceClient();
     const out: Row[] = [];
-    for (let from = 0; from < MAX_ROWS; from += PAGE) {
+    const fetchPage = async (from: number): Promise<Row[] | null> => {
       let q = sb.from(table).select(columns);
       if (apply) q = apply(q);
       const { data, error } = await q
         .order("id", { ascending: true })
         .range(from, from + PAGE - 1);
-      if (error || !data) break;
-      out.push(...(data as unknown as Row[]));
-      if (data.length < PAGE) break;
+      return error || !data ? null : (data as unknown as Row[]);
+    };
+    // Pages par lots de PARALLEL en parallèle : avant, 200 allers-retours l'un
+    // après l'autre (plusieurs secondes par page de l'admin). L'ordre par `id`
+    // et la concaténation dans l'ordre des lots gardent le résultat identique.
+    for (let from = 0; from < MAX_ROWS; from += PAGE * PARALLEL) {
+      const starts = Array.from({ length: PARALLEL }, (_, i) => from + i * PAGE)
+        .filter((s) => s < MAX_ROWS);
+      const pages = await Promise.all(starts.map(fetchPage));
+      let done = false;
+      for (const rows of pages) {
+        if (!rows) { done = true; break; }
+        out.push(...rows);
+        if (rows.length < PAGE) { done = true; break; }
+      }
+      if (done) break;
     }
     return out;
   } catch {
