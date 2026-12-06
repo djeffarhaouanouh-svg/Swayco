@@ -25,6 +25,9 @@
 // file ne peut jamais faire agir un vrai utilisateur.
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Même compte DeepSeek que la traduction du chat : même portillon.
+const { gatedFetch } = require('./upstream_gate');
+
 const DAY = 24 * 60 * 60 * 1000;
 const QUEUE_TICK_MS = 15 * 1000;
 const AUTO_TICK_MS = 10 * 60 * 1000;
@@ -263,7 +266,7 @@ async function finish(sb, id, status, detail) {
 
 async function chat(messages, { maxTokens = 40, temperature = 0.95 } = {}) {
   if (!DEEPSEEK_KEY) throw new Error('FIX_KEY (DeepSeek) manquante');
-  const res = await fetch(`${DEEPSEEK_BASE}/chat/completions`, {
+  const res = await gatedFetch(`${DEEPSEEK_BASE}/chat/completions`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${DEEPSEEK_KEY}` },
     body: JSON.stringify({

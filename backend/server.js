@@ -31,6 +31,8 @@ const {
   notifyAllowed,
   createSenderLimiter,
 } = require('./auth_gate');
+// Portillon vers DeepSeek : file d'attente + reprise sur 429 (voir le fichier).
+const { gatedFetch } = require('./upstream_gate');
 
 /** Plafond de notifications par compte vérifié (voir auth_gate.js). */
 const _notifySenderLimit = createSenderLimiter({ windowMs: 60000, max: 30 });
@@ -1210,7 +1212,7 @@ app.post('/translation/text', _limText, async (req, res) => {
     `\n\n[Last message to translate — translate THIS one only]\n${text}`;
 
   try {
-    const r = await fetch(`${TRANSLATE_BASE}/chat/completions`, {
+    const r = await gatedFetch(`${TRANSLATE_BASE}/chat/completions`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${TRANSLATE_KEY}`,
@@ -1352,7 +1354,7 @@ app.post('/translation/suggest', _limText, async (req, res) => {
         .map((h) => `${h.author === 'me' ? 'Me' : 'Them'}: ${h.text}`)
         .join('\n');
   try {
-    const r = await fetch(`${TRANSLATE_BASE}/chat/completions`, {
+    const r = await gatedFetch(`${TRANSLATE_BASE}/chat/completions`, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${TRANSLATE_KEY}`,
@@ -1771,7 +1773,7 @@ async function fixCall({ base, key, model, prompt, noThink }) {
   // sentence the reasoning ate the whole max_tokens and returned EMPTY. OpenAI
   // rejects the field, so it is sent only to the cheap host.
   if (noThink) body.thinking = { type: 'disabled' };
-  const r = await fetch(`${base}/chat/completions`, {
+  const r = await gatedFetch(`${base}/chat/completions`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -1821,7 +1823,7 @@ async function fixStreamSentences({
     stream_options: { include_usage: true },
   };
   if (noThink) body.thinking = { type: 'disabled' };
-  const r = await fetch(`${base}/chat/completions`, {
+  const r = await gatedFetch(`${base}/chat/completions`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
