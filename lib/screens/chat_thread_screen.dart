@@ -901,11 +901,22 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     }
   }
 
-  /// For every message in [_messages] whose language differs from mine and
-  /// is not yet cached or in flight, fetch the translation and rebuild.
+  /// For the recent messages of [_messages] whose language differs from mine
+  /// and is not yet cached or in flight, fetch the translation and rebuild.
   void _ensureTranslationsForCurrent() {
     if (_myLang.isEmpty) return;
-    for (final m in _messages) {
+    _translateRecent(_messages);
+  }
+
+  /// Seulement les [_kTranslateAhead] derniers messages, du PLUS RÉCENT au plus
+  /// ancien. Tout le fil d'un coup (jusqu'à 1000 messages, anciens d'abord)
+  /// dépassait la limite du serveur et le nouveau message passait en dernier :
+  /// sa traduction arrivait une minute plus tard, ou jamais. Les plus anciens
+  /// sont demandés quand leur bulle s'affiche (voir l'`itemBuilder`).
+  static const int _kTranslateAhead = 30;
+
+  void _translateRecent(List<ChatMessage> rows) {
+    for (final m in rows.reversed.take(_kTranslateAhead)) {
       _maybeFetchTranslation(m);
     }
   }
@@ -980,9 +991,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         if (!changed) return;
         setState(() => _messages = rows);
         if (_autoTranslate) {
-          for (final m in rows) {
-            _maybeFetchTranslation(m);
-          }
+          _translateRecent(rows);
         }
       } catch (_) {
         // Silencieux : le temps réel peut encore livrer le texte.
@@ -1291,9 +1300,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         _markSeen();
         // If auto-translate is on, kick translations for the new arrivals.
         if (_autoTranslate) {
-          for (final m in rows) {
-            _maybeFetchTranslation(m);
-          }
+          _translateRecent(rows);
         }
         _armVoiceTextRefresh();
         WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
@@ -1414,9 +1421,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         });
         _dropDeadTargets(rows);
         if (_autoTranslate) {
-          for (final m in rows) {
-            _maybeFetchTranslation(m);
-          }
+          _translateRecent(rows);
         }
         WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
       } catch (_) {
@@ -1451,9 +1456,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       _dropDeadTargets(rows);
       _markSeen();
       if (_autoTranslate) {
-        for (final m in rows) {
-          _maybeFetchTranslation(m);
-        }
+        _translateRecent(rows);
       }
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     } catch (_) {
@@ -2655,6 +2658,12 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         }
         final m = item.message!;
         final mine = m.senderId == _myId;
+        // Un ancien message qu'on remonte lire : traduit à son affichage.
+        if (_autoTranslate && !_translations.containsKey(_tKey(m))) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _maybeFetchTranslation(m);
+          });
+        }
         // Le quiz : une carte question, ou une ligne « arrêté / terminé ».
         if (m.isQuizQuestion) {
           return QuizQuestionCard(

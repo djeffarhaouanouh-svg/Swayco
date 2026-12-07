@@ -20,10 +20,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 abstract final class TranslationCache {
   /// Le nombre de traductions gardées par fil et par langue.
   ///
-  /// Au-delà, les plus anciennes tombent. On ne relit pas mille messages en
-  /// arrière, et un cache qui grossit sans fin finit par coûter plus cher à
-  /// charger qu'il ne fait gagner.
-  static const int _kMax = 300;
+  /// Au-delà, les plus anciennes tombent. Autant que le fil en charge (1000) :
+  /// avec 300, un long fil redemandait les mêmes traductions à chaque ouverture.
+  static const int _kMax = 1000;
 
   /// Une entrée par (conversation, langue). Les deux doivent être dans la clé :
   /// un même message peut être lu dans deux langues si le compte change.

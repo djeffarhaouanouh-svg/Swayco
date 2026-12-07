@@ -345,11 +345,15 @@ Future<String> fetchTextTranslation({
       final c = context.toJson();
       if (c.isNotEmpty) body['context'] = c;
     }
-    final res = await http.post(
-      uri,
-      headers: _jsonAuthHeaders(),
-      body: jsonEncode(body),
-    );
+    // Borné : sans délai, une requête perdue gardait le message « en cours »
+    // pour toute la session, sans jamais être redemandée.
+    final res = await http
+        .post(
+          uri,
+          headers: _jsonAuthHeaders(),
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 15));
     if (res.statusCode < 200 || res.statusCode >= 300) {
       return text;
     }

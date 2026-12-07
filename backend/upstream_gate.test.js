@@ -28,6 +28,19 @@ test('a burst never runs more than MAX requests at once, and none fails', async 
   assert.equal(_state().waiting, 0);
 });
 
+test('when requests queue up, the newest one is served first', async () => {
+  const order = [];
+  const fakeFetch = async (url) => {
+    await sleep(10);
+    order.push(url);
+    return { status: 200 };
+  };
+  const n = _state().max + 5;
+  await Promise.all(Array.from({ length: n }, (_, i) => gatedFetch(i, {}, fakeFetch)));
+  const queued = order.filter((i) => i >= _state().max);
+  assert.equal(queued[0], n - 1);
+});
+
 test('a 429 is retried and the caller gets the later success', async () => {
   let calls = 0;
   const fakeFetch = async () => {

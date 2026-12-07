@@ -483,6 +483,10 @@ setInterval(() => {
 // Heavy / cost-bearing endpoints (OpenAI / Grok) — tight per-IP caps.
 const _limTight = rateLimit({ name: 'ai', windowMs: 60000, max: 30 });
 const _limText = rateLimit({ name: 'text', windowMs: 60000, max: 90 });
+// La page de discussion : ouvrir un long fil redemande des centaines de
+// traductions courtes (apps jusqu'au build 256). À 90/min elles étaient
+// refusées, et le nouveau message avec elles.
+const _limChat = rateLimit({ name: 'chat', windowMs: 60000, max: 400 });
 // Cheaper endpoints (invites, push) — looser caps.
 const _limLite = rateLimit({ name: 'lite', windowMs: 60000, max: 120 });
 // LiveKit token minting: zero OpenAI/Grok cost, and shared-IP
@@ -1076,7 +1080,7 @@ app.post('/translation/realtime/session', _limTight, async (req, res) => {
  * The system prompt is wrapped with `cache_control` so OpenAI caches it
  * across requests in the same 5-min window (~-50% on input tokens).
  */
-app.post('/translation/text', _limText, async (req, res) => {
+app.post('/translation/text', _limChat, async (req, res) => {
   // La clé de CETTE route, pas celle d'OpenAI. Le garde-fou exigeait
   // OPENAI_API_KEY alors que la route tourne sur DeepSeek : il aurait refusé
   // un déploiement parfaitement configuré, et laissé passer celui qui n'a pas

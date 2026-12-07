@@ -22,6 +22,7 @@
 
 const MAX = Math.max(1, Number(process.env.UPSTREAM_CONCURRENCY) || 6);
 const RETRIES = 3;
+const TIMEOUT_MS = 30000;
 
 let active = 0;
 const waiting = [];
@@ -38,7 +39,10 @@ async function acquire() {
 }
 
 function release() {
-  const next = waiting.shift();
+  // Le DERNIER arrivé passe en premier : ouvrir un long fil demande ses
+  // anciens messages d'abord, et le nouveau — celui qu'on regarde — attendait
+  // derrière tous les autres. Même chose pour une phrase d'appel.
+  const next = waiting.pop();
   if (next) next();
   else active--;
 }
@@ -51,7 +55,11 @@ async function gatedFetch(url, init, fetchImpl = fetch) {
   await acquire();
   try {
     for (let attempt = 0; ; attempt++) {
-      const res = await fetchImpl(url, init);
+      // Jamais sans fin : une réponse qui ne vient pas gardait sa place.
+      const res = await fetchImpl(url, {
+        ...init,
+        signal: init?.signal ?? AbortSignal.timeout(TIMEOUT_MS),
+      });
       if (res.status !== 429 || attempt >= RETRIES) return res;
       await sleep(250 * 2 ** attempt + Math.random() * 150);
     }
