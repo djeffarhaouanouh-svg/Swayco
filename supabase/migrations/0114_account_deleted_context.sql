@@ -34,7 +34,23 @@ begin
           where m.sender::text = new.user_id::text),
       'messages_received',
         (select count(*) from public.messages m
-          where m.recipient::text = new.user_id::text)
+          where m.recipient::text = new.user_id::text),
+      -- Reçus après la dernière ouverture du fil (ou fil jamais ouvert).
+      'messages_unread',
+        (select count(*) from public.messages m
+          left join public.conversation_reads r
+            on r.conversation_id = m.conversation_id::text
+           and r.user_id::text = new.user_id::text
+          where m.recipient::text = new.user_id::text
+            and (r.last_read_at is null or m.created_at > r.last_read_at)),
+      -- Un jeton n'est enregistré que si la personne a ACCEPTÉ les
+      -- notifications (notification_client_io). Le jeton VoIP des appels ne
+      -- demande pas cet accord : il ne compte pas. L'évènement arrive avant le
+      -- désenregistrement fait par la suppression.
+      'push_enabled',
+        exists (select 1 from public.notification_targets t
+                 where t.user_id::text = new.user_id::text
+                   and t.platform in ('ios', 'android', 'web'))
     );
   exception when others then
     -- Une statistique ne doit jamais faire échouer l'envoi des évènements.
@@ -57,6 +73,7 @@ select cron.schedule(
     update public.analytics_events
        set props = props - 'first_name' - 'signed_up_at'
                          - 'messages_sent' - 'messages_received'
+                         - 'messages_unread' - 'push_enabled'
      where event = 'account_deleted'
        and created_at < now() - interval '30 days'
        and props ? 'first_name';
