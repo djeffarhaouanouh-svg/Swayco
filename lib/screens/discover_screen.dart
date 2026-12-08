@@ -234,38 +234,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   /// Les personnes à qui j'ai demandé d'être amis (ou déjà amies).
   Set<String> get _requestedIds => {
         ..._friendIds,
-        ..._askedHere,
         for (final f in _myFriendships)
           if (f.requester == _myId && f.isFriendRequest) f.addressee,
       };
-  final Set<String> _askedHere = {};
-
-  Future<void> _addFriend(RemoteProfile peer) async {
-    if (_requestedIds.contains(peer.id)) return;
-    HapticFeedback.mediumImpact();
-    SwaycoSounds.play(SwSound.like);
-    setState(() => _askedHere.add(peer.id));
-    try {
-      // Un like parti il y a un instant doit être écrit avant d'être changé.
-      await _likeUndo.turn(peer.id);
-      final res = await _inTurn(
-          peer.id,
-          () => FriendshipApi.like(
-              meId: _myId, peerId: peer.id, kind: 'friend'));
-      Analytics.track('friend_request_sent', props: {
-        'source': 'discover',
-        'kind': res.matched ? 'match' : 'friend',
-      });
-      await _refreshFriendships();
-    } catch (e) {
-      debugPrint('discover: friend request failed: $e');
-      if (!mounted) return;
-      setState(() => _askedHere.remove(peer.id));
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(friendlyError(e))));
-    }
-  }
-
   Timer? _pollTimer;
   String _myId = '';
 
@@ -507,10 +478,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (_likedIds.contains(peer.id)) {
       HapticFeedback.lightImpact();
       SwaycoSounds.play(SwSound.undo);
-      setState(() {
-        _likeOverride[peer.id] = false;
-        _askedHere.remove(peer.id);
-      });
+      setState(() => _likeOverride[peer.id] = false);
       unawaited(_unlike(peer.id));
     } else {
       HapticFeedback.mediumImpact();
@@ -935,8 +903,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         entries: _cards,
         likedIds: _likedIds,
         onToggleLike: _toggleLike,
-        onAddFriend: _addFriend,
-        requestedIds: _requestedIds,
         onOpenProfile: _openProfile,
         canWrite: _canWrite,
         onSend: _sendFromCard,

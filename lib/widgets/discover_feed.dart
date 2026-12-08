@@ -55,8 +55,6 @@ class DiscoverFeed extends StatefulWidget {
     required this.entries,
     required this.likedIds,
     required this.onToggleLike,
-    this.onAddFriend,
-    this.requestedIds = const {},
     required this.onOpenProfile,
     required this.canWrite,
     required this.onSend,
@@ -73,11 +71,6 @@ class DiscoverFeed extends StatefulWidget {
   final Set<String> likedIds;
   final ValueChanged<RemoteProfile> onToggleLike;
 
-  /// Le bouton ami ; sans lui, il fait comme le cœur.
-  final ValueChanged<RemoteProfile>? onAddFriend;
-
-  /// Demande d'ami envoyée (ou déjà amis).
-  final Set<String> requestedIds;
 
   /// Toucher la carte : la page profil (c'est là qu'on écrit).
   final ValueChanged<RemoteProfile> onOpenProfile;
@@ -403,11 +396,6 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
                                           onMessage: () =>
                                               _openComposer(entry, i),
                                           onLike: () => widget.onToggleLike(p),
-                                          requested: widget.requestedIds
-                                              .contains(p.id),
-                                          onFriend: () =>
-                                              (widget.onAddFriend ??
-                                                  widget.onToggleLike)(p),
                                         ),
                                       ),
                                     ],
@@ -605,7 +593,8 @@ class _FeedCard extends StatelessWidget {
   /// Toucher la carte : le profil ; pendant qu'on écrit, fermer le clavier.
   final VoidCallback onTap;
 
-  /// Rétrécie au-dessus du champ : la photo, le prénom et le pays seulement.
+  /// Rétrécie au-dessus du champ : la photo, le prénom et le pays seulement
+  /// (ni bio ni puces).
   final bool writing;
 
   @override
@@ -721,7 +710,10 @@ class _CardPhotosState extends State<_CardPhotos> {
   void _tap(TapUpDetails d) {
     final width = context.size?.width ?? 0;
     final x = d.localPosition.dx;
-    final way = x < width * _side ? -1 : (x > width * (1 - _side) ? 1 : 0);
+    // Une seule photo : rien à faire défiler, tout le toucher ouvre le profil.
+    final way = widget.entry.photos.length < 2
+        ? 0
+        : (x < width * _side ? -1 : (x > width * (1 - _side) ? 1 : 0));
     if (way == 0) {
       widget.onSideTap!();
       return;
@@ -742,7 +734,7 @@ class _CardPhotosState extends State<_CardPhotos> {
     final active = photos.length <= 5
         ? index
         : (index * 4 / (photos.length - 1)).round();
-    final popular = p.isPro || p.isPlus;
+    final boosted = p.isBoosted;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapUp: widget.onSideTap == null ? null : _tap,
@@ -792,6 +784,25 @@ class _CardPhotosState extends State<_CardPhotos> {
             ),
           ),
         ),
+        // Boost actif : un voile jaune en haut de la photo.
+        if (widget.badges && boosted)
+          const Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: 110,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0x5CF4FF1F), Color(0x00F4FF1F)],
+                  ),
+                ),
+              ),
+            ),
+          ),
         widget.overlay,
         if (dots > 1)
           Positioned(
@@ -821,7 +832,7 @@ class _CardPhotosState extends State<_CardPhotos> {
               ),
             ),
           ),
-        if (widget.badges && (popular || p.isNewcomer))
+        if (widget.badges && (boosted || p.isNewcomer))
           Positioned(
             top: 12,
             left: 12,
@@ -829,17 +840,8 @@ class _CardPhotosState extends State<_CardPhotos> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (popular)
-                    Sparkles(
-                      count: 5,
-                      child: _Badge(
-                        text: AppStrings.t('paywall_popular'),
-                        color: _kYellow,
-                        textColor: _kInk,
-                        glow: true,
-                      ),
-                    ),
-                  if (popular && p.isNewcomer) const SizedBox(height: 7),
+                  if (boosted) const _BoostBadge(),
+                  if (boosted && p.isNewcomer) const SizedBox(height: 7),
                   if (p.isNewcomer)
                     _Badge(
                       text: AppStrings.t('feed_new_badge'),
@@ -1135,6 +1137,30 @@ class _CardInfo extends StatelessWidget {
             ],
           )),
         ],
+        // La bio, deux lignes au plus.
+        if (chips && p.bio.trim().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          IgnorePointer(
+            child: Text(
+              p.bio.trim(),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xEBFFFFFF),
+                fontSize: 13.5,
+                fontWeight: FontWeight.w500,
+                height: 1.4,
+                shadows: [
+                  Shadow(
+                    color: Color(0x99000000),
+                    blurRadius: 6,
+                    offset: Offset(0, 1),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
         // Une présentation vocale remplace les pastilles d'intérêts.
         if (chips && p.hasVoiceIntro) ...[
           const SizedBox(height: 1),
@@ -1215,35 +1241,62 @@ class _ChipRow extends StatelessWidget {
   }
 }
 
+/// « Boost » en jaune, avec sa lueur et ses étincelles bleu nuit.
+class _BoostBadge extends StatelessWidget {
+  const _BoostBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    return Sparkles(
+      count: 4,
+      color: _kInk,
+      corner: false,
+      child: Container(
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 15),
+        decoration: BoxDecoration(
+          color: _kYellow,
+          borderRadius: BorderRadius.circular(99),
+          boxShadow: const [
+            BoxShadow(color: Color(0xA6F4FF1F), blurRadius: 24),
+          ],
+        ),
+        child: Center(
+          widthFactor: 1,
+          child: Text(
+            AppStrings.t('feed_boost_badge'),
+            maxLines: 1,
+            style: const TextStyle(
+              color: _kInk,
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.24,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Badge extends StatelessWidget {
   const _Badge({
     required this.text,
     required this.textColor,
-    this.color,
-    this.gradient,
-    this.glow = false,
+    required this.gradient,
   });
-
-  /// Une lueur de la couleur de la pastille tout autour.
-  final bool glow;
 
   final String text;
   final Color textColor;
-  final Color? color;
-  final Gradient? gradient;
+  final Gradient gradient;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: color,
         gradient: gradient,
         borderRadius: BorderRadius.circular(99),
-        boxShadow: [
-          if (glow && color != null)
-            BoxShadow(color: color!.withValues(alpha: 0.65), blurRadius: 16),
-        ],
       ),
       child: Text(
         text.toUpperCase(),
@@ -1260,46 +1313,27 @@ class _Badge extends StatelessWidget {
   }
 }
 
-/// Message (dégradé bleu), ami et cœur (verre), à cheval sur le bas de la
-/// carte.
+/// Message (dégradé bleu) et cœur (verre), à cheval sur le bas de la carte. La
+/// demande d'ami se fait depuis la page profil.
 class _Actions extends StatelessWidget {
   const _Actions({
     required this.liked,
     required this.onMessage,
     required this.onLike,
-    required this.requested,
-    required this.onFriend,
   });
 
   /// Like envoyé (ou déjà amis) : le cœur.
   final bool liked;
-
-  /// Demande d'ami envoyée (ou déjà amis) : le bouton ami.
-  final bool requested;
-  final VoidCallback onFriend;
   final VoidCallback onMessage;
   final VoidCallback onLike;
 
   @override
   Widget build(BuildContext context) {
-    // Posés sur la photo : blancs dans les deux thèmes.
-    const ink = Colors.white;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Flexible(child: _MessageButton(onTap: onMessage)),
-        const SizedBox(width: 10),
-        _GlassButton(
-          label: AppStrings.t('add_friend_short'),
-          selected: requested,
-          onTap: onFriend,
-          child: Icon(
-            requested ? Icons.how_to_reg_rounded : Icons.person_add_rounded,
-            size: 23,
-            color: ink,
-          ),
-        ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 16),
         _HeartButton(liked: liked, onTap: onLike),
       ],
     );

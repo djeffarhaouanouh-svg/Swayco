@@ -174,7 +174,7 @@ void main() {
     expect(c.offset, 0);
   });
 
-  testWidgets('toucher la photo ouvre le profil, cœur et ami aiment',
+  testWidgets('toucher la photo ouvre le profil, le cœur aime, pas de bouton ami',
       (tester) async {
     final (_, opened, liked) = await pump(tester);
     await tester.tapAt(const Offset(195, 200));
@@ -183,9 +183,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.favorite_border_rounded).first);
     await tester.pump();
     expect(liked, ['p0']);
-    await tester.tap(find.byIcon(Icons.person_add_rounded).first);
-    await tester.pump();
-    expect(liked, ['p0', 'p0']);
+    expect(find.byIcon(Icons.person_add_rounded), findsNothing);
     expect(opened, ['p0']);
   });
 
@@ -325,7 +323,8 @@ void main() {
     expect(photo().height, lessThan(before - 80));
     expect(photo().bottom,
         lessThan(tester.getRect(find.byType(TextField)).top));
-    expect(find.byIcon(Icons.person_add_rounded).hitTestable(), findsNothing);
+    expect(find.byIcon(Icons.favorite_border_rounded).hitTestable(),
+        findsNothing);
 
     final one = photo().height;
     await tester.enterText(find.byType(TextField),
@@ -386,7 +385,7 @@ void main() {
     expect(opened, ['p0']);
   });
 
-  testWidgets('avec une seule photo, un bord n’ouvre pas le profil',
+  testWidgets('avec une seule photo, un bord ouvre aussi le profil',
       (tester) async {
     final opened = <String>[];
     tester.view.physicalSize = view;
@@ -417,10 +416,10 @@ void main() {
     await tester.tapAt(const Offset(50, 200));
     await tester.tapAt(const Offset(340, 200));
     await tester.pump();
-    expect(opened, isEmpty);
+    expect(opened, ['p0', 'p0']);
     await tester.tapAt(const Offset(195, 200));
     await tester.pump();
-    expect(opened, ['p0']);
+    expect(opened, ['p0', 'p0', 'p0']);
   });
 
   testWidgets('les photos défilent dans la carte', (tester) async {
