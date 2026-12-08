@@ -73,7 +73,7 @@ void main() {
     expect(frenchFromCountry('Japon'), 'du Japon');
   });
 
-  testWidgets('pastille Messages : le total, même pour un seul', (tester) async {
+  testWidgets('pastille Messages : celle de toujours (+N)', (tester) async {
     Future<void> pump(int unread) => tester.pumpWidget(MaterialApp(
           home: Scaffold(
             body: Center(
@@ -91,10 +91,10 @@ void main() {
         ));
     await pump(1);
     await tester.pumpAndSettle();
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('1'), findsNothing);
     await pump(120);
     await tester.pumpAndSettle();
-    expect(find.text('99+'), findsOneWidget);
+    expect(find.text('+99'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

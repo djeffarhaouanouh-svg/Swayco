@@ -564,44 +564,6 @@ class _NavItemState extends State<_NavItem>
 
   Widget _badged(Widget child, int count) {
     if (count <= 0) return child;
-    // Messages : la pastille rouge avec le total (maquette « nouveau message »).
-    if (_isChat) {
-      return Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: [
-          child,
-          Positioned(
-            top: -9,
-            right: -9,
-            child: PopBadge(
-              count: count,
-              child: Container(
-                height: 20,
-                constraints: const BoxConstraints(minWidth: 20),
-                padding: const EdgeInsets.symmetric(horizontal: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF3B4E),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Center(
-                  widthFactor: 1,
-                  child: Text(
-                    count > 99 ? '99+' : '$count',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      height: 1,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
     final label = navBarUnreadLabel(count);
     return Stack(
       clipBehavior: Clip.none,
