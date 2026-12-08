@@ -12,6 +12,11 @@ RemoteProfile _p(
   bool boosted = false,
   bool newcomer = false,
   bool popular = false,
+  // Dernière connexion d'un vrai compte : il y a une heure par défaut (un
+  // compte qui vient). [never] : jamais venu.
+  Duration seen = const Duration(hours: 1),
+  bool never = false,
+  bool hidden = false,
 }) =>
     RemoteProfile(
       id: id,
@@ -27,6 +32,8 @@ RemoteProfile _p(
           boosted ? DateTime.now().add(const Duration(hours: 1)) : null,
       createdAt: newcomer ? DateTime.now() : null,
       isPro: popular,
+      lastSeen: ai || never ? null : DateTime.now().subtract(seen),
+      hideOnlineStatus: hidden,
     );
 
 void main() {
@@ -185,5 +192,132 @@ void main() {
   test('petit lot ou lot vide, genre inconnu : aucune erreur', () {
     expect(mix(const []), isEmpty);
     expect(mix(lot(9).take(3).toList(), gender: '').length, 3);
+  });
+
+  group('comptes inactifs', () {
+    test('la règle : vu cette semaine, tout juste inscrit ou statut masqué', () {
+      const day = Duration(days: 1);
+      expect(isDiscoverActive(_p('a', 'f', 'Japon', ai: false)), isTrue);
+      expect(
+        isDiscoverActive(_p('b', 'f', 'Japon', ai: false, seen: day * 6)),
+        isTrue,
+      );
+      expect(
+        isDiscoverActive(_p('c', 'f', 'Japon', ai: false, seen: day * 8)),
+        isFalse,
+      );
+      // Jamais venu, et ne masque rien : n'a jamais ouvert l'app.
+      expect(
+        isDiscoverActive(_p('d', 'f', 'Japon', ai: false, never: true)),
+        isFalse,
+      );
+      // Statut masqué : la date n'est jamais écrite, on ne peut pas savoir.
+      expect(
+        isDiscoverActive(
+          _p('e', 'f', 'Japon', ai: false, never: true, hidden: true),
+        ),
+        isTrue,
+      );
+      // Inscrit aujourd'hui : il vient d'arriver.
+      expect(
+        isDiscoverActive(
+          _p('f', 'f', 'Japon', ai: false, never: true, newcomer: true),
+        ),
+        isTrue,
+      );
+      // Un compte IA répond toujours.
+      expect(isDiscoverActive(_p('g', 'f', 'Japon')), isTrue);
+    });
+
+    test('un vrai compte inactif passe après tous les actifs et toutes les IA',
+        () {
+      final pool = [
+        (_p('partie', 'f', 'Japon', ai: false, seen: const Duration(days: 40)),
+            900.0),
+        (_p('jamais', 'f', 'Japon', ai: false, never: true, popular: true),
+            900.0),
+        ...lot(3),
+        (_p('active', 'f', 'Espagne', ai: false), 0.0),
+      ];
+      for (var seed = 0; seed < 100; seed++) {
+        // Le fil entier : 201 qui répondent, puis les deux inactives — malgré
+        // leur score, le pays rêvé et le badge populaire.
+        final deck = mix(pool, seed: seed, limit: 400);
+        expect(deck.length, 203);
+        expect(
+          deck.skip(201).map((p) => p.id).toSet(),
+          {'partie', 'jamais'},
+        );
+        // Et dans les cinquante premières cartes : aucune des deux.
+        final head = mix(pool, seed: seed).map((p) => p.id);
+        expect(head, isNot(contains('partie')));
+        expect(head, isNot(contains('jamais')));
+      }
+    });
+
+    test('la vraie personne active garde sa priorité sur les comptes IA', () {
+      final pool = [
+        ...lot(3),
+        (_p('active', 'f', 'Japon', ai: false), 0.0),
+        (_p('partie', 'f', 'Japon', ai: false, seen: const Duration(days: 40)),
+            0.0),
+      ];
+      expect(seenIn(pool, 'active'), greaterThan(150));
+      expect(seenIn(pool, 'partie'), 0);
+    });
+
+    test('en ligne à l\'instant vaut actif, quoi que dise la date', () {
+      final pool = [
+        ...lot(3),
+        (_p('revenue', 'f', 'Japon', ai: false, seen: const Duration(days: 90)),
+            0.0),
+      ];
+      expect(seenIn(pool, 'revenue', online: {'revenue'}), greaterThan(150));
+    });
+
+    test('statut masqué : jamais relégué', () {
+      final pool = [
+        ...lot(3),
+        (_p('discrete', 'f', 'Japon', ai: false, never: true, hidden: true),
+            0.0),
+      ];
+      expect(seenIn(pool, 'discrete'), greaterThan(150));
+    });
+
+    test('un profil boosté inactif reste en haut : le boost est payé', () {
+      final pool = [
+        ...lot(3),
+        (_p('boost', 'f', 'Brésil',
+            ai: false, never: true, boosted: true), 0.0),
+      ];
+      expect(mix(pool).first.id, 'boost');
+    });
+
+    test('que des inactifs : le fil se remplit quand même, sans doublon', () {
+      final pool = [
+        for (var i = 0; i < 12; i++)
+          (_p('p$i', i.isEven ? 'f' : 'm', countries[i % 5],
+              ai: false, seen: Duration(days: 10 + i)), 0.0),
+      ];
+      final deck = mix(pool);
+      expect(deck.length, 12);
+      expect(deck.map((p) => p.id).toSet().length, 12);
+    });
+
+    test('la fin du fil reste un tirage, qui favorise les plus récents', () {
+      final pool = [
+        (_p('recente', 'f', 'Japon', ai: false, seen: const Duration(days: 8)),
+            0.0),
+        (_p('ancienne', 'f', 'Japon',
+            ai: false, seen: const Duration(days: 300)), 0.0),
+      ];
+      var recentFirst = 0;
+      for (var seed = 0; seed < 200; seed++) {
+        if (mix(pool, seed: seed).first.id == 'recente') recentFirst++;
+      }
+      // Le plus souvent — mais pas toujours : jamais un ordre fixe.
+      expect(recentFirst, greaterThan(140));
+      expect(recentFirst, lessThan(200));
+    });
   });
 }
