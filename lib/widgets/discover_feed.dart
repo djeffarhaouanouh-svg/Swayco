@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
@@ -14,6 +15,7 @@ import '../services/ad_service.dart';
 import '../services/app_strings.dart';
 import '../services/persona_categories.dart';
 import '../services/profile_api.dart';
+import '../services/profile_text_i18n.dart';
 import '../theme/swayco_theme.dart';
 import 'discover_ad_card.dart';
 import 'feed_snap.dart';
@@ -365,6 +367,18 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
                                 );
                               }
                               final p = entry.profile;
+                              // Les bios des cartes suivantes, traduites avant
+                              // qu'on y arrive.
+                              for (final next in items.skip(i + 1).take(3)) {
+                                final n = next.entry?.profile;
+                                if (n == null || n.bio.trim().isEmpty) continue;
+                                unawaited(translateProfileText(
+                                  text: n.bio.trim(),
+                                  profileId: n.id,
+                                  field: 'bio',
+                                  fromLang: n.language,
+                                ));
+                              }
                               return KeyedSubtree(
                                 key: ValueKey('card-${p.id}'),
                                 child: _wheel(
@@ -1141,28 +1155,27 @@ class _CardInfo extends StatelessWidget {
         // La bio, deux lignes au plus.
         if (chips && p.bio.trim().isNotEmpty) ...[
           const SizedBox(height: 8),
-          IgnorePointer(
-            // Traduite dans la langue de l'interface, comme sur la page profil.
-            child: TranslatedProfileText(
-              text: p.bio.trim(),
-              profileId: p.id,
-              field: 'bio',
-              fromLang: p.language,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xEBFFFFFF),
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                height: 1.4,
-                shadows: [
-                  Shadow(
-                    color: Color(0x99000000),
-                    blurRadius: 6,
-                    offset: Offset(0, 1),
-                  ),
-                ],
-              ),
+          // Directement dans la langue de l'interface, avec « voir l'original ».
+          TranslatedProfileText(
+            text: p.bio.trim(),
+            profileId: p.id,
+            field: 'bio',
+            fromLang: p.language,
+            toggle: true,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xEBFFFFFF),
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+              height: 1.4,
+              shadows: [
+                Shadow(
+                  color: Color(0x99000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 1),
+                ),
+              ],
             ),
           ),
         ],

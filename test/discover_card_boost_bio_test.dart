@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_translate/services/app_strings.dart';
 import 'package:livekit_translate/services/profile_api.dart';
+import 'package:livekit_translate/services/profile_text_i18n.dart';
 import 'package:livekit_translate/widgets/discover_feed.dart';
 import 'package:livekit_translate/widgets/discover_voice_mini.dart';
 
@@ -62,6 +64,28 @@ void main() {
     expect(tester.getRect(find.text(bio.trim())).top,
         greaterThan(tester.getRect(find.text('France')).bottom));
     expect(find.text('Boost'), findsNothing);
+  });
+
+  testWidgets('bio traduite directement, « voir l\'original » sans ouvrir le profil',
+      (tester) async {
+    final lang = AppStrings.currentBcp47.value;
+    AppStrings.currentBcp47.value = 'en';
+    addTearDown(() => AppStrings.currentBcp47.value = lang);
+    debugSeedProfileText(
+        text: 'Salut à tous', profileId: 'p0', field: 'bio',
+        translated: 'Hi everyone');
+    await pump(tester, person(bio: 'Salut à tous'));
+    expect(find.text('Hi everyone'), findsOneWidget);
+    expect(find.text('Salut à tous'), findsNothing);
+
+    await tester.tap(find.text('see original'));
+    await tester.pump();
+    expect(find.text('Salut à tous'), findsOneWidget);
+
+    await tester.tap(find.text('see translation'));
+    await tester.pump();
+    expect(find.text('Hi everyone'), findsOneWidget);
+    expect(opened, isEmpty);
   });
 
   testWidgets('Boost actif : la pastille, loin du nom', (tester) async {

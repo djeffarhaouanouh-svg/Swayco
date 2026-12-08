@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 import '../services/profile_text_i18n.dart';
 
 /// Shows [text] immediately, then swaps in a translation when the viewer's
-/// language differs from [fromLang]. Failures keep the original.
+/// language differs from [fromLang] (with [toggle], waits for the translation
+/// instead). Failures keep the original.
 class TranslatedProfileText extends StatefulWidget {
   const TranslatedProfileText({
     super.key,
@@ -17,6 +18,7 @@ class TranslatedProfileText extends StatefulWidget {
     this.maxLines,
     this.overflow,
     this.showNote = false,
+    this.toggle = false,
   });
 
   final String text;
@@ -32,16 +34,36 @@ class TranslatedProfileText extends StatefulWidget {
   /// quand il a VRAIMENT été traduit (le texte affiché diffère de l'original).
   final bool showNote;
 
+  /// Comme sur les réseaux sociaux : la traduction directement (jamais
+  /// l'original en attendant), et « voir l'original » dessous. Seul ce lien
+  /// prend le toucher.
+  final bool toggle;
+
   @override
   State<TranslatedProfileText> createState() => _TranslatedProfileTextState();
 }
 
 class _TranslatedProfileTextState extends State<TranslatedProfileText> {
-  late String _shown = widget.text;
+  late String _shown;
+  bool _pending = false;
+  bool _original = false;
 
   @override
   void initState() {
     super.initState();
+    _reset();
+  }
+
+  void _reset() {
+    final ready = peekProfileText(
+      text: widget.text,
+      profileId: widget.profileId,
+      field: widget.field,
+      fromLang: widget.fromLang,
+    );
+    _shown = ready ?? widget.text;
+    _pending = ready == null;
+    _original = false;
     _load();
   }
 
@@ -52,8 +74,7 @@ class _TranslatedProfileTextState extends State<TranslatedProfileText> {
         oldWidget.profileId != widget.profileId ||
         oldWidget.field != widget.field ||
         oldWidget.fromLang != widget.fromLang) {
-      _shown = widget.text;
-      _load();
+      _reset();
     }
   }
 
@@ -64,21 +85,56 @@ class _TranslatedProfileTextState extends State<TranslatedProfileText> {
       field: widget.field,
       fromLang: widget.fromLang,
     );
-    if (!mounted || translated == _shown) return;
-    setState(() => _shown = translated);
+    if (!mounted || (!_pending && translated == _shown)) return;
+    setState(() {
+      _shown = translated;
+      _pending = false;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final text = Text(
-      _shown,
+      _original ? widget.text : _shown,
       style: widget.style,
       textAlign: widget.textAlign,
       maxLines: widget.maxLines,
       overflow: widget.overflow,
     );
-    if (!widget.showNote || _shown == widget.text) return text;
     final base = widget.style?.color ?? Colors.white;
+    if (widget.toggle) {
+      // En attente : la place est gardée, le texte reste invisible.
+      final body = IgnorePointer(
+        child: Opacity(opacity: _pending ? 0 : 1, child: text),
+      );
+      if (_shown == widget.text) return body;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          body,
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _original = !_original),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(0, 3, 12, 5),
+              child: Text(
+                AppStrings.t(
+                  _original ? 'msg_see_translation' : 'msg_see_original',
+                ),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: base.withValues(alpha: 0.72),
+                  shadows: widget.style?.shadows,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    if (!widget.showNote || _shown == widget.text) return text;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
