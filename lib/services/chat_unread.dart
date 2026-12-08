@@ -138,8 +138,10 @@ abstract final class ChatUnread {
   // ── Le tampon du pays : ce qui est arrivé pendant mon absence ─────────────
 
   /// Le message à annoncer par le tampon (le DERNIER seulement), posé à
-  /// l'ouverture de l'app et au retour dessus. `RootShell` l'affiche.
-  static final ValueNotifier<({String conversationId, String peerId})?> stamp =
+  /// l'ouverture de l'app et au retour dessus. `RootShell` l'affiche. `locked` :
+  /// premier message sous cadenas, le tampon ne dit ni qui ni sa tête.
+  static final ValueNotifier<
+      ({String conversationId, String peerId, bool locked})?> stamp =
       ValueNotifier(null);
 
   /// Messages déjà couverts par le tampon : le flux ne les rejoue pas en
@@ -221,11 +223,10 @@ abstract final class ChatUnread {
       final peer =
           (latest['sender'] ?? latest['sender_id'])?.toString() ?? '';
       if (convId.isEmpty || peer.isEmpty) return;
-      // Un premier message flouté ne dit pas qui écrit.
-      if (convId.startsWith('dm-') && await MessageLock.isLocked(me, peer)) {
-        return;
-      }
-      stamp.value = (conversationId: convId, peerId: peer);
+      final locked =
+          convId.startsWith('dm-') && await MessageLock.isLocked(me, peer);
+      if (me != _meId) return;
+      stamp.value = (conversationId: convId, peerId: peer, locked: locked);
     } catch (e) {
       debugPrint('ChatUnread catch-up failed: $e');
     } finally {
