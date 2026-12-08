@@ -34,6 +34,23 @@ void main() {
     expect(got, isNull);
   });
 
+  test('quelqu\'un à qui j\'ai déjà écrit n\'a pas de tampon', () {
+    final rows = [
+      msg('2', 'dm-b', '2026-12-08T12:00:00Z'),
+      msg('1', 'dm-a', '2026-12-08T11:00:00Z'),
+    ];
+    Map<String, dynamic>? pick(Set<String> spokenTo) =>
+        ChatUnread.latestToAnnounce(
+          rows,
+          since: since,
+          seenAt: (_) => null,
+          spokenTo: spokenTo,
+        );
+    // La nouvelle personne passe, même si un habitué a écrit après elle.
+    expect(pick({'dm-b'})?['id'], '1');
+    expect(pick({'dm-a', 'dm-b'}), isNull);
+  });
+
   test('un fil déjà lu est ignoré', () {
     final got = ChatUnread.latestToAnnounce(
       [

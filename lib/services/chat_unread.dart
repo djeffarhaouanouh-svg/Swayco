@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_strings.dart';
 import 'block_api.dart';
+import 'chat_api.dart';
 import 'chat_reads.dart';
 import 'message_banner.dart';
 import 'message_lock.dart';
@@ -159,18 +160,23 @@ abstract final class ChatUnread {
     }
   }
 
-  /// Le dernier message non lu arrivé depuis la dernière annonce, ou null.
-  /// [rows] : du plus récent au plus ancien.
+  /// Le dernier message non lu d'une NOUVELLE personne (venue de Discover)
+  /// arrivé depuis la dernière annonce, ou null. [rows] : du plus récent au
+  /// plus ancien. [spokenTo] : les conversations où j'ai déjà écrit, qui n'ont
+  /// jamais droit au tampon.
   @visibleForTesting
   static Map<String, dynamic>? latestToAnnounce(
     List<Map<String, dynamic>> rows, {
     required DateTime since,
     required DateTime? Function(String convId) seenAt,
+    Set<String> spokenTo = const {},
   }) {
     for (final r in rows) {
       final at = DateTime.tryParse(r['created_at']?.toString() ?? '');
       if (at == null) continue;
-      final seen = seenAt(r['conversation_id']?.toString() ?? '');
+      final convId = r['conversation_id']?.toString() ?? '';
+      if (spokenTo.contains(convId)) continue;
+      final seen = seenAt(convId);
       if (seen != null && !at.isAfter(seen)) continue;
       return at.isAfter(since) ? r : null;
     }
@@ -206,14 +212,20 @@ abstract final class ChatUnread {
         return a;
       }
 
+      final candidates = [
+        for (final r in rows)
+          if ((r['conversation_id']?.toString() ?? '').startsWith('dm-') &&
+              !blocked.contains((r['sender'] ?? r['sender_id'])?.toString()))
+            r,
+      ];
+      final spokenTo = await ChatApi.conversationsWrittenBy(me, [
+        ...{for (final r in candidates) r['conversation_id'].toString()},
+      ]);
       final p = await SharedPreferences.getInstance();
       final latest = latestToAnnounce(
-        [
-          for (final r in rows)
-            if (!blocked.contains((r['sender'] ?? r['sender_id'])?.toString()))
-              r,
-        ],
-        since: DateTime.tryParse(p.getString(_announcedKey()) ?? '') ??
+        candidates,
+        spokenTo: spokenTo,
+        since:DateTime.tryParse(p.getString(_announcedKey()) ?? '') ??
             DateTime.now().toUtc().subtract(const Duration(hours: 24)),
         seenAt: seenOrCleared,
       );
@@ -223,8 +235,7 @@ abstract final class ChatUnread {
       final peer =
           (latest['sender'] ?? latest['sender_id'])?.toString() ?? '';
       if (convId.isEmpty || peer.isEmpty) return;
-      final locked =
-          convId.startsWith('dm-') && await MessageLock.isLocked(me, peer);
+      final locked = await MessageLock.isLocked(me, peer);
       if (me != _meId) return;
       stamp.value = (conversationId: convId, peerId: peer, locked: locked);
     } catch (e) {
