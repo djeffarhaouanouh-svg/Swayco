@@ -1,0 +1,85 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_translate/services/chat_unread.dart';
+import 'package:livekit_translate/services/message_banner.dart';
+import 'package:livekit_translate/widgets/message_stamp.dart';
+
+/// Le tampon du pays et la bannière d'un nouveau message.
+void main() {
+  Map<String, dynamic> msg(String id, String conv, String at) =>
+      {'id': id, 'conversation_id': conv, 'created_at': at};
+
+  final since = DateTime.parse('2026-12-08T10:00:00Z');
+
+  test('deux messages reçus : seul le dernier est annoncé', () {
+    final got = ChatUnread.latestToAnnounce(
+      [
+        msg('2', 'dm-b', '2026-12-08T12:00:00Z'),
+        msg('1', 'dm-a', '2026-12-08T11:00:00Z'),
+      ],
+      since: since,
+      seenAt: (_) => null,
+    );
+    expect(got?['id'], '2');
+  });
+
+  test('déjà annoncé : rien, pas même un plus ancien', () {
+    final got = ChatUnread.latestToAnnounce(
+      [msg('1', 'dm-a', '2026-12-08T09:00:00Z')],
+      since: since,
+      seenAt: (_) => null,
+    );
+    expect(got, isNull);
+  });
+
+  test('un fil déjà lu est ignoré', () {
+    final got = ChatUnread.latestToAnnounce(
+      [
+        msg('2', 'dm-b', '2026-12-08T12:00:00Z'),
+        msg('1', 'dm-a', '2026-12-08T11:00:00Z'),
+      ],
+      since: since,
+      seenAt: (c) =>
+          c == 'dm-b' ? DateTime.parse('2026-12-08T13:00:00Z') : null,
+    );
+    expect(got?['id'], '1');
+  });
+
+  test('l\'article français du pays', () {
+    expect(frenchFromCountry('Brésil'), 'du Brésil');
+    expect(frenchFromCountry('France'), 'de France');
+    expect(frenchFromCountry('Italie'), "d'Italie");
+    expect(frenchFromCountry('États-Unis'), 'des États-Unis');
+    expect(frenchFromCountry('Mexique'), 'du Mexique');
+    expect(frenchFromCountry('Japon'), 'du Japon');
+  });
+
+  testWidgets('bannière : le nom, jamais le message ; part après 3 s',
+      (tester) async {
+    var tapped = 0;
+    var gone = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Stack(
+        children: [
+          MessageBannerView(
+            intent: const MessageBannerIntent(
+              conversationId: 'dm-a',
+              peerId: 'a',
+              senderName: 'Claire',
+              preview: "t'a envoyé un message",
+            ),
+            onTap: () => tapped++,
+            onDismiss: () => gone++,
+          ),
+        ],
+      ),
+    ));
+    await tester.pumpAndSettle(const Duration(milliseconds: 100));
+    expect(find.text('Claire'), findsOneWidget);
+    await tester.tap(find.text('Claire'));
+    expect(tapped, 1);
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(gone, 1);
+  });
+}

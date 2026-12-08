@@ -17,6 +17,11 @@ import '../services/call_audio.dart';
 import '../services/incoming_call_api.dart';
 import '../services/ios_callkit.dart';
 import '../services/local_notifications.dart';
+import '../services/locations.dart';
+import '../services/message_banner.dart';
+import '../services/open_thread.dart';
+import '../services/swayco_sounds.dart';
+import '../widgets/message_stamp.dart';
 import '../services/friends_changed.dart';
 import '../services/friendship_api.dart';
 import '../services/muted_calls.dart';
@@ -94,6 +99,53 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   bool _friendsPrimed = false;
   String _friendsMyId = '';
 
+  bool _wasAway = false;
+
+  /// Le tampon du pays d'un message reçu pendant l'absence.
+  Future<void> _maybeShowStamp() async {
+    final s = ChatUnread.stamp.value;
+    if (s == null || !mounted) return;
+    ChatUnread.stamp.value = null;
+    // Ouvert depuis une notification, déjà dans ce fil, ou en appel : rien.
+    bool busy() =>
+        !mounted ||
+        NotificationRouter.tappedRecently ||
+        OpenThread.conversationId.value == s.conversationId ||
+        SwaycoSounds.callActive ||
+        _ringingDialogOpen ||
+        _joiningRoom != null;
+    if (busy()) return;
+    try {
+      final peer = await ProfileApi.fetchById(s.peerId);
+      if (peer == null || busy()) return;
+      final overlay = rootNavigatorKey.currentState?.overlay;
+      if (overlay == null || !mounted) return;
+      // Sans pays, ou « réduire les animations » : la bannière à la place.
+      if (countryIso2For(peer.country).isEmpty ||
+          MediaQuery.disableAnimationsOf(context)) {
+        MessageBanner.offer(MessageBannerIntent(
+          conversationId: s.conversationId,
+          peerId: s.peerId,
+          senderName: peer.displayName.trim(),
+          preview: AppStrings.t('banner_sent'),
+        ));
+        return;
+      }
+      MessageStamp.show(
+        overlay,
+        peer: peer,
+        conversationId: s.conversationId,
+        onOpen: () => NotificationRouter.submit({
+          'type': 'message',
+          'conversationId': s.conversationId,
+          'senderId': s.peerId,
+        }),
+      );
+    } catch (e) {
+      debugPrint('message stamp failed: $e');
+    }
+  }
+
   /// Une demande peut être acceptée pendant que l'app est en arrière-plan : le
   /// temps réel est alors coupé. Au retour dans l'app, on relit mes amis.
   @override
@@ -101,10 +153,14 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     // Le temps passé sur un écran ne compte que l'app au premier plan.
     if (state == AppLifecycleState.resumed) {
       ScreenTime.resume();
+      // De retour : le tampon pour le dernier message reçu entre-temps.
+      if (_wasAway) unawaited(ChatUnread.catchUp());
+      _wasAway = false;
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
       ScreenTime.pause();
+      _wasAway = true;
     }
     if (state == AppLifecycleState.resumed &&
         _friendsPrimed &&
@@ -160,6 +216,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     _subscribeIncomingCalls();
     // Route taps on push notifications (live-call invite, message, …).
     NotificationRouter.pending.addListener(_onNotificationIntent);
+    ChatUnread.stamp.addListener(_maybeShowStamp);
     // Show the first-visit hint when the user opens their Profile tab.
     NavTab.index.addListener(_onNavTabChanged);
     ScreenTime.setTab(_tabName(NavTab.index.value));
@@ -167,6 +224,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     // before this shell mounted — handle it once after the first frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _onNotificationIntent();
+      unawaited(_maybeShowStamp());
       // (The call "connecting" logo is warmed in main() — earlier than this
       // shell mounts, and on the call paths that never mount it at all.)
     });
@@ -761,6 +819,8 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     _callPollTimer?.cancel();
     _pageController.dispose();
     NotificationRouter.pending.removeListener(_onNotificationIntent);
+    ChatUnread.stamp.removeListener(_maybeShowStamp);
+    MessageStamp.dismiss();
     NavTab.index.removeListener(_onNavTabChanged);
     ScreenTime.pause();
     _friendsPollTimer?.cancel();

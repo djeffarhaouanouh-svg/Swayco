@@ -25,6 +25,13 @@ abstract final class NotificationRouter {
   static final ValueNotifier<NotificationIntent?> pending =
       ValueNotifier<NotificationIntent?>(null);
 
+  static DateTime? _tappedAt;
+
+  /// Une notification vient d'être touchée : l'app ouvre déjà sa destination.
+  static bool get tappedRecently =>
+      _tappedAt != null &&
+      DateTime.now().difference(_tappedAt!) < const Duration(seconds: 10);
+
   /// Feed a tapped notification's data payload. Ignored when it carries
   /// no `type` (nothing to route on).
   static void submit(Map<String, dynamic>? data) {
@@ -37,6 +44,7 @@ abstract final class NotificationRouter {
     try {
       Analytics.track('notification_open', props: {'type': type});
     } catch (_) {}
+    _tappedAt = DateTime.now();
     pending.value = NotificationIntent(type: type, data: data);
   }
 

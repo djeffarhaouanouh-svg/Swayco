@@ -1,11 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_strings.dart';
-import 'chat_api.dart' show isGifUrl, isVideoUrl, kGifLabel;
 import 'chat_reads.dart';
 import 'message_banner.dart';
 import 'message_lock.dart';
@@ -131,6 +131,94 @@ abstract final class ChatUnread {
       _onReactions,
       onError: (e) => debugPrint('ChatUnread reaction stream error: $e'),
     );
+    unawaited(catchUp());
+  }
+
+  // ── Le tampon du pays : ce qui est arrivé pendant mon absence ─────────────
+
+  /// Le message à annoncer par le tampon (le DERNIER seulement), posé à
+  /// l'ouverture de l'app et au retour dessus. `RootShell` l'affiche.
+  static final ValueNotifier<({String conversationId, String peerId})?> stamp =
+      ValueNotifier(null);
+
+  /// Messages déjà couverts par le tampon : le flux ne les rejoue pas en
+  /// bannière.
+  static final Set<String> _announced = {};
+  static bool _catchingUp = false;
+
+  static String _announcedKey() => 'msg_announced_at_$_meId';
+
+  static Future<void> _saveAnnounced(DateTime at) async {
+    final p = await SharedPreferences.getInstance();
+    final old = DateTime.tryParse(p.getString(_announcedKey()) ?? '');
+    if (old == null || at.isAfter(old)) {
+      await p.setString(_announcedKey(), at.toUtc().toIso8601String());
+    }
+  }
+
+  /// Le dernier message non lu arrivé depuis la dernière annonce, ou null.
+  /// [rows] : du plus récent au plus ancien.
+  @visibleForTesting
+  static Map<String, dynamic>? latestToAnnounce(
+    List<Map<String, dynamic>> rows, {
+    required DateTime since,
+    required DateTime? Function(String convId) seenAt,
+  }) {
+    for (final r in rows) {
+      final at = DateTime.tryParse(r['created_at']?.toString() ?? '');
+      if (at == null) continue;
+      final seen = seenAt(r['conversation_id']?.toString() ?? '');
+      if (seen != null && !at.isAfter(seen)) continue;
+      return at.isAfter(since) ? r : null;
+    }
+    return null;
+  }
+
+  /// À l'ouverture et au retour dans l'app.
+  static Future<void> catchUp() async {
+    final me = _meId;
+    if (me.isEmpty || !isSupabaseReady) return;
+    _catchingUp = true;
+    try {
+      await _mergeServerReads(await ChatReads.fetchMyLastReads(userId: me));
+      final rows = await Supabase.instance.client
+          .from('messages')
+          .select()
+          .eq('recipient', me)
+          .order('created_at', ascending: false)
+          .limit(30);
+      if (me != _meId) return;
+      _announced.addAll([for (final r in rows) r['id']?.toString() ?? '']);
+      final p = await SharedPreferences.getInstance();
+      final latest = latestToAnnounce(
+        rows,
+        since: DateTime.tryParse(p.getString(_announcedKey()) ?? '') ??
+            DateTime.now().toUtc().subtract(const Duration(hours: 24)),
+        seenAt: _seenFor,
+      );
+      if (latest == null) return;
+      await _saveAnnounced(DateTime.parse(latest['created_at'].toString()));
+      final convId = latest['conversation_id']?.toString() ?? '';
+      final peer =
+          (latest['sender'] ?? latest['sender_id'])?.toString() ?? '';
+      if (convId.isEmpty || peer.isEmpty) return;
+      // Un premier message flouté ne dit pas qui écrit.
+      if (convId.startsWith('dm-') && await MessageLock.isLocked(me, peer)) {
+        return;
+      }
+      stamp.value = (conversationId: convId, peerId: peer);
+    } catch (e) {
+      debugPrint('ChatUnread catch-up failed: $e');
+    } finally {
+      _catchingUp = false;
+    }
+  }
+
+  /// Une bannière n'a de sens que l'app sous les yeux ; ce qui arrive pendant
+  /// l'absence revient au tampon.
+  static bool get _away {
+    final s = WidgetsBinding.instance.lifecycleState;
+    return s == AppLifecycleState.paused || s == AppLifecycleState.hidden;
   }
 
   /// False until the first emission after [start] has been processed —
@@ -152,11 +240,22 @@ abstract final class ChatUnread {
     _recount();
     if (!skipBanners) {
       var fresh = false;
+      // Une seule bannière : celle du dernier message.
+      Map<String, dynamic>? latest;
+      DateTime? latestAt;
       for (final r in rows) {
         final id = r['id']?.toString() ?? '';
         if (id.isEmpty || previousIds.contains(id)) continue;
         fresh = true;
-        _offerBanner(r);
+        if (_announced.contains(id)) continue;
+        final at = DateTime.tryParse(r['created_at']?.toString() ?? '');
+        if (at == null || (latestAt != null && !at.isAfter(latestAt))) continue;
+        latest = r;
+        latestAt = at;
+      }
+      if (latest != null && !_catchingUp && !_away) {
+        _offerBanner(latest);
+        unawaited(_saveAnnounced(latestAt!));
       }
       if (fresh) newInbound.value++;
     }
@@ -166,22 +265,12 @@ abstract final class ChatUnread {
     final convId = row['conversation_id']?.toString() ?? '';
     final senderId = (row['sender'] ?? row['sender_id'])?.toString() ?? '';
     if (convId.isEmpty || senderId.isEmpty) return;
-    final imageUrl = row['image_url']?.toString() ?? '';
-    final audioUrl = row['audio_url']?.toString() ?? '';
-    final body = row['body']?.toString().trim() ?? '';
+    // Jamais le texte du message : seulement qui écrit.
     unawaited(_offerUnlessLocked(MessageBannerIntent(
       conversationId: convId,
       peerId: senderId,
       senderName: row['sender_name']?.toString().trim() ?? '',
-      preview: (body.startsWith('quiz|') || body.startsWith('quiz_'))
-          ? AppStrings.t('quiz_preview')
-          : audioUrl.isNotEmpty
-          ? AppStrings.t('push_voice')
-          : imageUrl.isNotEmpty
-              ? isGifUrl(imageUrl)
-              ? kGifLabel
-              : AppStrings.t(isVideoUrl(imageUrl) ? 'push_video' : 'push_photo')
-              : body,
+      preview: AppStrings.t('banner_sent'),
     )));
   }
 
@@ -318,24 +407,19 @@ abstract final class ChatUnread {
     _recount();
     if (skip) return;
     var fresh = false;
+    // Du plus récent au plus ancien : une seule bannière, celle du dernier.
     for (final r in rows) {
       final id = r['id']?.toString() ?? '';
       if (id.isEmpty || previous.contains(id)) continue;
       final convId = r['conversation_id']?.toString() ?? '';
       if (_mutedGroups.contains(convId)) continue;
+      if (fresh) continue;
       fresh = true;
+      if (_away) continue;
       final name = _groupNames[convId] ?? '';
       final sender = r['sender_name']?.toString().trim() ?? '';
       final first = sender.split(RegExp(r'\s+')).first;
-      final imageUrl = r['image_url']?.toString() ?? '';
-      final body = r['body']?.toString().trim() ?? '';
-      final text = (r['audio_url']?.toString() ?? '').isNotEmpty
-          ? AppStrings.t('push_voice')
-          : imageUrl.isNotEmpty
-              ? isGifUrl(imageUrl)
-              ? kGifLabel
-              : AppStrings.t(isVideoUrl(imageUrl) ? 'push_video' : 'push_photo')
-              : body;
+      final text = AppStrings.t('push_new_message');
       MessageBanner.offer(MessageBannerIntent(
         conversationId: convId,
         peerId: (r['sender'] ?? r['sender_id'])?.toString() ?? '',
@@ -378,6 +462,8 @@ abstract final class ChatUnread {
     _groupNames = {};
     _groupPrimed = false;
     _meId = '';
+    _announced.clear();
+    stamp.value = null;
     _knownReactionIds = {};
     _reactionsPrimed = false;
     count.value = 0;

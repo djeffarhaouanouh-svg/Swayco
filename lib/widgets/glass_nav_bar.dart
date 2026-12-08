@@ -42,6 +42,9 @@ double _navPeakLens(int i, double frac, {double amp = 0.45}) {
 /// place (icône 22 + écart 3 + nom 9 = ~34 de haut avant ; 22 pour l'icône seule).
 const double _kNavIconSize = 29;
 
+/// Fait rebondir l'icône Messages (la fin du tampon du pays).
+final ValueNotifier<int> navChatBump = ValueNotifier<int>(0);
+
 /// Label painted on a nav-bar unread chip. A single arrival is a dot
 /// (`null`); two or more show `+N`, capped at `+99`.
 String? navBarUnreadLabel(int count) {
@@ -456,16 +459,28 @@ class _NavItemState extends State<_NavItem>
     ),
   ]).animate(_pop);
 
+  bool get _isChat => widget.data.kind == SwaycoNavKind.chat;
+
+  void _bounce() => _pop.forward(from: 0);
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isChat) navChatBump.addListener(_bounce);
+  }
+
   @override
   void didUpdateWidget(_NavItem old) {
     super.didUpdateWidget(old);
-    if (widget.selected && !old.selected) {
+    if ((widget.selected && !old.selected) ||
+        (_isChat && widget.data.badge > old.data.badge)) {
       _pop.forward(from: 0);
     }
   }
 
   @override
   void dispose() {
+    navChatBump.removeListener(_bounce);
     _pop.dispose();
     super.dispose();
   }
@@ -549,6 +564,44 @@ class _NavItemState extends State<_NavItem>
 
   Widget _badged(Widget child, int count) {
     if (count <= 0) return child;
+    // Messages : la pastille rouge avec le total (maquette « nouveau message »).
+    if (_isChat) {
+      return Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.center,
+        children: [
+          child,
+          Positioned(
+            top: -9,
+            right: -9,
+            child: PopBadge(
+              count: count,
+              child: Container(
+                height: 20,
+                constraints: const BoxConstraints(minWidth: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF3B4E),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Center(
+                  widthFactor: 1,
+                  child: Text(
+                    count > 99 ? '99+' : '$count',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     final label = navBarUnreadLabel(count);
     return Stack(
       clipBehavior: Clip.none,
