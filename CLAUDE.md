@@ -45,7 +45,8 @@ flutter test
 ```
 
 Le SDK global suffit désormais pour les deux. Référence actuelle :
-**0 erreur, 0 warning, 184 tests verts.**
+**0 erreur, 0 warning, 310 tests verts** (et `npm test` dans `backend/` :
+147 verts).
 
 `onReorder` sur `ReorderableListView` est maintenant déprécié au profit de
 `onReorderItem` — l'inverse exact de la contrainte d'avant. Pas urgent, ça
@@ -70,6 +71,77 @@ les defines et vérifie l'artefact produit.
 `scripts/verify-release.sh` relit le binaire compilé (`libapp.so` d'un
 `.aab`, `App.framework/App` d'un `.ipa`/`.app`) et refuse un artefact dont
 la configuration a disparu. Le workflow iOS l'exécute avant toute signature.
+
+## Performance : afficher d'abord, relire ensuite
+
+Refonte du 2026-12-08. Le principe partout : **peindre tout de suite ce qu'on
+sait déjà, relire le réseau comme avant, remplacer.** Aucun de ces caches n'est
+une source de vérité ; tout ce qui se *décide* (cadenas, « lu », blocage) se
+décide toujours sur la lecture réseau.
+
+- **Images : `cachedImage(url)`, jamais `Image.network(url)`.**
+  `Image.network` ne garde rien sur l'appareil : chaque photo était
+  retéléchargée à chaque lancement. `lib/services/cached_image.dart` écrit le
+  fichier au premier passage (dossier temporaire, 200 Mo max, 7 jours) et ne
+  fait rien de plus sur le web. Pour une petite image, passer `decodeWidth`
+  (`decodeWidthFor(context, taille)`) : une photo de 1600 px dans un rond de
+  44 points n'a pas à occuper 10 Mo décodée. Un `precacheImage` doit utiliser
+  le **même** fournisseur que le widget, sinon il remplit un cache que
+  personne ne lit.
+- **Profils : `ProfileCache`** (mémoire). Rempli tout seul par
+  `ProfileApi.fetchById` / `fetchByIds`. Un écran qui montre quelqu'un le lit
+  de façon synchrone dans `initState`, puis relit le profil.
+- **Fils : `ThreadCache`** (mémoire + 40 derniers messages de 20 fils sur
+  l'appareil, rangés par compte). `ChatThreadScreen._seedFromMemory` pose le
+  fil avant la première image ; `_applyRows` est **le seul endroit** où une
+  lecture réseau remplace la liste (flux temps réel, lecture directe et
+  sondages y passent tous).
+- **Ouverture d'un fil** : toutes les lectures partent en même temps dans
+  `_bootstrap` (étape 1), messages compris (`_startLive`). Ne pas remettre un
+  `await` réseau devant `_startLive()`.
+- **Sondage de secours du fil** : il relit la *fin* (30 messages,
+  `mergeMessageTail`), la fenêtre entière seulement toutes les 32 s. Ne pas le
+  remettre à 1000 messages toutes les 4 s.
+- **Envoi d'un texte** : bulle posée tout de suite (`_outbox`, atténuée),
+  remplacée par le vrai message dans `_applyRows`. `_messages` ne contient
+  jamais que ce que le serveur a dit.
+- **Traductions gardées : bornées par FIL, pas par date.** `TranslationCache`
+  ne garde que celles des 40 fils ouverts le plus récemment (les préférences
+  sont relues en entier à chaque démarrage : sans borne, elles ne faisaient
+  que grossir). Ne pas les faire expirer par ancienneté des messages : la
+  traduction est automatique à l'ouverture, donc une traduction jetée est une
+  traduction repayée — et une bulle qui rebascule — à chaque visite.
+- **Mesure** : `PerfTrace` envoie `perf_thread_open` dans `analytics_events`
+  (`latency_ms` = délai avant les premiers messages, `props.source` =
+  `memory` / `disk` / `network`). C'est le chiffre à suivre. **Une ouverture
+  sur dix seulement** est envoyée (`props.sample` = 10), pour ne pas grossir
+  la table ; les centiles n'en souffrent pas.
+- **Backend** : `backend/translate_cache.js` garde en mémoire les réponses de
+  `/translation/text` (clé = hachage du prompt exact). Nouveau fichier, donc
+  **sa ligne `COPY` dans le `Dockerfile`** — elle y est.
+
+## Discover : ceux qui répondent d'abord
+
+Décidé le 2026-12-08 : **mieux vaut un compte IA qui répond qu'une vraie
+personne qui ne vient plus.** L'ordre n'est plus « les vrais comptes avant
+les IA » mais :
+
+1. boostés, 2. vrais comptes **actifs**, 3. comptes IA, 4. vrais comptes
+inactifs — tout à la fin du fil (personne ne disparaît).
+
+« Actif » (`isDiscoverActive`, `lib/services/discover_mix.dart`) : vu dans les
+7 derniers jours, **ou** inscrit depuis moins de 3 jours, **ou** statut en
+ligne masqué. Ce dernier cas n'est pas une faveur : qui masque son statut
+n'écrit jamais `last_seen` (`ProfileApi.touchLastSeen`), donc on ne peut pas
+savoir — ne pas le traiter d'inactif.
+
+La même règle est écrite en SQL dans `discover_feed`
+(`supabase/migrations/0116_discover_active_first.sql`). **Les deux doivent
+rester d'accord** : changer le seuil d'un côté, c'est le changer de l'autre.
+
+Le reste du mélange ne bouge pas : toujours un tirage au sort, jamais un ordre
+fixe — la fin du fil comprise (les inactifs y sont tirés au sort, les plus
+récemment vus sortant le plus souvent en premier).
 
 ## i18n
 
