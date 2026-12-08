@@ -21,6 +21,7 @@ import 'interest_chip.dart' show interestPillText;
 import 'round_flag.dart';
 import 'discover_voice_mini.dart';
 import 'sparkles.dart';
+import 'translated_profile_text.dart';
 import 'voice_intro_player.dart';
 
 /// Une carte du fil : la personne et ses photos (au moins une).
@@ -1141,8 +1142,12 @@ class _CardInfo extends StatelessWidget {
         if (chips && p.bio.trim().isNotEmpty) ...[
           const SizedBox(height: 8),
           IgnorePointer(
-            child: Text(
-              p.bio.trim(),
+            // Traduite dans la langue de l'interface, comme sur la page profil.
+            child: TranslatedProfileText(
+              text: p.bio.trim(),
+              profileId: p.id,
+              field: 'bio',
+              fromLang: p.language,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(

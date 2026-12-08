@@ -30,7 +30,8 @@ Future<String> translateProfileText({
   final from = fromLang.trim().toLowerCase().split('-').first;
   if (from.isNotEmpty && from == to) return text;
 
-  final key = _cacheKey(profileId, field, to);
+  // Le texte fait partie de la clé : une bio modifiée se retraduit.
+  final key = '${_cacheKey(profileId, field, to)}|$trimmed';
   final cached = _kProfileTextCache[key];
   if (cached != null) return cached;
 
@@ -43,7 +44,8 @@ Future<String> translateProfileText({
       to: to,
       from: from.isEmpty ? null : from,
     );
-    _kProfileTextCache[key] = translated;
+    // Texte rendu tel quel = souvent un échec : ne pas le figer pour la session.
+    if (translated != trimmed) _kProfileTextCache[key] = translated;
     return translated;
   }();
 
