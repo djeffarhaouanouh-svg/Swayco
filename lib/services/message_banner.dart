@@ -52,9 +52,11 @@ abstract final class MessageBanner {
     final overlay = rootNavigatorKey.currentState?.overlay;
     if (overlay == null) return;
     _dismiss();
+    // Hors du builder, sinon la bannière redescend à chaque rafraîchissement.
+    final key = UniqueKey();
     final entry = OverlayEntry(
       builder: (context) => MessageBannerView(
-        key: UniqueKey(),
+        key: key,
         intent: intent,
         onTap: () {
           _dismiss();

@@ -16,6 +16,10 @@ class AppBoot {
 
   static final ValueNotifier<bool> homeReady = ValueNotifier<bool>(false);
 
+  /// Faux tant que l'écran de démarrage couvre l'app : rien ne doit s'animer
+  /// par-dessus lui.
+  static final ValueNotifier<bool> splashGone = ValueNotifier<bool>(false);
+
   static void markHomeReady() {
     if (!homeReady.value) homeReady.value = true;
   }

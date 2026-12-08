@@ -63,9 +63,12 @@ abstract final class MessageStamp {
       NotificationRouter.pending.removeListener(watch);
     };
 
+    // Hors du builder : il est rappelé à chaque rafraîchissement de l'écran, et
+    // une clé neuve ferait repartir l'animation de zéro.
+    final key = UniqueKey();
     _entry = OverlayEntry(
       builder: (_) => MessageStampView(
-        key: UniqueKey(),
+        key: key,
         peer: peer,
         anonymous: anonymous,
         onOpen: () {

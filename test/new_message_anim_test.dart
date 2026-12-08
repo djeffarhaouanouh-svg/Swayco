@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_translate/services/app_navigator.dart';
 import 'package:livekit_translate/services/chat_unread.dart';
 import 'package:livekit_translate/services/message_banner.dart';
 import 'package:livekit_translate/widgets/glass_nav_bar.dart';
@@ -78,6 +79,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('99+'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('une page qui s\'ouvre ne fait pas repartir l\'animation',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: rootNavigatorKey,
+      home: const Scaffold(),
+    ));
+    MessageBanner.offer(const MessageBannerIntent(
+      conversationId: 'dm-a',
+      peerId: '',
+      senderName: 'Claire',
+      preview: 'x',
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final before = tester.state(find.byType(MessageBannerView));
+    rootNavigatorKey.currentState!.push<void>(
+      MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.state(find.byType(MessageBannerView)), same(before));
+    // Elle part à l'heure prévue.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(find.byType(MessageBannerView), findsNothing);
   });
 
   testWidgets('bannière : le nom, jamais le message ; part après 3 s',

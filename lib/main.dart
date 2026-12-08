@@ -319,6 +319,32 @@ Future<void> main() async {
   });
 }
 
+/// L'écran de démarrage, qui dit quand il a fini de s'effacer.
+class _BootSplash extends StatefulWidget {
+  const _BootSplash({super.key});
+
+  @override
+  State<_BootSplash> createState() => _BootSplashState();
+}
+
+class _BootSplashState extends State<_BootSplash> {
+  @override
+  void initState() {
+    super.initState();
+    AppBoot.splashGone.value = false;
+  }
+
+  @override
+  void dispose() {
+    // Après le démontage : un auditeur peut vouloir toucher à l'écran.
+    scheduleMicrotask(() => AppBoot.splashGone.value = true);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SplashScreenAnimation();
+}
+
 class LiveKitTranslateApp extends StatefulWidget {
   const LiveKitTranslateApp({super.key});
 
@@ -915,7 +941,7 @@ class _LiveKitTranslateAppState extends State<LiveKitTranslateApp>
                     child: AnimatedSwitcher(
                       duration: const Duration(milliseconds: 450),
                       child: showSplash
-                          ? const SplashScreenAnimation(key: ValueKey('splash'))
+                          ? const _BootSplash(key: ValueKey('splash'))
                           : const SizedBox.shrink(key: ValueKey('home')),
                     ),
                   ),

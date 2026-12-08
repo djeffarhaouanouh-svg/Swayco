@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../services/app_boot.dart';
 import '../services/app_strings.dart';
 import '../services/attribution.dart';
 import '../services/call_alert.dart';
@@ -104,7 +105,8 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   /// Le tampon du pays d'un message reçu pendant l'absence.
   Future<void> _maybeShowStamp() async {
     final s = ChatUnread.stamp.value;
-    if (s == null || !mounted) return;
+    // Le loader de démarrage d'abord : on repassera quand il sera parti.
+    if (s == null || !mounted || !AppBoot.splashGone.value) return;
     ChatUnread.stamp.value = null;
     // Ouvert depuis une notification, déjà dans ce fil, ou en appel : rien.
     bool busy() =>
@@ -223,6 +225,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     // Route taps on push notifications (live-call invite, message, …).
     NotificationRouter.pending.addListener(_onNotificationIntent);
     ChatUnread.stamp.addListener(_maybeShowStamp);
+    AppBoot.splashGone.addListener(_maybeShowStamp);
     // Show the first-visit hint when the user opens their Profile tab.
     NavTab.index.addListener(_onNavTabChanged);
     ScreenTime.setTab(_tabName(NavTab.index.value));
@@ -829,6 +832,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     _pageController.dispose();
     NotificationRouter.pending.removeListener(_onNotificationIntent);
     ChatUnread.stamp.removeListener(_maybeShowStamp);
+    AppBoot.splashGone.removeListener(_maybeShowStamp);
     MessageStamp.dismiss();
     NavTab.index.removeListener(_onNavTabChanged);
     ScreenTime.pause();
