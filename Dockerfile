@@ -59,6 +59,9 @@ COPY backend/voice_transcribe.js ./voice_transcribe.js
 COPY backend/auth_gate.js ./auth_gate.js
 COPY backend/upstream_gate.js ./upstream_gate.js
 COPY backend/fix_rules.js ./fix_rules.js
+# Cache mémoire des réponses de /translation/text — required by server.js
+# (require('./translate_cache')). Sans cette ligne le serveur plante au démarrage.
+COPY backend/translate_cache.js ./translate_cache.js
 COPY --from=flutter-build /app/build/web ./web
 # Static legal site (Terms / Privacy / Help) — served by server.js at
 # /terms, /privacy, /help, /legal alongside the Flutter web bundle.

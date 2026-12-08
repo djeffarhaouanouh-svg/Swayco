@@ -41,6 +41,7 @@ import '../services/notification_client.dart';
 import '../services/profile_api.dart';
 import '../services/presence_service.dart';
 import '../services/supabase_service.dart';
+import '../services/thread_cache.dart';
 import '../services/token_api.dart';
 import '../services/voice_wave.dart';
 import '../services/wave_api.dart';
@@ -683,6 +684,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // dans initState) : purement visuel, jamais la source de vérité — ce
       // _reload() reste inchangé, il tourne et remplace ce cache à chaque fois.
       unawaited(ChatListCache.save(id, friends, latest));
+      unawaited(_prewarmThreads(id, friends, lockedIds, latest));
       // Les signes 👋 arrivent APRÈS la liste, exprès : ce sont deux requêtes
       // de plus, et une liste qui attend après elles s'afficherait plus tard
       // pour tout le monde, y compris ceux à qui personne n'a fait signe.
@@ -744,6 +746,57 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String _conversationIdFor(String otherId) {
     final ids = [_myId, otherId]..sort();
     return 'dm-${ids[0]}-${ids[1]}';
+  }
+
+  /// Combien de fils sont préparés d'avance : ceux du haut de la liste, les
+  /// plus susceptibles d'être ouverts.
+  static const int _kPrewarm = 4;
+
+  /// Les fils déjà préparés pendant cette session (une seule fois chacun).
+  static final Set<String> _prewarmed = {};
+
+  /// Prépare les [_kPrewarm] conversations les plus récentes : la fin de
+  /// chacune (30 messages, quelques Ko) est lue et gardée dans [ThreadCache],
+  /// pour qu'un premier toucher ouvre un fil déjà rempli au lieu d'un fil vide.
+  ///
+  /// Volontairement retenu :
+  ///  * seulement quand la page Messages est sous les yeux (cet écran vit dans
+  ///    un IndexedStack : il charge au lancement même si l'on est sur Discover) ;
+  ///  * seulement les fils que rien ne garde déjà, une fois par session ;
+  ///  * jamais un fil sous cadenas — son contenu n'a pas à être sur l'appareil
+  ///    avant d'être ouvert.
+  /// Purement un confort : tout échec est silencieux, et le fil relit de toute
+  /// façon ses messages en s'ouvrant.
+  Future<void> _prewarmThreads(
+    String myId,
+    List<RemoteProfile> friends,
+    Set<String> lockedIds,
+    Map<String, ChatMessage> latest,
+  ) async {
+    if (myId.isEmpty || !isSupabaseReady) return;
+    if (NavTab.index.value != NavTab.chat) return;
+    var seen = 0;
+    for (final p in friends) {
+      if (seen >= _kPrewarm) break;
+      if (lockedIds.contains(p.id)) continue;
+      final ids = [myId, p.id]..sort();
+      final conv = 'dm-${ids[0]}-${ids[1]}';
+      // Personne n'a encore écrit : rien à préparer.
+      if (latest[conv] == null) continue;
+      seen++;
+      if (!_prewarmed.add(conv)) continue;
+      try {
+        if (await ThreadCache.load(myId, conv) != null) continue;
+        final rows = await ChatApi.fetchMessages(conv, limit: 30);
+        // Le fil a pu être ouvert entre-temps : sa propre lecture fait foi.
+        if (rows.isNotEmpty && ThreadCache.peek(myId, conv) == null) {
+          await ThreadCache.save(myId, conv, rows);
+        }
+      } catch (_) {
+        // Sera relu à l'ouverture du fil, comme avant.
+        _prewarmed.remove(conv);
+      }
+    }
   }
 
   /// Les deux moitiés du 👋 : ce qu'il me reste à donner, et ce qu'on m'a
@@ -965,12 +1018,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final title = peer.displayName.isNotEmpty
         ? peer.displayName
         : (peer.handle.isNotEmpty ? '@${peer.handle}' : 'Ami');
+    // La photo de l'en-tête, préparée à sa taille pendant que la page glisse :
+    // elle est là quand l'en-tête apparaît, au lieu d'arriver après lui.
+    ProfileAvatar.precache(
+      context,
+      url: peer.avatarUrl.trim().isNotEmpty
+          ? peer.avatarUrl
+          : peer.fallbackPhotoUrl,
+      size: 44,
+      popular: peer.isPro || peer.isPlus,
+    );
     await Navigator.of(context).push<void>(
       chatThreadRoute(
         builder: (_) => ChatThreadScreen(
           conversationId: convId,
           title: title,
           peerDeviceId: peer.id,
+          // Le profil que la ligne affiche déjà : l'en-tête s'ouvre avec.
+          peer: peer,
           translation: widget.translation,
         ),
       ),

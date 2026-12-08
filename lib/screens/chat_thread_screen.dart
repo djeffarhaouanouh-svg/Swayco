@@ -16,8 +16,13 @@ import '../services/analytics.dart';
 import '../services/app_strings.dart';
 import '../services/notif_enable_flow.dart';
 import '../services/activity_signal.dart';
+import '../services/auth_service.dart';
+import '../services/perf_trace.dart';
+import '../services/profile_cache.dart';
+import '../services/thread_cache.dart';
 import '../services/swayco_sounds.dart';
 import '../services/block_api.dart';
+import '../services/cached_image.dart';
 import '../services/call_launcher.dart';
 import '../services/chat_api.dart';
 import '../services/chat_reads.dart';
@@ -186,7 +191,13 @@ class ChatThreadScreen extends StatefulWidget {
     required this.peerDeviceId,
     this.translation = const NoOpRealtimeTranslation(),
     this.group,
+    this.peer,
   });
+
+  /// Le profil du pair, quand l'écran qui ouvre le fil l'a déjà (la liste des
+  /// conversations) : l'en-tête se peint avec, dès la première image, puis le
+  /// fil le relit comme avant. Null : on prend ce que [ProfileCache] connaît.
+  final RemoteProfile? peer;
 
   /// Non nul = la conversation d'un GROUPE : la même page qu'un chat (GIF,
   /// photos, vocaux, réponses, réactions, traduction), sans appel, sans ville
@@ -303,6 +314,68 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   /// First snapshot received: only then does an empty list mean "you've never
   /// written to each other" (the empty-thread screen), not "still loading".
   bool _messagesLoaded = false;
+
+  /// Une lecture RÉSEAU des messages est arrivée. Avant elle, ce qui est à
+  /// l'écran peut venir du cache ([ThreadCache]) : on affiche, mais on ne
+  /// vibre pas et on n'anime pas ce qui « arrive » — ce n'est pas nouveau,
+  /// c'est seulement ce qu'on n'avait pas encore relu.
+  bool _serverSynced = false;
+
+  /// La liste à l'écran est la fenêtre ENTIÈRE du fil (le flux temps réel, ou
+  /// une lecture complète), pas seulement sa fin. Ce qui se décide sur « ai-je
+  /// déjà écrit ici ? » attend ce moment.
+  bool _windowComplete = false;
+
+  /// Blocage, amitié, demandes traitées : connus. Avant, la demande
+  /// « Accepter / Refuser » ne se montre pas (elle clignoterait le temps de
+  /// savoir qu'on est déjà amis).
+  bool _stateReady = false;
+
+  /// Ma langue de lecture est confirmée et les traductions déjà obtenues sont
+  /// relues : seulement alors on en demande de nouvelles au moteur.
+  bool _identityReady = false;
+
+  /// Mes messages texte partis mais pas encore confirmés par le serveur : leur
+  /// bulle est posée dès l'envoi (atténuée), au lieu d'attendre l'aller-retour.
+  /// [_applyRows] les retire quand le vrai message arrive ; [_send] quand
+  /// l'envoi échoue. Jamais mélangés à [_messages], qui reste ce que le
+  /// serveur a dit.
+  final List<ChatMessage> _outbox = [];
+
+  /// Pour chaque bulle de [_outbox], les ids que le fil connaissait à l'envoi :
+  /// le message qui la confirme n'en fait pas partie.
+  final Map<String, Set<String>> _outboxKnown = {};
+
+  /// Les messages du serveur qui ont déjà confirmé une bulle.
+  final Set<String> _outboxClaimed = {};
+  int _outboxSeq = 0;
+
+  /// Retire de [_outbox] les bulles que [rows] confirme. Vrai si une au moins
+  /// est partie. Le vrai message prend la place de la bulle sans rejouer son
+  /// entrée : c'est le même, il était déjà là.
+  bool _reconcileOutbox(List<ChatMessage> rows) {
+    if (_outbox.isEmpty) return false;
+    var removed = false;
+    for (final p in List<ChatMessage>.of(_outbox)) {
+      final sent = findSentMessage(
+        rows,
+        pending: p,
+        knownIds: _outboxKnown[p.id] ?? const {},
+        claimed: _outboxClaimed,
+      );
+      if (sent == null) continue;
+      _outboxClaimed.add(sent.id);
+      _entrance.absorb([sent.id]);
+      _outbox.remove(p);
+      _outboxKnown.remove(p.id);
+      removed = true;
+    }
+    return removed;
+  }
+
+  /// D'où vient ce qui a été peint en premier : `memory`, `disk` ou `network`.
+  String _firstPaintSource = '';
+  final PerfTrace _perf = PerfTrace('thread_open');
   final EntranceTracker _entrance = EntranceTracker();
 
   /// Typing indicator: I announce when my composer is open; the peer's
@@ -752,6 +825,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   bool _specialBusy = false;
 
   bool get _showSpecialRequest =>
+      _stateReady &&
+      _windowComplete &&
       !_peerBlockedMe &&
       !_matchedWithPeer &&
       !_specialHandled.contains(widget.peerDeviceId) &&
@@ -814,6 +889,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     );
     if (ok != true) return;
     await ChatUnread.markConversationCleared(widget.conversationId);
+    unawaited(ThreadCache.drop(_myId, widget.conversationId));
     HapticFeedback.lightImpact();
     SwaycoSounds.play(SwSound.deleted);
     if (!mounted) return;
@@ -869,6 +945,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     // appearing live in the list below doesn't need a banner on top of it.
     OpenThread.conversationId.value = widget.conversationId;
     WidgetsBinding.instance.addObserver(this);
+    _seedFromMemory();
     _bootstrap();
     _clockTimer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
@@ -981,21 +1058,10 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         _voiceTextTimer = null;
         return;
       }
-      try {
-        final rows = await ChatApi.fetchMessages(widget.conversationId);
-        if (!mounted) return;
-        final before = {for (final x in _messages) x.id: x.body};
-        final changed = rows.any(
-          (r) => before.containsKey(r.id) && before[r.id] != r.body,
-        );
-        if (!changed) return;
-        setState(() => _messages = rows);
-        if (_autoTranslate) {
-          _translateRecent(rows);
-        }
-      } catch (_) {
-        // Silencieux : le temps réel peut encore livrer le texte.
-      }
+      // La fin du fil suffit (un vocal en attente a moins de 3 minutes) ; elle
+      // ne repeint que si un texte est arrivé. Silencieux en cas d'échec : le
+      // temps réel peut encore le livrer.
+      await _syncMessages();
     });
   }
 
@@ -1013,6 +1079,11 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
 
   void _maybeFetchTranslation(ChatMessage m) {
     if (!_autoTranslate || _myLang.isEmpty) return;
+    // Ma langue pas encore confirmée, ou les traductions gardées pas encore
+    // relues : demander maintenant, ce serait payer une phrase déjà traduite —
+    // ou la traduire vers la mauvaise langue. [_bootstrap] relance dès que
+    // c'est prêt.
+    if (!_identityReady) return;
     if (m.isDeleted || m.isQuiz || m.isGroupLeft) return;
     final id = _tKey(m);
     if (m.id.isEmpty) return;
@@ -1103,33 +1174,142 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     return m.body;
   }
 
+  /// Ce qu'on sait SANS attendre, posé avant la première image : qui je suis,
+  /// le profil du pair s'il a déjà été lu, et le fil tel qu'on l'a vu la
+  /// dernière fois. [_bootstrap] relit ensuite tout comme avant, et remplace.
+  ///
+  /// C'est ce qui manquait : l'écran s'ouvrait vide, puis la photo, puis le
+  /// prénom, puis les messages arrivaient un par un au rythme du réseau —
+  /// alors que la liste d'où l'on vient affichait déjà ce même profil.
+  void _seedFromMemory() {
+    if (AuthService.isAuthenticated) _myId = AuthService.currentUserId;
+    if (_isGroup) {
+      _group = widget.group;
+      _members = {
+        for (final m in widget.group?.members ?? const <GroupMember>[])
+          if (ProfileCache.get(m.userId) != null)
+            m.userId: ProfileCache.get(m.userId)!,
+      };
+    } else {
+      _peer = widget.peer ?? ProfileCache.get(widget.peerDeviceId);
+      if (_peer != null) _perf.mark('header');
+    }
+    _perf.set('header_cached', _isGroup || _peer != null);
+    // Ma langue de lecture, telle qu'on la connaît déjà : elle est confirmée
+    // par mon profil distant dans [_bootstrap]. La connaître tout de suite
+    // évite aussi à la pastille Traduction d'apparaître puis de disparaître.
+    final mineLang = ProfileCache.get(_myId)?.language.trim() ?? '';
+    _myLang = mineLang.isNotEmpty
+        ? mineLang
+        : AppStrings.currentBcp47.value.trim();
+    final cached = ThreadCache.peek(_myId, widget.conversationId);
+    if (cached != null && _mayPaintPartial(cached)) {
+      _messages = cached;
+      _messagesLoaded = true;
+      _firstPaintSource = 'memory';
+      _perf.mark('first_messages');
+      _translations.addAll(
+        TranslationCache.peek(widget.conversationId, _myLang),
+      );
+    }
+  }
+
+  /// Une liste qui n'est pas (encore) la fenêtre entière du fil, relue sur le
+  /// réseau, peut-elle être montrée ? Oui si rien ne peut y être sous cadenas :
+  /// un groupe, un fil où j'ai écrit, un compte pour qui tout est ouvert.
+  /// Sinon on attend la lecture complète — peindre maintenant, ce serait soit
+  /// flouter à tort un fil ouvert, soit montrer en clair un fil sous cadenas.
+  bool _mayPaintPartial(List<ChatMessage> rows) =>
+      rows.isNotEmpty &&
+      (_isGroup ||
+          rows.any((m) => m.senderId == _myId) ||
+          MessageLock.knownOpen(_myId, widget.peerDeviceId));
+
+  /// Une lecture dont l'échec rend [fallback] au lieu de lever.
+  static Future<T> _soft<T>(Future<T> f, T fallback) =>
+      f.catchError((Object _) => fallback);
+
   Future<void> _bootstrap() async {
     final id = await DeviceId.getOrCreate();
-    final profile = await UserPrefs.loadProfile();
-    final peer = isSupabaseReady && !_isGroup
-        ? await ProfileApi.fetchById(widget.peerDeviceId)
-        : null;
-    // Load my own remote profile so we can read my subscription_tier
-    // — UserPrefs only carries the locally-typed name + language and
-    // intentionally doesn't track billing state. Failure is fine: we
-    // just leave the tier at 'free' and the bubble hides the CTA.
-    RemoteProfile? mine;
-    if (isSupabaseReady && id.isNotEmpty) {
-      try {
-        mine = await ProfileApi.fetchById(id);
-      } catch (_) {}
-    }
-    final blocked = isSupabaseReady && id.isNotEmpty && !_isGroup
-        ? await BlockApi.isBlocked(blockerId: id, otherId: widget.peerDeviceId)
-        : false;
+    if (!mounted) return;
+    if (id != _myId) setState(() => _myId = id);
+    final ready = isSupabaseReady;
+    final dm = ready && id.isNotEmpty && !_isGroup;
+
+    // ── 1. Tout ce qui vient du réseau part MAINTENANT, en même temps. ──────
+    // Ces lectures s'attendaient l'une l'autre (le profil du pair, puis le
+    // mien, puis le blocage, puis qui m'a bloqué, puis l'amitié) et les
+    // messages n'étaient demandés qu'après la dernière : six allers-retours
+    // avant la première bulle. Aucune ne dépend d'une autre.
+    //
+    // Chacune a son repli : une lecture ratée ne doit pas empêcher le fil de
+    // s'ouvrir (le profil du pair, sans repli, laissait l'écran vide pour de
+    // bon quand il dépassait son délai).
+    final peerF = ready && !_isGroup
+        ? _soft<RemoteProfile?>(ProfileApi.fetchById(widget.peerDeviceId), null)
+        : Future<RemoteProfile?>.value();
+    // Mon profil distant : ma langue de compte et mon genre. UserPrefs ne
+    // porte que ce qui a été saisi sur cet appareil.
+    final mineF = ready && id.isNotEmpty
+        ? _soft<RemoteProfile?>(ProfileApi.fetchById(id), null)
+        : Future<RemoteProfile?>.value();
+    final blockedF = dm
+        ? BlockApi.isBlocked(blockerId: id, otherId: widget.peerDeviceId)
+        : Future<bool>.value(false);
     // Has the peer blocked ME? Disables the composer + call button below.
-    var blockedMe = false;
-    if (isSupabaseReady && id.isNotEmpty && !_isGroup) {
-      try {
-        blockedMe = (await BlockApi.fetchMyBlockerIds()).contains(
-          widget.peerDeviceId,
-        );
-      } catch (_) {}
+    final blockedMeF = dm
+        ? BlockApi.fetchMyBlockerIds()
+            .then((ids) => ids.contains(widget.peerDeviceId))
+        : Future<bool>.value(false);
+    final matchedF = ready && id.isNotEmpty && widget.peerDeviceId.isNotEmpty
+        ? FriendshipApi.matchStateWith(meId: id, peerId: widget.peerDeviceId)
+            .then((s) => s.matched)
+        : Future<bool>.value(false);
+    // Les messages aussi, sans attendre personne : leur lecture ne dépend que
+    // de l'identifiant de la conversation.
+    if (ready) _startLive();
+    // « … en train d'écrire » dans les deux sens, tant que le fil est ouvert.
+    _typing = TypingSignal(
+      conversationId: widget.conversationId,
+      myId: id,
+      onPeerTyping: (typing) {
+        if (mounted) setState(() => _peerTyping = typing);
+      },
+    )..start();
+
+    // ── 2. Ce qui est sur l'appareil (quelques millisecondes). ─────────────
+    final profile = await UserPrefs.loadProfile();
+    // Mon prénom signe chaque message envoyé : connu tout de suite, pas
+    // seulement quand le réseau aura répondu.
+    _myName = profile?.firstName.trim() ?? '';
+    final specialHandled = await SpecialRequest.handled(id);
+    // Les traductions déjà obtenues, relues AVANT que les messages n'arrivent
+    // du réseau : sans ça, le fil s'affiche dans la langue de l'autre puis
+    // bascule bulle après bulle.
+    final kept = _myLang.isEmpty
+        ? const <String, String>{}
+        : await TranslationCache.load(widget.conversationId, _myLang);
+    // Le fil tel qu'on l'a vu la dernière fois, relu de l'appareil — si la
+    // mémoire ne l'avait pas et que le réseau n'a pas déjà répondu.
+    final cached = _messagesLoaded
+        ? null
+        : await ThreadCache.load(id, widget.conversationId);
+    if (!mounted) return;
+    final paintCached =
+        cached != null && !_messagesLoaded && _mayPaintPartial(cached);
+    if (kept.isNotEmpty || paintCached) {
+      // Une seule image : les bulles arrivent déjà traduites.
+      setState(() {
+        _translations.addAll(kept);
+        if (paintCached) {
+          _messages = cached;
+          _messagesLoaded = true;
+        }
+      });
+      if (paintCached) {
+        _firstPaintSource = 'disk';
+        _perf.mark('first_messages');
+      }
     }
     // Ouvrir le fil vaut lecture, sauf sous cadenas : [_markSeen] s'en charge
     // dès que le cadenas a répondu et à chaque arrivée de messages. Un groupe
@@ -1141,24 +1321,14 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         meId: id,
       ));
     }
-    final specialHandled = await SpecialRequest.handled(id);
-    var matchedWithPeer = false;
-    if (isSupabaseReady && id.isNotEmpty && widget.peerDeviceId.isNotEmpty) {
-      try {
-        matchedWithPeer = (await FriendshipApi.matchStateWith(
-          meId: id,
-          peerId: widget.peerDeviceId,
-        ))
-            .matched;
-      } catch (_) {}
-    }
-    if (!mounted) return;
     // Groupe : les profils des membres (noms, drapeaux, langues des auteurs).
-    if (_isGroup && isSupabaseReady) {
-      _group = widget.group;
+    if (_isGroup && ready) {
+      _group ??= widget.group;
       // Ouvert sans le groupe (notification, ou création trop rapide) : on le
       // relit, au lieu de tomber sur une page de chat à une personne.
-      _group ??= await GroupApi.fetchOne(id, _groupId);
+      try {
+        _group ??= await GroupApi.fetchOne(id, _groupId);
+      } catch (_) {}
       try {
         final ps = await ProfileApi.fetchByIds(
           [for (final m in (_group?.members ?? const <GroupMember>[])) m.userId],
@@ -1166,16 +1336,18 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         if (!mounted) return;
         _members = {for (final p in ps) p.id: p};
       } catch (_) {}
+      if (!mounted) return;
       _groupTimer = AppPoll.every(const Duration(seconds: 20), _refreshGroup);
     }
-    // « … en train d'écrire » dans les deux sens, tant que le fil est ouvert.
-    _typing = TypingSignal(
-      conversationId: widget.conversationId,
-      myId: id,
-      onPeerTyping: (typing) {
-        if (mounted) setState(() => _peerTyping = typing);
-      },
-    )..start();
+
+    // ── 3. Les réponses du réseau, parties à l'étape 1. ────────────────────
+    final peer = await peerF;
+    final mine = await mineF;
+    final blocked = await blockedF;
+    final blockedMe = await blockedMeF;
+    final matchedWithPeer = await matchedF;
+    if (!mounted) return;
+    final guessedLang = _myLang;
     setState(() {
       _myId = id;
       _myName = profile?.firstName.trim() ?? '';
@@ -1202,18 +1374,24 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       _myGender = (profile?.gender.trim().isNotEmpty ?? false)
           ? profile!.gender.trim()
           : (mine?.gender.trim() ?? '');
-      _peer = peer;
+      // Lecture ratée (ou compte supprimé) : on garde ce que le cache a déjà
+      // peint, plutôt que de vider l'en-tête.
+      if (peer != null) _peer = peer;
       _peerBlocked = blocked;
       _peerBlockedMe = blockedMe;
       _specialHandled = specialHandled;
       _matchedWithPeer = matchedWithPeer;
+      _stateReady = true;
+      // Ma langue n'était pas celle qu'on supposait : les traductions relues
+      // tout à l'heure ne sont pas dans la bonne.
+      if (_myLang != guessedLang) _translations.clear();
     });
-    // Les messages ont pu arriver avant ma langue : les propositions suivent.
+    _perf.mark('header');
 
-    // Les traductions déjà obtenues, relues du disque AVANT que les messages
-    // arrivent : sans ça, le fil s'affiche dans la langue de l'autre puis
-    // bascule bulle après bulle, et chaque bascule est une requête payée pour
-    // une phrase qu'on avait déjà traduite.
+    // Les traductions déjà obtenues dans MA langue confirmée, relues du disque
+    // (déjà en mémoire si elle est celle qu'on supposait) AVANT d'en demander
+    // de nouvelles : chaque demande est une requête payée, et une phrase déjà
+    // traduite n'a pas à l'être deux fois.
     if (_myLang.isNotEmpty) {
       final cached =
           await TranslationCache.load(widget.conversationId, _myLang);
@@ -1222,14 +1400,26 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         setState(() => _translations.addAll(cached));
       }
     }
+    // Les messages ont pu arriver avant ma langue : leurs traductions suivent
+    // (celles de la fin du fil ici ; celles des bulles plus anciennes à leur
+    // affichage, d'où la reconstruction).
+    setState(() => _identityReady = true);
+    if (_autoTranslate) _ensureTranslationsForCurrent();
 
-    if (!isSupabaseReady) {
+    if (!ready) {
       setState(
         () => _error =
             AppStrings.t('chat_unavailable'),
       );
-      return;
     }
+  }
+
+  /// Tout ce qui vit pendant que le fil est ouvert : les messages (lecture
+  /// directe + flux temps réel + filets de secours), les réactions, le quiz,
+  /// le cadenas, le « Lu », la présence. Ne dépend que de l'identifiant de la
+  /// conversation et du mien : lancé dès l'ouverture, en même temps que la
+  /// lecture des profils, et non plus après elle.
+  void _startLive() {
     _reactionSub = MessageReactions.subscribeForConversation(
       widget.conversationId,
     ).listen((rows) {
@@ -1268,7 +1458,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     _sub = ChatApi.subscribeMessages(widget.conversationId).listen(
       (rows) {
         if (!mounted) return;
-        if (_messagesLoaded) {
+        // Seulement une fois le fil relu sur le réseau : ce qui s'ajoute à une
+        // liste venue du cache n'est pas « un message qui arrive ».
+        if (_serverSynced) {
           final known = _messages.map((x) => x.id).toSet();
           // Un membre vient de partir : le compteur et la mosaïque se
           // recalculent tout de suite.
@@ -1283,52 +1475,28 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
             HapticFeedback.selectionClick();
           }
         }
-        setState(() {
-          _messages = rows;
-          _messagesLoaded = true;
-          // The realtime channel retries with its own backoff — a delivery
-          // reaching here means it recovered, so the "connexion perdue"
-          // banner (never cleared before) would otherwise sit there forever.
-          _error = null;
-        });
-        // Le pair a supprimé le message auquel je réponds / que je modifie.
-        _dropDeadTargets(rows);
+        // The realtime channel retries with its own backoff — a delivery
+        // reaching here means it recovered, so the "connexion perdue"
+        // banner (never cleared before) would otherwise sit there forever.
+        if (_error != null) setState(() => _error = null);
         // Lu, puisque le fil est SOUS LES YEUX. Le point de lecture n'était
         // posé qu'à l'ouverture : un message reçu pendant qu'on lisait
         // rallumait le badge de la barre de nav derrière l'écran ouvert, et il
-        // fallait ressortir puis revenir pour l'éteindre.
-        _markSeen();
-        // If auto-translate is on, kick translations for the new arrivals.
-        if (_autoTranslate) {
-          _translateRecent(rows);
-        }
-        _armVoiceTextRefresh();
-        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+        // fallait ressortir puis revenir pour l'éteindre. ([_applyRows] le
+        // pose, comme il écarte une réponse / modification devenue orpheline
+        // et demande les traductions des nouveaux arrivants.)
+        _applyRows(rows, complete: true);
       },
       onError: (e) {
         if (!mounted) return;
         // Not the raw exception: a Supabase RealtimeSubscribeException's
         // toString() is meaningless to a user ("channelError, details:
-        // null") and untranslated. The channel retries on its own; this is
-        // purely a "hang tight" notice, cleared above once it reconnects.
+        // null") and untranslated. The channel retries on its own.
         // Plus aucun bandeau : un canal qui rate sa souscription se
         // reconnecte seul, et un fil vide n'émet rien qui l'efface ensuite.
-        // On relit simplement les messages pour que le fil reste à jour.
-        unawaited(() async {
-          try {
-            final rows = await ChatApi.fetchMessages(widget.conversationId);
-            if (!mounted) return;
-            setState(() {
-              if (!_messagesLoaded) {
-                _messages = rows;
-                _messagesLoaded = true;
-              }
-            });
-          } catch (_) {
-            // Silencieux : pas de bandeau technique côté utilisateur. Le
-            // canal se reconnecte seul, et l'envoi signale ses propres échecs.
-          }
-        }());
+        // On relit simplement les messages pour que le fil reste à jour
+        // (silencieux en cas d'échec : l'envoi signale ses propres erreurs).
+        unawaited(_syncMessages(full: true));
       },
     );
 
@@ -1336,20 +1504,33 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     // le web) : si le canal temps réel meurt en cours de conversation, le fil
     // ne se mettait plus à jour du tout — il fallait sortir et revenir. Une
     // relecture toutes les 4 s ; elle ne repeint que si quelque chose a changé.
+    //
+    // Elle ne relit que la FIN du fil (30 messages) : relire la fenêtre
+    // entière — jusqu'à 1000 messages, toutes colonnes — toutes les 4 s
+    // pendant qu'on lit, c'était des centaines de Ko par minute pour ne presque
+    // jamais rien apprendre. Une relecture complète passe toutes les 32 s, pour
+    // ce que la fin ne voit pas (un vieux message modifié ou supprimé).
     if (!kIsWeb) {
+      var tick = 0;
       _nativePollTimer = AppPoll.every(
         const Duration(seconds: 4),
-        _syncMessages,
+        () => _syncMessages(full: ++tick % 8 == 0),
       );
     }
 
-    // Première lecture directe, sans attendre le « hello » du canal temps réel,
-    // puis jusqu'à 4 rattrapages (toutes les 2,5 s) tant que le flux n'a rien
-    // livré : cas du fil ouvert depuis une notification, connexion encore morte.
-    unawaited(_syncMessages());
+    // Première lecture directe, sans attendre le « hello » du canal temps réel :
+    // d'abord la fin du fil — quelques Ko, de quoi remplir l'écran tout de
+    // suite —, puis la fenêtre entière si le flux ne l'a pas déjà livrée.
+    // Ensuite jusqu'à 4 rattrapages (toutes les 2,5 s) tant que rien n'est
+    // arrivé du réseau : cas du fil ouvert depuis une notification, connexion
+    // encore morte.
+    unawaited(() async {
+      await _syncMessages();
+      if (mounted && !_windowComplete) await _syncMessages(full: true);
+    }());
     var tries = 0;
     _catchUpTimer = Timer.periodic(const Duration(milliseconds: 2500), (t) {
-      if (!mounted || _messagesLoaded || ++tries > 4) {
+      if (!mounted || _serverSynced || ++tries > 4) {
         t.cancel();
         return;
       }
@@ -1396,34 +1577,11 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
           widget.conversationId,
         );
         if (!mounted) return;
-        final nextReactions = reactionsByMessage(reacts);
-        // Only repaint when there's actually a new tail message — keeps
-        // the chat from rebuilding constantly while the user is typing.
-        final last = _messages.isEmpty ? null : _messages.last.id;
-        final freshLast = rows.isEmpty ? null : rows.last.id;
-        // Un texte arrivé après coup (vocal transcrit) compte aussi comme un
-        // changement : sans ça ce filet de secours l'ignorait.
-        final bodies = {for (final x in _messages) x.id: x.body};
-        final edited = rows.any(
-          (r) => bodies.containsKey(r.id) && bodies[r.id] != r.body,
-        );
-        if (last == freshLast && rows.length == _messages.length && !edited) {
-          setState(() {
-            _reactionsByMessage = nextReactions;
-            _messagesLoaded = true;
-          });
-          return;
-        }
-        setState(() {
-          _messages = rows;
-          _messagesLoaded = true;
-          _reactionsByMessage = nextReactions;
-        });
-        _dropDeadTargets(rows);
-        if (_autoTranslate) {
-          _translateRecent(rows);
-        }
-        WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+        setState(() => _reactionsByMessage = reactionsByMessage(reacts));
+        // Only repaints when something actually changed (a new message, a
+        // text that arrived late, an edit, a deletion) — keeps the chat from
+        // rebuilding constantly while the user is typing.
+        _applyRows(rows, complete: true);
       } catch (_) {
         // Swallow — the realtime sub is the primary path; polling errors
         // shouldn't surface to the user.
@@ -1439,34 +1597,117 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   /// autre filet n'existait (le sondage ne tourne que sur le web) : le message
   /// n'apparaissait qu'en sortant puis en rouvrant le fil, qui recréait la
   /// souscription. On ne remplace la liste que si elle a vraiment changé.
-  Future<void> _syncMessages() async {
-    if (!mounted || !isSupabaseReady) return;
+  ///
+  /// Par défaut, seule la FIN du fil est relue ([_kTail] messages) et recollée
+  /// sur la liste affichée ([mergeMessageTail]) ; [full] relit la fenêtre
+  /// entière. Quand la fin ne se recolle pas (rien d'affiché, ou plus de
+  /// [_kTail] nouveaux messages), la fenêtre entière est relue d'office.
+  ///
+  /// Rend vrai si une lecture a abouti (et a été posée), faux si elle a échoué.
+  Future<bool> _syncMessages({bool full = false}) async {
+    if (!mounted || !isSupabaseReady) return false;
     try {
+      if (!full) {
+        final tail = await ChatApi.fetchMessages(
+          widget.conversationId,
+          limit: _kTail,
+        );
+        if (!mounted) return false;
+        final merged = mergeMessageTail(_messages, tail, window: _kTail);
+        if (merged != null) {
+          // Plus courte que demandé : c'est la conversation entière.
+          _applyRows(merged, complete: tail.length < _kTail);
+          return true;
+        }
+        // Rien à l'écran : la fin du fil le remplit tout de suite, la suite
+        // arrive avec la lecture complète juste après.
+        if (!_messagesLoaded && _mayPaintPartial(tail)) {
+          _applyRows(tail, complete: false);
+        }
+      }
       final rows = await ChatApi.fetchMessages(widget.conversationId);
-      if (!mounted) return;
-      final bodies = {for (final x in _messages) x.id: x.body};
-      final same = _messagesLoaded &&
-          rows.length == _messages.length &&
-          rows.every((r) => bodies.containsKey(r.id) && bodies[r.id] == r.body);
-      if (same) return;
+      if (!mounted) return false;
+      _applyRows(rows, complete: true);
+      return true;
+    } catch (_) {
+      // Silencieux : le flux temps réel reste le chemin principal.
+      return false;
+    }
+  }
+
+  /// Combien de messages relit le sondage de secours.
+  static const int _kTail = 30;
+
+  /// Pose [rows] — une lecture RÉSEAU des messages — à l'écran, si elle change
+  /// quelque chose. Le seul endroit où la liste est remplacée : le flux temps
+  /// réel, la lecture directe et les sondages de secours passent tous par ici.
+  ///
+  /// [complete] : [rows] est la fenêtre entière du fil, pas seulement sa fin.
+  void _applyRows(List<ChatMessage> rows, {required bool complete}) {
+    final first = !_serverSynced;
+    if (first) {
+      _serverSynced = true;
+      // Ce qui s'est écrit depuis la dernière visite est déjà là : ça ne
+      // « arrive » pas, donc pas d'animation d'entrée bulle par bulle.
+      _entrance.absorb([for (final m in rows) m.id]);
+      if (_firstPaintSource.isEmpty) _firstPaintSource = 'network';
+      _perf
+        ..mark('first_messages')
+        ..mark('network_messages')
+        ..set('source', _firstPaintSource)
+        ..set('count', rows.length)
+        ..set('group', _isGroup);
+    }
+    final becomesComplete = complete && !_windowComplete;
+    final changed = !_messagesLoaded || !sameMessages(rows, _messages);
+    // Mes bulles posées à l'envoi que cette lecture confirme : elles cèdent
+    // la place au vrai message, dans la même image.
+    final confirmed = _reconcileOutbox(rows);
+    if (!changed) {
+      // Rien de neuf à peindre. Le fil vient d'être ouvert sur son cache : il
+      // est lu quand même.
+      if (becomesComplete || confirmed) {
+        setState(() {
+          if (complete) _windowComplete = true;
+        });
+      }
+      if (first) _markSeen();
+    } else {
       setState(() {
         _messages = rows;
         _messagesLoaded = true;
+        if (complete) _windowComplete = true;
       });
+      // Le pair a supprimé le message auquel je réponds / que je modifie.
       _dropDeadTargets(rows);
       _markSeen();
+      // If auto-translate is on, kick translations for the new arrivals.
       if (_autoTranslate) {
         _translateRecent(rows);
       }
+      _armVoiceTextRefresh();
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
-    } catch (_) {
-      // Silencieux : le flux temps réel reste le chemin principal.
+    }
+    // Gardé pour la prochaine ouverture — sauf un fil sous cadenas, dont le
+    // contenu n'a pas à être repeint avant que le cadenas ait répondu. Écrit
+    // seulement quand la liste a bougé : le sondage passe ici toutes les 4 s.
+    if (changed && !_threadLocked) {
+      unawaited(ThreadCache.save(_myId, widget.conversationId, rows));
+    }
+    // La mesure part une fois la fenêtre entière arrivée (ou tout de suite si
+    // la première lecture l'était déjà).
+    if (_windowComplete) {
+      _perf
+        ..mark('complete')
+        ..send(latencyStep: 'first_messages');
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_syncMessages());
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_syncMessages(full: true));
+    }
   }
 
   // reverse: true means offset 0 IS the newest message — exact, never an
@@ -1588,6 +1829,12 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       await _submitEdit();
       return;
     }
+    // Un texte encore en route : celui-ci part juste après, dans l'ordre (le
+    // champ reste libre pendant ce temps, on peut continuer d'écrire).
+    while (_textInFlight != null) {
+      await _textInFlight;
+      if (!mounted) return;
+    }
     final body = _inputCtrl.text.trim();
     final photo = _pendingPhoto;
     if ((body.isEmpty && photo == null) || _sending) return;
@@ -1597,29 +1844,46 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       return;
     }
     if (!await _mayWrite() || !mounted) return;
+    // Un message texte seul prend le chemin rapide : sa bulle se pose tout de
+    // suite. (Avec une photo, l'ordre final — la photo, puis le texte — n'est
+    // connu qu'après l'envoi de la photo : on attend, comme avant.)
+    if (photo == null) {
+      // Pendant la vérification ci-dessus, un autre envoi a pu partir, ou le
+      // champ changer : on repart de ce qu'il contient maintenant.
+      if (_textInFlight != null || _sending) return;
+      final text = _inputCtrl.text.trim();
+      if (text.isEmpty) return;
+      final delivery = _sendTextNow(text);
+      _textInFlight = delivery;
+      try {
+        await delivery;
+      } finally {
+        if (identical(_textInFlight, delivery)) _textInFlight = null;
+      }
+      return;
+    }
+    final replyTarget = _replyTo;
     setState(() => _sending = true);
     try {
       // La photo d'abord (elle porte la citation), puis le texte s'il y en a.
-      var replyId = _replyTo?.id ?? '';
-      if (photo != null) {
-        await ChatApi.sendImage(
-          conversationId: widget.conversationId,
-          senderId: _myId,
-          senderName: _myName.isEmpty ? 'Moi' : _myName,
-          recipientId: widget.peerDeviceId,
-          bytes: photo,
-          contentType: _pendingPhotoPng ? 'image/png' : 'image/jpeg',
-          recipientLang: _peer?.language ?? '',
-          replyToId: replyId,
-        );
-        Analytics.track(
-          'message_sent',
-          props: {'source': 'chat', 'type': 'image'},
-        );
-        // Partie : on ne la renverra pas si le texte, lui, échoue.
-        if (mounted) setState(() => _pendingPhoto = null);
-        replyId = '';
-      }
+      var replyId = replyTarget?.id ?? '';
+      await ChatApi.sendImage(
+        conversationId: widget.conversationId,
+        senderId: _myId,
+        senderName: _myName.isEmpty ? 'Moi' : _myName,
+        recipientId: widget.peerDeviceId,
+        bytes: photo,
+        contentType: _pendingPhotoPng ? 'image/png' : 'image/jpeg',
+        recipientLang: _peer?.language ?? '',
+        replyToId: replyId,
+      );
+      Analytics.track(
+        'message_sent',
+        props: {'source': 'chat', 'type': 'image'},
+      );
+      // Partie : on ne la renverra pas si le texte, lui, échoue.
+      if (mounted) setState(() => _pendingPhoto = null);
+      replyId = '';
       if (body.isNotEmpty) {
         await ChatApi.sendMessage(
           conversationId: widget.conversationId,
@@ -1652,9 +1916,96 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     } catch (e) {
       HapticFeedback.vibrate();
       SwaycoSounds.play(SwSound.error);
-      setState(() => _error = AppStrings.t('chat_send_failed'));
+      if (mounted) setState(() => _error = AppStrings.t('chat_send_failed'));
     } finally {
       if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  /// L'envoi de texte en route, s'il y en a un (un seul à la fois, pour que
+  /// deux messages n'arrivent jamais dans le désordre).
+  Future<void>? _textInFlight;
+
+  /// Envoie [body] — un message texte seul — en posant sa bulle TOUT DE SUITE.
+  ///
+  /// Avant, rien ne bougeait le temps de l'aller-retour : le texte restait
+  /// dans un champ grisé, puis la bulle apparaissait. Ici le champ se vide et
+  /// la bulle est là à l'image suivante, atténuée tant que le serveur n'a pas
+  /// confirmé ; [_applyRows] la remplace alors par le vrai message. Si l'envoi
+  /// échoue, elle se retire et le texte revient dans le champ avec sa
+  /// citation : rien n'est perdu, et rien ne reste affiché comme envoyé.
+  Future<void> _sendTextNow(String body) async {
+    final replyTarget = _replyTo;
+    final pending = ChatMessage(
+      id: '$kLocalMessagePrefix${++_outboxSeq}',
+      conversationId: widget.conversationId,
+      senderId: _myId,
+      recipientId: widget.peerDeviceId,
+      senderName: _myName.isEmpty ? 'Moi' : _myName,
+      body: body,
+      createdAt: DateTime.now(),
+      language: _myLang,
+      replyToId: replyTarget?.id ?? '',
+    );
+    _outboxKnown[pending.id] = {for (final m in _messages) m.id};
+    _inputCtrl.clear();
+    setState(() {
+      _outbox.add(pending);
+      _replyTo = null;
+      _error = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
+    try {
+      await ChatApi.sendMessage(
+        conversationId: widget.conversationId,
+        senderId: _myId,
+        senderName: pending.senderName,
+        recipientId: widget.peerDeviceId,
+        body: body,
+        language: _myLang,
+        recipientLang: _peer?.language ?? '',
+        replyToId: pending.replyToId,
+      );
+      Analytics.track(
+        'message_sent',
+        props: {'source': 'chat', 'type': 'text'},
+      );
+      if (_isGroup) _notifyGroup(body);
+      HapticFeedback.lightImpact();
+      SwaycoSounds.play(SwSound.msgSent);
+      // Le vrai message : relu tout de suite (la fin du fil suffit), sans
+      // attendre que le flux temps réel le renvoie.
+      final read = await _syncMessages();
+      // Filet : le fil vient d'être relu APRÈS l'envoi, donc le vrai message
+      // y est. Si la bulle n'a pas été reconnue (texte retouché en base), elle
+      // ne doit pas rester à côté de lui en double.
+      if (read && mounted && _outbox.contains(pending)) {
+        setState(() {
+          _outbox.remove(pending);
+          _outboxKnown.remove(pending.id);
+        });
+      }
+      // Premier message envoyé : « on te prévient quand on te répond ? ».
+      if (!_isGroup && mounted) {
+        unawaited(NotifEnableFlow.askAfterFirstMessage(context));
+      }
+    } catch (e) {
+      HapticFeedback.vibrate();
+      SwaycoSounds.play(SwSound.error);
+      if (!mounted) return;
+      setState(() {
+        _error = AppStrings.t('chat_send_failed');
+        _outbox.remove(pending);
+        _outboxKnown.remove(pending.id);
+        _replyTo ??= replyTarget;
+        // Le texte revient dans le champ, devant ce qu'on a pu y taper depuis.
+        final typed = _inputCtrl.text;
+        final restored = typed.trim().isEmpty ? body : '$body\n$typed';
+        _inputCtrl.value = TextEditingValue(
+          text: restored,
+          selection: TextSelection.collapsed(offset: restored.length),
+        );
+      });
     }
   }
 
@@ -2514,7 +2865,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   }
 
   Widget _buildMessageList({required double topInset}) {
-    if (_messages.isEmpty) {
+    // (Une bulle posée à l'envoi compte : le tout premier message d'un fil
+    // s'affiche dans la liste, pas derrière l'écran « dites bonjour ».)
+    if (_messages.isEmpty && _outbox.isEmpty) {
       // Still loading: nothing rather than a "no messages" flash.
       if (!_messagesLoaded) return const SizedBox.shrink();
       // Groupe vide : juste « Tu as créé le groupe », pas l'écran d'accueil d'un
@@ -2560,7 +2913,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     final items = <_ThreadListItem>[];
     if (_isGroup) items.add(_ThreadListItem.system(_groupCreatedLine()));
     DateTime? lastDay;
-    for (final m in _messages) {
+    // Ce que le serveur a dit, puis mes messages partis mais pas encore
+    // confirmés (toujours les derniers : ils viennent d'être écrits).
+    for (final m in [..._messages, ..._outbox]) {
       final day = DateTime(m.createdAt.year, m.createdAt.month, m.createdAt.day);
       if (lastDay == null || day != lastDay) {
         items.add(_ThreadListItem.day(day));
@@ -2603,7 +2958,10 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     String? quickReactId;
     // (Pas dans un groupe : la rangée de réactions rapides y est trop envahissante.
     // On réagit toujours par un appui long sur la bulle.)
-    if (!_isGroup && _messages.isNotEmpty && _messages.last.senderId != _myId) {
+    if (!_isGroup &&
+        _outbox.isEmpty &&
+        _messages.isNotEmpty &&
+        _messages.last.senderId != _myId) {
       final last = _messages.last;
       final reacted = (_reactionsByMessage[last.id] ?? const [])
           .any((r) => r.userId == _myId);
@@ -2755,6 +3113,22 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
           // « 14:35 · lu » sous le dernier de mes messages que le pair a lus.
           read: m.id == lastReadMineId,
         );
+        // Pas encore confirmé par le serveur : la bulle est là, atténuée, et ne
+        // répond à aucun geste — on ne réagit pas à (ni ne modifie, ni ne
+        // supprime) un message qui n'a pas encore d'identifiant en base.
+        if (m.id.startsWith(kLocalMessagePrefix)) {
+          return IgnorePointer(
+            key: ValueKey(m.id),
+            child: Opacity(
+              opacity: 0.6,
+              child: MessageEntrance(
+                mine: true,
+                animate: _entrance.take(m.id),
+                child: bubble,
+              ),
+            ),
+          );
+        }
         return KeyedSubtree(
           key: _msgKeys.putIfAbsent(m.id, GlobalKey.new),
           child: MessageEntrance(
@@ -3773,9 +4147,10 @@ class _MessageBubbleState extends State<_MessageBubble> {
                   child: ConstrainedBox(
                     constraints:
                         const BoxConstraints(maxHeight: 150, maxWidth: 120),
-                    child: Image.network(
-                      message.discoverPhoto,
+                    child: Image(
+                      image: cachedImage(message.discoverPhoto, decodeWidth: 480),
                       fit: BoxFit.cover,
+                      gaplessPlayback: true,
                       errorBuilder: (_, _, _) => const SizedBox.shrink(),
                     ),
                   ),
@@ -3981,9 +4356,10 @@ class _MessageBubbleState extends State<_MessageBubble> {
                     maxHeight: 150,
                     maxWidth: 120,
                   ),
-                  child: Image.network(
-                    message.discoverPhoto,
+                  child: Image(
+                    image: cachedImage(message.discoverPhoto, decodeWidth: 480),
                     fit: BoxFit.cover,
+                    gaplessPlayback: true,
                     errorBuilder: (_, _, _) => SizedBox(
                       height: 100,
                       width: 100,
@@ -4026,21 +4402,22 @@ class _MessageBubbleState extends State<_MessageBubble> {
                 borderRadius: BorderRadius.circular(12),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxHeight: 280),
-                  child: Image.network(
-                    message.imageUrl,
+                  child: Image(
+                    image: cachedImage(message.imageUrl),
                     fit: BoxFit.cover,
-                    loadingBuilder: (ctx, child, progress) => progress == null
-                        ? child
-                        : SizedBox(
-                            height: 160,
-                            width: 200,
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                color: SC.accentFg,
-                                strokeWidth: 2,
+                    gaplessPlayback: true,
+                    // Tant que l'image n'est pas là : un bloc à sa place, de la
+                    // couleur du fond des menus, au lieu d'un indicateur qui
+                    // tourne. Déjà en mémoire, elle s'affiche à la première
+                    // image, sans passer par le bloc.
+                    frameBuilder: (ctx, child, frame, sync) =>
+                        sync || frame != null
+                            ? child
+                            : SizedBox(
+                                height: 160,
+                                width: 200,
+                                child: ColoredBox(color: SC.menu),
                               ),
-                            ),
-                          ),
                     errorBuilder: (_, _, _) => SizedBox(
                       height: 120,
                       width: 200,
@@ -6675,8 +7052,12 @@ class _EmptyThreadState extends State<_EmptyThread>
                 // visible que par morceaux.
                 child: ClipOval(
                   child: widget.photoUrl.isNotEmpty
-                      ? Image.network(
-                          widget.photoUrl,
+                      ? Image(
+                          image: cachedImage(
+                            widget.photoUrl,
+                            decodeWidth: decodeWidthFor(context, 126),
+                          ),
+                          gaplessPlayback: true,
                           width: 126,
                           height: 126,
                           fit: BoxFit.cover,

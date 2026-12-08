@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'chat_api.dart';
 import 'profile_api.dart';
+import 'profile_cache.dart';
 
 /// Instantané VISUEL de la liste des conversations, pour peindre quelque
 /// chose de réel au lancement au lieu d'un écran vide/squelette le temps que
@@ -113,6 +114,10 @@ abstract final class ChatListCache {
             RemoteProfile.fromMap(Map<String, dynamic>.from(pMap));
         if (profile.id.isEmpty) continue;
         friends.add(profile);
+        // De quoi peindre l'en-tête d'un fil ouvert avant que le vrai
+        // rechargement ait répondu (partiel : il ne remplace jamais un profil
+        // lu en entier).
+        ProfileCache.putPartial(profile);
         final mMap = row['m'];
         if (mMap is Map) {
           final msg = ChatMessage.fromMap(Map<String, dynamic>.from(mMap));

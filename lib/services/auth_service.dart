@@ -7,7 +7,9 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_config.dart';
+import 'profile_cache.dart';
 import 'supabase_service.dart';
+import 'thread_cache.dart';
 
 /// Thin wrapper around `Supabase.instance.client.auth` so the rest of the app
 /// imports a stable surface instead of reaching into the SDK directly. Every
@@ -82,6 +84,9 @@ abstract final class AuthService {
   }
 
   static Future<void> signOut() {
+    // Les caches d'affichage en mémoire ne suivent pas un compte à l'autre.
+    ProfileCache.clear();
+    ThreadCache.clearMemory();
     if (!isSupabaseReady) return Future.value();
     return _auth.signOut();
   }

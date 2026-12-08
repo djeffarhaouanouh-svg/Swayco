@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/app_strings.dart';
+import '../services/cached_image.dart';
 import '../services/peer_local_time.dart';
 import '../services/persona_categories.dart';
 import '../services/profile_api.dart';
@@ -251,8 +252,8 @@ class _PeerProfileViewState extends State<PeerProfileView>
 
     Widget background = widget.backgroundUrl.isEmpty
         ? const ColoredBox(color: Color(0xFF0B1230))
-        : Image.network(
-            widget.backgroundUrl,
+        : Image(
+            image: cachedImage(widget.backgroundUrl),
             fit: BoxFit.cover,
             alignment: const Alignment(0, -0.5),
             gaplessPlayback: true,
@@ -741,8 +742,8 @@ class _Avatar extends StatelessWidget {
             child: ClipOval(
               child: url.isEmpty
                   ? const Icon(Icons.person_rounded, color: Colors.white54)
-                  : Image.network(
-                      url,
+                  : Image(
+                      image: cachedImage(url),
                       fit: BoxFit.cover,
                       alignment: const Alignment(0, -0.4),
                       gaplessPlayback: true,

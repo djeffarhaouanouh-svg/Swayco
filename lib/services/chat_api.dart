@@ -18,6 +18,12 @@ import 'supabase_service.dart';
 /// même mot dans toutes les langues.
 const String kGifLabel = '🎞️ GIF';
 
+/// Durée de cache (secondes) d'un fichier envoyé dans un fil. Son chemin porte
+/// l'instant de l'envoi : il n'est jamais réécrit, donc le CDN et les
+/// navigateurs peuvent le garder un an au lieu de le redemander toutes les
+/// heures.
+const String kImmutableCacheControl = '31536000';
+
 /// Un GIF : hébergé chez Giphy, ou un fichier .gif.
 bool isGifUrl(String url) {
   final l = url.toLowerCase();
@@ -203,6 +209,27 @@ class ChatMessage {
   String get quizStoppedBy =>
       body.startsWith('quiz_stop|') ? body.substring('quiz_stop|'.length) : '';
 
+  /// L'inverse exact de [ChatMessage.fromMap] : de quoi garder un message sur
+  /// l'appareil (voir ThreadCache) et le relire à l'identique.
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'conversation_id': conversationId,
+    'sender': senderId,
+    'recipient': recipientId,
+    'sender_name': senderName,
+    'body': body,
+    'created_at': createdAt.toUtc().toIso8601String(),
+    'language': language,
+    'image_url': imageUrl,
+    'audio_url': audioUrl,
+    'audio_duration_ms': audioDurationMs,
+    'discover_photo': discoverPhoto,
+    'special': special,
+    'reply_to_id': replyToId,
+    if (editedAt != null) 'edited_at': editedAt!.toUtc().toIso8601String(),
+    if (deletedAt != null) 'deleted_at': deletedAt!.toUtc().toIso8601String(),
+  };
+
   factory ChatMessage.fromMap(Map<String, dynamic> m) {
     final created = m['created_at'];
     return ChatMessage(
@@ -230,6 +257,79 @@ class ChatMessage {
           DateTime.tryParse(m['deleted_at']?.toString() ?? '')?.toLocal(),
     );
   }
+}
+
+/// Recolle la FIN d'un fil ([tail], les derniers messages relus, du plus ancien
+/// au plus récent) sur la liste déjà affichée ([current]).
+///
+/// Sert au sondage de secours du fil : relire 30 messages toutes les 4 s au
+/// lieu des 1000 de la fenêtre entière. [window] est le nombre de messages
+/// demandés.
+///
+///  * [tail] plus court que [window] : c'est TOUTE la conversation, on la rend.
+///  * Le premier message de [tail] est dans [current] : tout ce qui le précède
+///    est gardé, la suite est remplacée par [tail] — nouveaux messages, textes
+///    modifiés et suppressions de la fin du fil compris.
+///  * Sinon (plus de [window] nouveaux messages, ou rien d'affiché) : `null`,
+///    l'appelant relit la fenêtre entière.
+List<ChatMessage>? mergeMessageTail(
+  List<ChatMessage> current,
+  List<ChatMessage> tail, {
+  required int window,
+}) {
+  if (tail.length < window) return List<ChatMessage>.unmodifiable(tail);
+  if (current.isEmpty) return null;
+  final anchor = tail.first.id;
+  if (anchor.isEmpty) return null;
+  final i = current.indexWhere((m) => m.id == anchor);
+  if (i < 0) return null;
+  return List<ChatMessage>.unmodifiable([...current.take(i), ...tail]);
+}
+
+/// Préfixe de l'identifiant d'un message affiché AVANT que le serveur l'ait
+/// confirmé (la bulle posée dès l'envoi). Jamais un identifiant de la base.
+const String kLocalMessagePrefix = 'local-';
+
+/// Parmi [rows] (une lecture du serveur), le message qui est la confirmation
+/// de [pending], la bulle posée à l'envoi — `null` s'il n'est pas encore là.
+///
+/// C'est un message de moi, au même texte, que le fil ne connaissait pas au
+/// moment de l'envoi ([knownIds]) et qui n'a pas déjà confirmé une autre bulle
+/// ([claimed] : deux « ok » envoyés coup sur coup ont chacun le leur). Les
+/// horloges ne servent pas : celle du téléphone peut retarder de plusieurs
+/// minutes sur celle du serveur.
+ChatMessage? findSentMessage(
+  List<ChatMessage> rows, {
+  required ChatMessage pending,
+  required Set<String> knownIds,
+  Set<String> claimed = const {},
+}) {
+  for (final r in rows.reversed) {
+    if (r.senderId != pending.senderId || r.body != pending.body) continue;
+    if (r.id.isEmpty || r.id.startsWith(kLocalMessagePrefix)) continue;
+    if (knownIds.contains(r.id) || claimed.contains(r.id)) continue;
+    return r;
+  }
+  return null;
+}
+
+/// Deux listes de messages qui s'affichent pareil : mêmes ids dans le même
+/// ordre, mêmes textes, mêmes marques de modification et de suppression.
+bool sameMessages(List<ChatMessage> a, List<ChatMessage> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    final x = a[i];
+    final y = b[i];
+    if (x.id != y.id ||
+        x.body != y.body ||
+        x.imageUrl != y.imageUrl ||
+        x.audioUrl != y.audioUrl ||
+        x.editedAt != y.editedAt ||
+        x.deletedAt != y.deletedAt) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /// Thin wrapper over the Supabase `messages` table. All methods assume
@@ -609,7 +709,7 @@ abstract final class ChatApi {
           fileOptions: FileOptions(
             upsert: true,
             contentType: contentType,
-            cacheControl: '3600',
+            cacheControl: kImmutableCacheControl,
           ),
         );
     final url = _client.storage.from('avatars').getPublicUrl(path);
@@ -672,7 +772,7 @@ abstract final class ChatApi {
           fileOptions: FileOptions(
             upsert: true,
             contentType: contentType,
-            cacheControl: '3600',
+            cacheControl: kImmutableCacheControl,
           ),
         );
     final url = _client.storage.from('avatars').getPublicUrl(path);
@@ -725,7 +825,7 @@ abstract final class ChatApi {
           bytes,
           fileOptions: FileOptions(
             contentType: contentType,
-            cacheControl: '3600',
+            cacheControl: kImmutableCacheControl,
           ),
         );
     final url = _client.storage.from('voice-messages').getPublicUrl(path);

@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 
 import '../services/ad_service.dart';
 import '../services/app_strings.dart';
+import '../services/cached_image.dart';
 import '../services/persona_categories.dart';
 import '../services/profile_api.dart';
 import '../services/profile_text_i18n.dart';
@@ -772,8 +773,8 @@ class _CardPhotosState extends State<_CardPhotos> {
               widget.onPage(i);
               setState(() => _index = i);
             },
-            itemBuilder: (context, i) => Image.network(
-              photos[i],
+            itemBuilder: (context, i) => Image(
+              image: cachedImage(photos[i]),
               fit: BoxFit.cover,
               // Cadrée sur le visage.
               alignment: const Alignment(0, -0.55),
@@ -914,8 +915,9 @@ class _PhotoFanState extends State<_PhotoFan>
     super.dispose();
   }
 
-  Widget _img(String url) => Image.network(
-        url,
+  Widget _img(String url) => Image(
+        // Vignette de 66 × 78 points : décodée petite, pas en pleine taille.
+        image: cachedImage(url, decodeWidth: 300),
         fit: BoxFit.cover,
         gaplessPlayback: true,
         errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF222222)),

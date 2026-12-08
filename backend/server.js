@@ -35,6 +35,10 @@ const {
 const { gatedFetch } = require('./upstream_gate');
 // Règles de /translation/fix indépendantes du modèle (« OK » seul, consigne française).
 const { isBareOk, FR_HINT } = require('./fix_rules');
+// Réponses de /translation/text déjà produites, gardées en mémoire (voir le
+// fichier) : une même demande, au prompt identique, n'est payée qu'une fois.
+const { createTranslateCache } = require('./translate_cache');
+const _textTranslateCache = createTranslateCache();
 
 /** Plafond de notifications par compte vérifié (voir auth_gate.js). */
 const _notifySenderLimit = createSenderLimiter({ windowMs: 60000, max: 30 });
@@ -1217,6 +1221,26 @@ app.post('/translation/text', _limChat, async (req, res) => {
     historyBlock +
     `\n\n[Last message to translate — translate THIS one only]\n${text}`;
 
+  // Exactly this prompt already answered? Serve it: no upstream call, no wait.
+  // The key covers the model, the rules and the whole user turn (languages,
+  // genders, history, text), so a hit is the answer this request would get.
+  const cacheKey = _textTranslateCache.keyOf([TRANSLATE_MODEL, sys, userMsg]);
+  const cachedTranslation = _textTranslateCache.get(cacheKey);
+  if (cachedTranslation !== undefined) {
+    track({
+      event: 'text_translation',
+      lang_from: from || undefined,
+      lang_to: to,
+      props: {
+        model: TRANSLATE_MODEL,
+        chars: text.length,
+        history_msgs: history.length,
+        cache_hit: true,
+      },
+    });
+    return res.json({ translated: cachedTranslation });
+  }
+
   try {
     const r = await gatedFetch(`${TRANSLATE_BASE}/chat/completions`, {
       method: 'POST',
@@ -1291,6 +1315,8 @@ app.post('/translation/text', _limChat, async (req, res) => {
         completion_tokens: parsed?.usage?.completion_tokens ?? null,
       },
     });
+    // Only a real answer is remembered (an empty one is a failure).
+    _textTranslateCache.set(cacheKey, translated);
     return res.json({ translated: translated || text });
   } catch (e) {
     console.error('translation text', e);

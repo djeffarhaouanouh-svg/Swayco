@@ -24,22 +24,115 @@ abstract final class TranslationCache {
   /// avec 300, un long fil redemandait les mêmes traductions à chaque ouverture.
   static const int _kMax = 1000;
 
+  /// Le nombre de fils dont on garde les traductions : les [_kMaxThreads]
+  /// ouverts le plus récemment. Les autres tombent.
+  ///
+  /// Sans cette borne, le cache ne faisait que grossir : une entrée par
+  /// conversation, pour toujours, dans des préférences que l'app relit EN
+  /// ENTIER à chaque démarrage. Chez quelqu'un qui a des centaines de fils,
+  /// ça finissait par peser sur le lancement.
+  ///
+  /// On borne par FIL et non par ancienneté des messages : la traduction est
+  /// automatique à l'ouverture, donc jeter celles d'un fil qu'on rouvre tous
+  /// les jours, c'est les repayer tous les jours et revoir les bulles
+  /// basculer. Un fil qu'on n'ouvre plus, lui, ne coûte rien à oublier — et
+  /// s'il est rouvert un jour, seul ce qui est à l'écran est retraduit.
+  static const int _kMaxThreads = 40;
+
+  /// Préfixe de toutes les entrées de traduction.
+  static const String _prefix = 'xl8:';
+
+  /// L'ordre d'usage des entrées (la plus récemment ouverte en dernier).
+  static const String _indexKey = 'xl8_index_v1';
+
   /// Une entrée par (conversation, langue). Les deux doivent être dans la clé :
   /// un même message peut être lu dans deux langues si le compte change.
-  static String _key(String convId, String lang) => 'xl8:$lang:$convId';
+  static String _key(String convId, String lang) => '$_prefix$lang:$convId';
+
+  /// [_indexKey], en mémoire une fois lu.
+  static List<String>? _index;
+
+  /// [k] est-elle déjà l'entrée la plus récemment ouverte ?
+  static bool _isMostRecent(String k) {
+    final index = _index;
+    return index != null && index.isNotEmpty && index.last == k;
+  }
+
+  /// Note que l'entrée [k] vient de servir, et fait tomber les plus anciennes
+  /// au-delà de [_kMaxThreads]. Ne coûte rien quand [k] était déjà la dernière
+  /// (le cas de toutes les traductions d'un même fil, écrites à la suite).
+  static Future<void> _touch(SharedPreferences p, String k) async {
+    var index = _index;
+    var dirty = false;
+    if (index == null) {
+      final stored = p.getStringList(_indexKey);
+      // Première fois avec la borne : les entrées déjà là (écrites avant
+      // qu'elle existe) sont adoptées, sinon elles ne tomberaient jamais.
+      index = stored != null
+          ? List<String>.of(stored)
+          : [
+              for (final key in p.getKeys())
+                if (key.startsWith(_prefix)) key,
+            ];
+      dirty = stored == null;
+      _index = index;
+    }
+    if (index.isEmpty || index.last != k) {
+      index
+        ..remove(k)
+        ..add(k);
+      dirty = true;
+    }
+    while (index.length > _kMaxThreads) {
+      final old = index.removeAt(0);
+      _mem.remove(old);
+      await p.remove(old);
+      dirty = true;
+    }
+    if (dirty) await p.setStringList(_indexKey, index);
+  }
+
+  /// Repart de zéro en mémoire (tests).
+  @visibleForTesting
+  static void debugReset() {
+    _mem.clear();
+    _index = null;
+  }
 
   /// Ce qui est déjà en mémoire pour ce fil — évite de relire le disque à
   /// chaque message traduit, puisque c'est nous qui l'écrivons.
   static final Map<String, Map<String, String>> _mem = {};
 
+  /// Ce qui est déjà en mémoire pour ce fil, sans attendre (vide si rien) :
+  /// un fil rouvert peint ses traductions dès la première image, au lieu
+  /// d'afficher la langue de l'autre le temps de relire le disque.
+  static Map<String, String> peek(String convId, String lang) {
+    if (convId.isEmpty || lang.isEmpty) return {};
+    final cached = _mem[_key(convId, lang)];
+    return cached == null ? {} : Map<String, String>.from(cached);
+  }
+
   static Future<Map<String, String>> load(String convId, String lang) async {
     if (convId.isEmpty || lang.isEmpty) return {};
     final k = _key(convId, lang);
     final cached = _mem[k];
-    if (cached != null) return Map<String, String>.from(cached);
+    if (cached != null) {
+      // Déjà en mémoire. Ce fil vient d'être rouvert : il redevient le plus
+      // récent (sans rien écrire s'il l'était déjà).
+      if (cached.isNotEmpty && !_isMostRecent(k)) {
+        try {
+          await _touch(await SharedPreferences.getInstance(), k);
+        } catch (e) {
+          debugPrint('TranslationCache.load touch failed: $e');
+        }
+      }
+      return Map<String, String>.from(cached);
+    }
     try {
       final p = await SharedPreferences.getInstance();
       final raw = p.getString(k);
+      // Rien de gardé pour ce fil (deux personnes de même langue, par
+      // exemple) : il ne prend la place d'aucun autre.
       if (raw == null || raw.isEmpty) return {};
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return {};
@@ -48,6 +141,7 @@ abstract final class TranslationCache {
           if (e.value is String) e.key.toString(): e.value as String,
       };
       _mem[k] = out;
+      await _touch(p, k);
       return Map<String, String>.from(out);
     } catch (e) {
       // Un cache illisible n'est pas une panne : on retraduit, c'est tout.
@@ -77,6 +171,7 @@ abstract final class TranslationCache {
     try {
       final p = await SharedPreferences.getInstance();
       await p.setString(k, jsonEncode(map));
+      await _touch(p, k);
     } catch (e) {
       // Écriture ratée : la traduction reste valable pour cette session, elle
       // sera simplement redemandée à la prochaine ouverture.

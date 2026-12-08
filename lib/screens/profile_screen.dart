@@ -26,6 +26,7 @@ import '../widgets/round_flag.dart';
 import '../services/notif_enable_flow.dart';
 import '../services/swayco_sounds.dart';
 import '../services/block_api.dart';
+import '../services/cached_image.dart';
 import '../services/chat_unread.dart';
 import '../services/device_id.dart';
 import '../services/friendship_api.dart';
@@ -2218,8 +2219,8 @@ class _PhotoViewerState extends State<_PhotoViewer> {
                               setState(() => _zoomed = z);
                             }
                           },
-                          child: Image.network(
-                            widget.photos[i],
+                          child: Image(
+                            image: cachedImage(widget.photos[i]),
                             fit: widget.wholePhoto
                                 ? BoxFit.contain
                                 : BoxFit.cover,
@@ -3445,8 +3446,8 @@ class _PhotoCell extends StatelessWidget {
             // empty "add" cell is gated to my own profile (tappable).
             onTap: (hasPhoto || tappable) ? onTap : null,
             child: hasPhoto
-                ? Image.network(
-                    photoUrl!,
+                ? Image(
+                    image: cachedImage(photoUrl!),
                     fit: BoxFit.cover,
                     frameBuilder: popInFrameBuilder,
                     errorBuilder: (_, _, _) => Center(

@@ -14,6 +14,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../services/ad_service.dart';
 import '../services/analytics.dart';
 import '../services/app_boot.dart';
+import '../services/cached_image.dart';
 import '../services/app_strings.dart';
 import '../services/chat_api.dart';
 import 'chat_thread_screen.dart';
@@ -843,7 +844,13 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   void _precacheFirst() {
     if (!mounted) return;
     for (final c in _cards.take(6)) {
-      precacheImage(NetworkImage(c.photos.first), context).ignore();
+      // Le MÊME fournisseur que la carte (cachedImage), sinon le préchargement
+      // remplit une entrée de cache que la carte ne lit jamais.
+      precacheImage(
+        cachedImage(c.photos.first),
+        context,
+        onError: (_, _) {},
+      ).ignore();
     }
   }
 

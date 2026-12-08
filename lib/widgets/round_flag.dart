@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/cached_image.dart';
 import '../services/languages.dart';
 import '../services/locations.dart';
 
@@ -45,8 +46,11 @@ class RoundFlag extends StatelessWidget {
       decoration: const BoxDecoration(shape: BoxShape.circle),
       child: iso.isEmpty
           ? fallback
-          : Image.network(
-              'https://flagcdn.com/w80/${iso.toLowerCase()}.png',
+          : Image(
+              image: cachedImage(
+                'https://flagcdn.com/w80/${iso.toLowerCase()}.png',
+              ),
+              gaplessPlayback: true,
               fit: BoxFit.cover,
               width: size,
               height: size,

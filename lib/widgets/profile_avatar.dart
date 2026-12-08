@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/cached_image.dart';
 import '../services/languages.dart';
 import '../services/locations.dart';
 import '../theme/swayco_theme.dart';
@@ -112,6 +113,43 @@ class ProfileAvatar extends StatelessWidget {
     return Color(palette[hash % palette.length]);
   }
 
+  /// Prépare la photo de quelqu'un à la taille [size] AVANT que l'écran qui
+  /// la montre ne s'ouvre (la liste des conversations le fait au moment où
+  /// l'on touche une ligne) : l'en-tête s'ouvre alors avec la photo déjà là.
+  static void precache(
+    BuildContext context, {
+    required String url,
+    required double size,
+    bool popular = false,
+  }) {
+    final u = url.trim();
+    if (u.isEmpty) return;
+    final ring = popular ? size * 0.05 + size * 0.04 : 0.0;
+    final photoD = size - 2 * ring;
+    precacheImage(
+      cachedImage(u, decodeWidth: decodeWidthFor(context, photoD)),
+      context,
+      onError: (_, _) {},
+    ).ignore();
+  }
+
+  /// Déjà en mémoire : la photo est là à la première image, sans fondu.
+  /// Sinon elle se pose en 160 ms sur le rond déjà en place.
+  static Widget _fadeIn(
+    BuildContext context,
+    Widget child,
+    int? frame,
+    bool wasSynchronouslyLoaded,
+  ) {
+    if (wasSynchronouslyLoaded) return child;
+    return AnimatedOpacity(
+      opacity: frame == null ? 0 : 1,
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOut,
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final letterFontSize = fontSize ?? size * 0.42;
@@ -119,6 +157,7 @@ class ProfileAvatar extends StatelessWidget {
     final gapW = popular ? size * 0.04 : 0.0;
     final photoD = size - 2 * (ringW + gapW);
     final bg = gapColor ?? SC.bg;
+    final decodeW = decodeWidthFor(context, photoD);
     final photo = Container(
       width: photoD,
       height: photoD,
@@ -126,43 +165,33 @@ class ProfileAvatar extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: _hasPhoto ? Colors.transparent : _bg,
+        // Le rond est là dès la première image, à sa taille : la photo vient
+        // s'y poser en fondu, sans rien déplacer ni faire tourner d'indicateur.
+        color: _hasPhoto ? SC.menu : _bg,
       ),
       child: _hasPhoto
-          ? Image.network(
-              _photoUrl!,
+          ? Image(
+              image: cachedImage(_photoUrl!, decodeWidth: decodeW),
               fit: BoxFit.cover,
               width: photoD,
               height: photoD,
+              gaplessPlayback: true,
+              frameBuilder: _fadeIn,
               errorBuilder: (_, _, _) {
                 // Primary failed → try the fallback once, else initials.
                 if (_photoUrl == _primary &&
                     _fallback.isNotEmpty &&
                     _fallback != _primary) {
-                  return Image.network(
-                    _fallback,
+                  return Image(
+                    image: cachedImage(_fallback, decodeWidth: decodeW),
                     fit: BoxFit.cover,
                     width: photoD,
                     height: photoD,
+                    frameBuilder: _fadeIn,
                     errorBuilder: (_, _, _) => _letterFallback(letterFontSize, photoD),
                   );
                 }
                 return _letterFallback(letterFontSize, photoD);
-              },
-              loadingBuilder: (ctx, child, progress) {
-                if (progress == null) return child;
-                return Container(
-                  color: SC.menu,
-                  alignment: Alignment.center,
-                  child: SizedBox(
-                    width: photoD * 0.4,
-                    height: photoD * 0.4,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: SC.accentFg,
-                    ),
-                  ),
-                );
               },
             )
           : _letterFallback(letterFontSize, photoD),
@@ -207,9 +236,12 @@ class ProfileAvatar extends StatelessWidget {
                     shape: BoxShape.circle,
                   ),
                   child: ClipOval(
-                    child: Image.network(
-                      'https://flagcdn.com/w80/${flagIso.toLowerCase()}.png',
+                    child: Image(
+                      image: cachedImage(
+                        'https://flagcdn.com/w80/${flagIso.toLowerCase()}.png',
+                      ),
                       fit: BoxFit.cover,
+                      gaplessPlayback: true,
                       errorBuilder: (_, _, _) =>
                           const ColoredBox(color: Color(0xFFE5E7EB)),
                     ),

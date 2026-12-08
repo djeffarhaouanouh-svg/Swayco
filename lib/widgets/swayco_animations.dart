@@ -180,6 +180,10 @@ class EntranceTracker {
     _primed = true;
   }
 
+  /// Ces messages sont déjà là (relus du réseau après un affichage depuis le
+  /// cache) : considérés comme vus, ils ne joueront pas leur entrée.
+  void absorb(Iterable<String> ids) => _seen.addAll(ids);
+
   /// Vrai UNE seule fois par message, et seulement après [prime].
   bool take(String id) => _primed && _seen.add(id);
 }

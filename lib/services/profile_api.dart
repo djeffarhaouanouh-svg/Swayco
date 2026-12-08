@@ -10,6 +10,7 @@ import 'auth_service.dart';
 import 'discover_mix.dart';
 import 'debug_overlay.dart';
 import 'looking_for.dart';
+import 'profile_cache.dart';
 import 'app_settings.dart';
 import 'supabase_service.dart';
 import 'user_prefs.dart';
@@ -1091,14 +1092,37 @@ abstract final class ProfileApi {
         .from('profiles')
         .select(RemoteProfile.columns)
         .inFilter('id', ids);
-    return (rows as List)
+    final out = (rows as List)
         .map((r) => RemoteProfile.fromMap(Map<String, dynamic>.from(r as Map)))
         .toList(growable: false);
+    // Chaque profil lu sert au prochain écran qui montre la même personne.
+    ProfileCache.putAll(out);
+    return out;
   }
 
+  /// Les lectures de [fetchById] en cours, par id.
+  ///
+  /// Ouvrir un fil demandait MON profil deux fois au même instant (l'écran,
+  /// puis le cadenas des messages) : deux requêtes identiques, deux réponses
+  /// identiques. Tant qu'une lecture est en vol, la suivante attend la même.
+  /// Rien n'est gardé une fois la réponse arrivée : la fraîcheur ne change pas.
+  static final Map<String, Future<RemoteProfile?>> _inFlightById = {};
+
   /// Fetch a single profile by id, or null if no row exists.
-  static Future<RemoteProfile?> fetchById(String id) async {
-    if (!isSupabaseReady || id.isEmpty) return null;
+  static Future<RemoteProfile?> fetchById(String id) {
+    if (!isSupabaseReady || id.isEmpty) return Future.value();
+    final pending = _inFlightById[id];
+    if (pending != null) return pending;
+    final f = _fetchById(id);
+    _inFlightById[id] = f;
+    // Succès comme échec : la place est libérée, l'appelant reçoit le sien.
+    f.then((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_inFlightById[id], f)) _inFlightById.remove(id);
+    });
+    return f;
+  }
+
+  static Future<RemoteProfile?> _fetchById(String id) async {
     // Bounded: an unbounded await here left the iOS CallKit "Accept" path
     // (resolveMyIdentity → fetchById) hanging forever when networking was
     // still coming back up right after a cold launch from a killed app.
@@ -1109,7 +1133,9 @@ abstract final class ProfileApi {
         .maybeSingle()
         .timeout(const Duration(seconds: 10));
     if (row == null) return null;
-    return RemoteProfile.fromMap(Map<String, dynamic>.from(row));
+    final p = RemoteProfile.fromMap(Map<String, dynamic>.from(row));
+    ProfileCache.put(p);
+    return p;
   }
 
   /// Persist the user's display name (the "prénom"). Trims to

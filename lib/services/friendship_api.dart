@@ -194,8 +194,24 @@ abstract final class FriendshipApi {
   }
 
   /// Fetch every friendship row involving [meId] in either direction.
-  static Future<List<Friendship>> fetchMine(String meId) async {
-    if (!isSupabaseReady || meId.isEmpty) return const [];
+  /// Les lectures de [fetchMine] en cours, par compte : ouvrir un fil la
+  /// demandait deux fois au même instant (l'état d'amitié, puis le cadenas).
+  /// Une lecture en vol sert aux deux ; rien n'est gardé après la réponse.
+  static final Map<String, Future<List<Friendship>>> _mineInFlight = {};
+
+  static Future<List<Friendship>> fetchMine(String meId) {
+    if (!isSupabaseReady || meId.isEmpty) return Future.value(const []);
+    final pending = _mineInFlight[meId];
+    if (pending != null) return pending;
+    final f = _fetchMine(meId);
+    _mineInFlight[meId] = f;
+    f.then((_) {}, onError: (_) {}).whenComplete(() {
+      if (identical(_mineInFlight[meId], f)) _mineInFlight.remove(meId);
+    });
+    return f;
+  }
+
+  static Future<List<Friendship>> _fetchMine(String meId) async {
     final rows = await _c
         .from('friendships')
         .select()

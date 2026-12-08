@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/app_strings.dart';
+import '../services/cached_image.dart';
 import '../services/chat_api.dart';
 import '../theme/swayco_theme.dart';
 import 'glass_panel.dart';
@@ -83,10 +84,11 @@ class _QuoteThumb extends StatelessWidget {
       child: SizedBox(
         width: 36,
         height: 36,
-        child: Image.network(
-          url,
+        child: Image(
+          // Vignette de 36 points : décodée petite (144 px, de quoi rester
+          // nette sur un écran 3x), jamais en pleine taille.
+          image: cachedImage(url, decodeWidth: 144),
           fit: BoxFit.cover,
-          cacheWidth: 72,
           errorBuilder: (_, _, _) => ColoredBox(
             color: SC.fgA(0.12),
             child: Icon(Icons.photo_outlined, size: 18, color: SC.fgA(0.5)),

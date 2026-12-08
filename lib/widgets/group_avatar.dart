@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/cached_image.dart';
 import '../services/profile_api.dart';
 import '../theme/swayco_theme.dart';
 import 'profile_avatar.dart' show avatarFallbackColor;
@@ -63,9 +64,13 @@ class GroupAvatar extends StatelessWidget {
         width: size,
         height: size,
         child: ClipOval(
-          child: Image.network(
-            photoUrl,
+          child: Image(
+            image: cachedImage(
+              photoUrl,
+              decodeWidth: decodeWidthFor(context, size),
+            ),
             fit: BoxFit.cover,
+            gaplessPlayback: true,
             // Photo morte : retour à la mosaïque.
             errorBuilder: (_, _, _) => GroupAvatar(members: members, size: size),
           ),
@@ -140,9 +145,11 @@ class GroupAvatar extends StatelessWidget {
       ),
     );
     if (url.isEmpty) return fallback;
-    return Image.network(
-      url,
+    return Image(
+      // Une tuile fait au plus la taille du rond : même largeur de décodage.
+      image: cachedImage(url, decodeWidth: (size * 3).ceil()),
       fit: BoxFit.cover,
+      gaplessPlayback: true,
       width: double.infinity,
       height: double.infinity,
       errorBuilder: (_, _, _) => fallback,
