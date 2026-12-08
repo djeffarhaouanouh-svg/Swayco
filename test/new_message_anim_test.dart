@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_translate/services/chat_unread.dart';
 import 'package:livekit_translate/services/message_banner.dart';
+import 'package:livekit_translate/widgets/glass_nav_bar.dart';
 import 'package:livekit_translate/widgets/message_stamp.dart';
 
 /// Le tampon du pays et la bannière d'un nouveau message.
@@ -52,6 +53,31 @@ void main() {
     expect(frenchFromCountry('États-Unis'), 'des États-Unis');
     expect(frenchFromCountry('Mexique'), 'du Mexique');
     expect(frenchFromCountry('Japon'), 'du Japon');
+  });
+
+  testWidgets('pastille Messages : le total, même pour un seul', (tester) async {
+    Future<void> pump(int unread) => tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 335,
+                child: GlassNavBar(
+                  selected: 1,
+                  unreadChat: unread,
+                  unreadRequests: 0,
+                  onSelect: (_) {},
+                ),
+              ),
+            ),
+          ),
+        ));
+    await pump(1);
+    await tester.pumpAndSettle();
+    expect(find.text('1'), findsOneWidget);
+    await pump(120);
+    await tester.pumpAndSettle();
+    expect(find.text('99+'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('bannière : le nom, jamais le message ; part après 3 s',

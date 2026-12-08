@@ -46,38 +46,41 @@ abstract final class MessageStamp {
     required VoidCallback onOpen,
   }) {
     dismiss();
-    late final VoidCallback watch;
-    void close() {
-      OpenThread.conversationId.removeListener(watch);
-      NotificationRouter.pending.removeListener(watch);
-      dismiss();
-    }
 
     // Une conversation ouverte ou une notification touchée entre-temps.
-    watch = () {
+    void watch() {
       if (OpenThread.conversationId.value == conversationId ||
-          NotificationRouter.pending.value != null) {
-        close();
+          NotificationRouter.tappedRecently) {
+        dismiss();
       }
-    };
+    }
+
     OpenThread.conversationId.addListener(watch);
     NotificationRouter.pending.addListener(watch);
+    _unwatch = () {
+      OpenThread.conversationId.removeListener(watch);
+      NotificationRouter.pending.removeListener(watch);
+    };
 
     _entry = OverlayEntry(
       builder: (_) => MessageStampView(
         key: UniqueKey(),
         peer: peer,
         onOpen: () {
-          close();
+          dismiss();
           onOpen();
         },
-        onClose: close,
+        onClose: dismiss,
       ),
     );
     overlay.insert(_entry!);
   }
 
+  static VoidCallback? _unwatch;
+
   static void dismiss() {
+    _unwatch?.call();
+    _unwatch = null;
     _entry?.remove();
     _entry = null;
   }

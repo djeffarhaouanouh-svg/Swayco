@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_strings.dart';
+import 'block_api.dart';
 import 'chat_reads.dart';
 import 'message_banner.dart';
 import 'message_lock.dart';
@@ -189,12 +190,30 @@ abstract final class ChatUnread {
           .limit(30);
       if (me != _meId) return;
       _announced.addAll([for (final r in rows) r['id']?.toString() ?? '']);
+      // Ni une conversation supprimée, ni une personne bloquée (dans un sens
+      // comme dans l'autre).
+      final cleared = await clearedConversations();
+      final blocked = <String>{
+        for (final b in await BlockApi.fetchMyBlockedProfiles(me)) b.id,
+        ...await BlockApi.fetchMyBlockerIds(),
+      };
+      DateTime? seenOrCleared(String convId) {
+        final a = _seenFor(convId);
+        final b = cleared[convId];
+        if (a == null || (b != null && b.isAfter(a))) return b;
+        return a;
+      }
+
       final p = await SharedPreferences.getInstance();
       final latest = latestToAnnounce(
-        rows,
+        [
+          for (final r in rows)
+            if (!blocked.contains((r['sender'] ?? r['sender_id'])?.toString()))
+              r,
+        ],
         since: DateTime.tryParse(p.getString(_announcedKey()) ?? '') ??
             DateTime.now().toUtc().subtract(const Duration(hours: 24)),
-        seenAt: _seenFor,
+        seenAt: seenOrCleared,
       );
       if (latest == null) return;
       await _saveAnnounced(DateTime.parse(latest['created_at'].toString()));

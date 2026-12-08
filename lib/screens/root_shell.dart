@@ -553,6 +553,8 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
         : null;
     if (!mounted) return;
     _ringingDialogOpen = true;
+    // Un appel passe devant le tampon du pays.
+    MessageStamp.dismiss();
     final callerName = caller?.displayName.isNotEmpty == true
         ? caller!.displayName
         : AppStrings.t('incoming_someone');
@@ -614,6 +616,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
       return;
     }
     _joiningRoom = call.roomName;
+    MessageStamp.dismiss();
     try {
       // Resolve my name + spoken language the SAME robust way the caller does
       // (local prefs → Supabase fallback). The old raw profile fetch could

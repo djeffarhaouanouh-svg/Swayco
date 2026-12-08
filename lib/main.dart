@@ -144,6 +144,9 @@ void _handleForegroundMessage(RemoteMessage message) {
   // already suppresses.
   final convId = data['conversationId']?.toString() ?? '';
   if (convId.isNotEmpty && OpenThread.conversationId.value == convId) return;
+  // Un message à deux : la bannière de l'app EST la notification. Sans ça,
+  // Android en affichait une seconde par-dessus, avec le texte du message.
+  if (data['type'] == 'message' && convId.startsWith('dm-')) return;
   unawaited(LocalNotifications.showMessage(
     id: DateTime.now().millisecondsSinceEpoch.remainder(100000),
     title: title,
