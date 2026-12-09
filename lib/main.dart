@@ -198,6 +198,83 @@ Future<void> main() async {
       _launchedForPasswordRecovery = frag['type'] == 'recovery' ||
           u.queryParameters['type'] == 'recovery';
     }
+    // Les initialisations qui ne dépendent de rien d'autre partent ENSEMBLE.
+    //
+    // Elles s'attendaient l'une l'autre (Supabase, puis Firebase, puis
+    // RevenueCat, puis AdMob, puis les réglages, puis les shaders) : l'écran de
+    // démarrage durait la SOMME de leurs temps, alors qu'aucune n'a besoin du
+    // résultat d'une autre. Chacune garde son propre garde-fou (try/catch +
+    // plafond de temps), donc une qui échoue ou traîne ne retient toujours pas
+    // les autres. Ce qui dépend de Supabase reste rangé après lui, plus bas.
+    //
+    // Native push (FCM). Best-effort — a missing google-services on a
+    // dev build shouldn't crash the app.
+    final firebaseReady = kIsWeb
+        ? Future<void>.value()
+        : () async {
+            try {
+              await Firebase.initializeApp(
+                options: DefaultFirebaseOptions.currentPlatform,
+              ).timeout(const Duration(seconds: 5));
+              // WhatsApp-style incoming calls + chat banners. The background
+              // isolate handler rings full-screen on a data-only call push even
+              // when the app is killed; foreground pushes are shown inline (the
+              // OS suppresses the tray banner while the app is open).
+              FirebaseMessaging.onBackgroundMessage(
+                _firebaseMessagingBackgroundHandler,
+              );
+              FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+            } catch (e) {
+              debugPrint('Firebase init slow/failed: $e');
+            }
+          }();
+    // RevenueCat (in-app subscriptions on iOS/Android). No-op on web, which
+    // keeps the Stripe checkout. Best-effort — a store hiccup mustn't gate boot.
+    final storeReady = () async {
+      try {
+        await RevenueCat.init().timeout(const Duration(seconds: 5));
+      } catch (e) {
+        debugPrint('RevenueCat init slow/failed: $e');
+      }
+    }();
+    // Seed the hide-online cache so presence renders are correct on
+    // the first frame. 2s cap — SharedPreferences must never block.
+    final settingsReady = () async {
+      try {
+        await AppSettings.hydrate().timeout(const Duration(seconds: 2));
+      } catch (e) {
+        debugPrint('AppSettings hydrate slow/failed: $e');
+      }
+    }();
+    // Native (iOS/Android): pre-warm the Liquid Glass shaders so the first
+    // glass surface doesn't flash white. Web stays EXACTLY as before — no
+    // Liquid Glass wrap, no shader pre-warm.
+    final glassReady = kIsWeb
+        ? Future<void>.value()
+        : () async {
+            try {
+              await LiquidGlassWidgets.initialize()
+                  .timeout(const Duration(seconds: 3));
+            } catch (e) {
+              debugPrint('LiquidGlass init slow/failed: $e');
+            }
+          }();
+    // AdMob (google_mobile_ads) — SDK init only. Mobile only: the plugin has no
+    // web support. PAS attendu : c'était l'initialisation la plus lente du
+    // démarrage (elle réveille ses adaptateurs), et aucun écran n'a besoin
+    // d'une pub pour s'afficher. Une pub demandée avant la fin de cette
+    // initialisation la déclenche d'elle-même.
+    if (!kIsWeb) {
+      unawaited(() async {
+        try {
+          await MobileAds.instance.initialize().timeout(
+            const Duration(seconds: 5),
+          );
+        } catch (e) {
+          debugPrint('AdMob init slow/failed: $e');
+        }
+      }());
+    }
     // Supabase keys come from --dart-define at build time. 15s cap so a
     // reviewer device on a bad network still boots — the earlier 5s cap
     // was actively harmful (it cut Hive session recovery mid-flight and
@@ -220,60 +297,19 @@ Future<void> main() async {
     if (!kIsWeb) {
       unawaited(NotificationClient.consumeColdLaunchIntent());
     }
-    // Native push (FCM). Best-effort — a missing google-services on a
-    // dev build shouldn't crash the app.
-    if (!kIsWeb) {
-      try {
-        await Firebase.initializeApp(
-          options: DefaultFirebaseOptions.currentPlatform,
-        ).timeout(const Duration(seconds: 5));
-        // WhatsApp-style incoming calls + chat banners. The background
-        // isolate handler rings full-screen on a data-only call push even
-        // when the app is killed; foreground pushes are shown inline (the
-        // OS suppresses the tray banner while the app is open).
-        FirebaseMessaging.onBackgroundMessage(
-          _firebaseMessagingBackgroundHandler,
-        );
-        FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
-      } catch (e) {
-        debugPrint('Firebase init slow/failed: $e');
-      }
-    }
-    // RevenueCat (in-app subscriptions on iOS/Android). No-op on web, which
-    // keeps the Stripe checkout. Best-effort — a store hiccup mustn't gate boot.
-    try {
-      await RevenueCat.init().timeout(const Duration(seconds: 5));
-    } catch (e) {
-      debugPrint('RevenueCat init slow/failed: $e');
-    }
+    // Tout ce qui est parti plus haut est rejoint ici : la suite (attribution,
+    // premier écran) trouve Firebase, le magasin, les réglages et les shaders
+    // dans l'état où elle les trouvait avant.
+    await Future.wait([firebaseReady, storeReady, settingsReady, glassReady]);
     // AppsFlyer install attribution (iOS/Android, no-op on web). Not awaited:
     // it sends its own session once ready and must never hold up boot.
     unawaited(Attribution.init(customerUserId: AuthService.currentUserId));
-    // AdMob (google_mobile_ads) — SDK init only, no ad unit wired up yet (that's
-    // a later step). Mobile only: the plugin has no web support. Best-effort,
-    // same as RevenueCat above — a slow/failed init mustn't gate boot.
-    if (!kIsWeb) {
-      try {
-        await MobileAds.instance.initialize().timeout(
-          const Duration(seconds: 5),
-        );
-      } catch (e) {
-        debugPrint('AdMob init slow/failed: $e');
-      }
-    }
     // Warm up the premium on-device voice for the account language so it is
     // loaded before the first call. Native-only; a no-op on web, and it never
     // blocks boot (fire-and-forget). Languages picked mid-call are spoken by
     // flutter_tts and need no warm-up.
     if (!kIsWeb) {
       unawaited(SpeechService.instance.init());
-    }
-    // Seed the hide-online cache so presence renders are correct on
-    // the first frame. 2s cap — SharedPreferences must never block.
-    try {
-      await AppSettings.hydrate().timeout(const Duration(seconds: 2));
-    } catch (e) {
-      debugPrint('AppSettings hydrate slow/failed: $e');
     }
     // Analytics for the admin dashboard. Wrapped because a flaky
     // PlatformDispatcher.locale read on a niche device shouldn't gate
@@ -292,16 +328,10 @@ Future<void> main() async {
       // behind an access code so the public URL isn't wide open pre-launch.
       runApp(const WebAccessGate(child: LiveKitTranslateApp()));
     } else {
-      // Native (iOS/Android): pre-warm the Liquid Glass shaders so the first
-      // glass surface doesn't flash white, then wrap the app.
-      // respectSystemAccessibility honours iOS "Reduce Transparency / Motion";
-      // adaptiveQuality caps shader quality on slow hardware.
-      try {
-        await LiquidGlassWidgets.initialize()
-            .timeout(const Duration(seconds: 3));
-      } catch (e) {
-        debugPrint('LiquidGlass init slow/failed: $e');
-      }
+      // Native (iOS/Android): the Liquid Glass shaders were pre-warmed above
+      // (glassReady), so the first glass surface doesn't flash white; wrap
+      // the app. respectSystemAccessibility honours iOS "Reduce Transparency /
+      // Motion"; adaptiveQuality caps shader quality on slow hardware.
       runApp(
         LiquidGlassWidgets.wrap(
           child: const LiveKitTranslateApp(),
@@ -674,21 +704,44 @@ class _LiveKitTranslateAppState extends State<LiveKitTranslateApp>
   /// prefs are empty.
   Future<bool> _resolveNeedsOnboarding() async {
     final uid = AuthService.currentUserId;
+    _bootProfile = null;
     if (uid.isEmpty) return false;
     if (!isSupabaseReady) return false;
+    // Le fil Discover part MAINTENANT, pendant que le profil se lit, au lieu
+    // d'attendre que l'écran principal soit monté pour commencer. C'est lui que
+    // l'écran de démarrage attend. Sans effet pour un compte sans profil (le
+    // serveur ne lui rend rien) : son écran ne le lira pas.
+    ProfileApi.prewarmDiscoverFeed(uid);
     try {
       final remote = await ProfileApi.fetchById(uid);
       // Pas de ligne : nouveau compte… ou compte supprimé.
       if (remote == null && await AccountGuard.signOutIfDeleted()) {
         return false;
       }
-      return remote == null || remote.displayName.trim().isEmpty;
+      final needs = remote == null || remote.displayName.trim().isEmpty;
+      // Lu une fois : [_hydrateAuthedSession], appelé juste après, le reprend
+      // au lieu de refaire la même requête. Seulement quand il est bien appelé
+      // juste après (compte déjà installé) : un compte envoyé à l'inscription
+      // ne le sera que bien plus tard, avec un profil qui aura changé.
+      if (remote != null && !needs) {
+        _bootProfile = (uid: uid, profile: remote);
+      }
+      return needs;
     } catch (_) {
       // On network failure, don't trap a returning user in onboarding —
       // assume they're set up and let them retry from the profile tab.
       return false;
     }
   }
+
+  /// Le profil du compte tel que [_resolveNeedsOnboarding] vient de le lire.
+  ///
+  /// Les deux fonctions s'enchaînent au démarrage et demandaient chacune le
+  /// même profil : deux allers-retours réseau identiques, bout à bout, pendant
+  /// que l'écran de démarrage attendait. La première pose sa réponse ici, la
+  /// seconde la prend (une seule fois : elle est effacée à la lecture, et
+  /// n'est jamais reprise pour un autre compte).
+  ({String uid, RemoteProfile profile})? _bootProfile;
 
   /// Side-effects that depend on having a current auth user: mirror the
   /// locally-stored onboarding data (display name + spoken language) up
@@ -725,8 +778,12 @@ class _LiveKitTranslateAppState extends State<LiveKitTranslateApp>
     // and reuse it for the language sync AND the returning-user path.
     RemoteProfile? remote;
     var remoteOk = false;
+    final handed = _bootProfile;
+    _bootProfile = null;
     try {
-      remote = await ProfileApi.fetchById(uid);
+      remote = handed != null && handed.uid == uid
+          ? handed.profile
+          : await ProfileApi.fetchById(uid);
       remoteOk = true;
       // Compte Pro en base (donné à la main ou payé sur le web) : l'app doit le
       // savoir même sans achat sur ce téléphone.
@@ -780,24 +837,36 @@ class _LiveKitTranslateAppState extends State<LiveKitTranslateApp>
       // never clobber the language the OTHER device just set — skip the write
       // rather than risk pushing this device's stale cache.
       if (remoteOk) {
-        await ProfileApi.upsertMyProfile(
-          deviceId: uid,
-          displayName: name,
-          language: lang,
-          gender: remoteGender.isNotEmpty ? remoteGender : profile.gender,
-        );
-        // upsertMyProfile doesn't carry country — a location picked (GPS or
-        // manual) during the pre-login first-run wizard only ever reached
-        // local prefs until now; push it up the moment an account exists.
-        // Never clobber an existing remote value with a blank local one.
-        if (profile.country.isNotEmpty &&
-            (remote?.country.isEmpty ?? true)) {
-          await ProfileApi.updateMyLocation(
-            userId: uid,
-            country: profile.country,
-            city: remote?.city ?? '',
+        // PAS attendu. Cette écriture (et celle du pays, derrière) retenait
+        // l'écran de démarrage le temps d'un ou deux allers-retours de plus,
+        // alors que rien dans la suite ne lit son résultat : la ligne existe
+        // déjà (on vient de la lire), l'app n'a pas à patienter pour la
+        // réécrire. Les deux restent dans le même ordre l'une derrière l'autre.
+        final gender = remoteGender.isNotEmpty ? remoteGender : profile.gender;
+        final pushCountry =
+            profile.country.isNotEmpty && (remote?.country.isEmpty ?? true);
+        final city = remote?.city ?? '';
+        unawaited(() async {
+          await ProfileApi.upsertMyProfile(
+            deviceId: uid,
+            displayName: name,
+            language: lang,
+            gender: gender,
           );
-        }
+          // upsertMyProfile doesn't carry country — a location picked (GPS or
+          // manual) during the pre-login first-run wizard only ever reached
+          // local prefs until now; push it up the moment an account exists.
+          // Never clobber an existing remote value with a blank local one.
+          if (pushCountry) {
+            await ProfileApi.updateMyLocation(
+              userId: uid,
+              country: profile.country,
+              city: city,
+            );
+          }
+        }().catchError((Object e) {
+          debugPrint('hydrate profile sync failed: $e');
+        }));
       }
     } else if (remote != null) {
       // Returning user on a fresh device / freshly-installed app: local prefs

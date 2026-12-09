@@ -71,16 +71,12 @@ abstract final class SavedProfilesApi {
     if (ids.isEmpty) return const [];
     final results = await Future.wait<Object>([
       ProfileApi.fetchByIds(ids),
-      BlockApi.fetchMyBlockedProfiles(me),
-      BlockApi.fetchMyBlockerIds(),
+      BlockApi.fetchHiddenPeerIds(me),
     ]);
     final byId = {
       for (final p in results[0] as List<RemoteProfile>) p.id: p,
     };
-    final hidden = {
-      for (final p in results[1] as List<RemoteProfile>) p.id,
-      ...results[2] as Set<String>,
-    };
+    final hidden = results[1] as Set<String>;
     return [
       for (final id in ids)
         if (byId[id] != null && !hidden.contains(id)) byId[id]!,

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'auth_service.dart';
 import 'profile_api.dart';
 import 'supabase_service.dart';
 
@@ -94,8 +95,28 @@ abstract final class BlockApi {
   /// chat list uses this to hide conversations where the peer has
   /// blocked me — sending into a black hole is worse UX than just
   /// not showing the thread.
-  static Future<Set<String>> fetchMyBlockerIds() async {
-    if (!isSupabaseReady) return const <String>{};
+  static Future<Set<String>> fetchMyBlockerIds() {
+    if (!isSupabaseReady) return Future.value(const <String>{});
+    // Plusieurs écrans la demandent au même instant (liste des messages,
+    // compteur de non-lus, fil ouvert) : tant qu'une lecture est en vol, les
+    // suivants attendent la même. Rien n'est gardé une fois la réponse arrivée
+    // — un blocage se décide toujours sur une lecture réseau. La lecture en vol
+    // n'est partagée qu'avec le MÊME compte : la réponse d'un compte ne doit
+    // jamais servir à celui qui vient de le remplacer.
+    final me = AuthService.currentUserId;
+    final pending = _blockersInFlight;
+    if (pending != null && pending.me == me) return pending.ids;
+    late final Future<Set<String>> ids;
+    ids = _fetchMyBlockerIds().whenComplete(() {
+      if (identical(_blockersInFlight?.ids, ids)) _blockersInFlight = null;
+    });
+    _blockersInFlight = (me: me, ids: ids);
+    return ids;
+  }
+
+  static ({String me, Future<Set<String>> ids})? _blockersInFlight;
+
+  static Future<Set<String>> _fetchMyBlockerIds() async {
     try {
       final result = await _c.rpc('my_blockers');
       if (result is! List) return const <String>{};
@@ -109,6 +130,55 @@ abstract final class BlockApi {
       debugPrint('BlockApi.fetchMyBlockerIds failed: $e');
       return const <String>{};
     }
+  }
+
+  /// Les ids des personnes que J'AI bloquées — une seule requête.
+  ///
+  /// La liste des messages, le compteur de non-lus, les vues de profil et les
+  /// profils enregistrés n'ont besoin que de ces ids pour cacher quelqu'un.
+  /// Ils passaient par [fetchMyBlockedProfiles], qui lit ensuite le profil
+  /// ENTIER de chaque personne bloquée : un aller-retour de plus à chaque
+  /// fois, pour des profils que personne n'affichait. Vide en cas d'échec,
+  /// comme [fetchMyBlockedProfiles].
+  static Future<Set<String>> fetchMyBlockedIds(String blockerId) {
+    if (!isSupabaseReady || blockerId.isEmpty) {
+      return Future.value(const <String>{});
+    }
+    return _blockedIdsInFlight[blockerId] ??=
+        _fetchMyBlockedIds(blockerId).whenComplete(() {
+      _blockedIdsInFlight.remove(blockerId);
+    });
+  }
+
+  static final Map<String, Future<Set<String>>> _blockedIdsInFlight = {};
+
+  static Future<Set<String>> _fetchMyBlockedIds(String blockerId) async {
+    try {
+      final rows = await _c
+          .from('blocked_users')
+          .select('blocked')
+          .eq('blocker', blockerId);
+      final out = <String>{};
+      for (final r in rows as List) {
+        final id =
+            Map<String, dynamic>.from(r as Map)['blocked']?.toString() ?? '';
+        if (id.isNotEmpty) out.add(id);
+      }
+      return out;
+    } catch (e) {
+      debugPrint('BlockApi.fetchMyBlockedIds failed: $e');
+      return const <String>{};
+    }
+  }
+
+  /// Tous ceux qui doivent m'être cachés : ceux que j'ai bloqués ET ceux qui
+  /// m'ont bloqué. Les deux lectures partent ensemble.
+  static Future<Set<String>> fetchHiddenPeerIds(String myId) async {
+    final both = await Future.wait([
+      fetchMyBlockedIds(myId),
+      fetchMyBlockerIds(),
+    ]);
+    return {...both[0], ...both[1]};
   }
 
   /// Hydrated list of profiles I've blocked, newest first. Used by the

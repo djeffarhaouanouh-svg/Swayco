@@ -1094,26 +1094,31 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     final lang = _messageLang(m);
     if (lang == _myLang) return; // already in my language
     if (_translations.containsKey(id) || _translatingIds.contains(id)) return;
+    // Déjà demandé pendant cette session, et le moteur l'a rendu tel quel (un
+    // émoji, « ok », un prénom) : c'est sa traduction, on ne la redemande pas.
+    if (TranslationCache.isUnchanged(widget.conversationId, _myLang, id)) {
+      _translations[id] = m.body;
+      return;
+    }
     _translatingIds.add(id);
     final history = _historyBefore(m.id);
     final ctx = _buildContext();
+    final toLang = _myLang;
     () async {
       try {
-        final out = await fetchTextTranslation(
+        final answer = await tryFetchTextTranslation(
           text: m.body,
-          to: _myLang,
+          to: toLang,
           from: lang.isEmpty ? null : lang,
           history: history,
           context: ctx,
         );
         if (!mounted) return;
-        // Le moteur a rendu le texte INCHANGÉ (ou rien) : c'est ce que fait
-        // fetchTextTranslation en cas d'échec — réseau, délai dépassé, limite de
-        // débit. Le graver comme « traduction » figeait le message en langue
-        // d'origine pour toute la session, sans jamais le redemander. On
-        // réessaie donc deux fois, un peu plus tard ; au-delà (un texte qui se
-        // traduit vraiment en lui-même : un émoji, un nom), on le laisse tel quel.
-        if (out.isEmpty || out == m.body) {
+        // ÉCHEC (réseau, délai dépassé, limite de débit, réponse vide) : rien à
+        // graver — ce serait figer le message en langue d'origine pour toute
+        // la session. On réessaie deux fois, un peu plus tard ; au-delà, on le
+        // laisse tel quel jusqu'à la prochaine ouverture.
+        if (answer == null) {
           final tries = (_translationTries[id] ?? 0) + 1;
           _translationTries[id] = tries;
           if (tries <= 2) {
@@ -1123,6 +1128,13 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
             });
             return;
           }
+        }
+        final out = answer ?? m.body;
+        // Le moteur a RÉPONDU, par le même texte : rien à réessayer (ces
+        // messages-là repartaient pour deux essais de plus, à chaque ouverture
+        // du fil), et rouvrir le fil ne le redemandera pas.
+        if (answer != null && out == m.body) {
+          TranslationCache.noteUnchanged(widget.conversationId, toLang, id);
         }
         setState(() {
           _translations[id] = out;

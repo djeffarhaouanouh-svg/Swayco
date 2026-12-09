@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../services/cached_image.dart';
+import '../services/profile_cache.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -612,6 +614,10 @@ class _ProPreviewPaywallState extends State<_ProPreviewPaywall>
   Future<void> _loadMe() async {
     try {
       final id = await DeviceId.getOrCreate();
+      // Mon profil est déjà en mémoire dans presque tous les cas : la carte
+      // d'aperçu se peint tout de suite, puis se met à jour.
+      final known = ProfileCache.getFull(id);
+      if (known != null && mounted) setState(() => _me = known);
       final me = await ProfileApi.fetchById(id);
       if (mounted) setState(() => _me = me);
     } catch (_) {
@@ -775,8 +781,8 @@ class _PreviewCard extends StatelessWidget {
             children: [
               const ColoredBox(color: Color(0xFF3A3A40)),
               if (photo.isNotEmpty)
-                Image.network(
-                  photo,
+                Image(
+                  image: cachedImage(photo),
                   fit: BoxFit.cover,
                   alignment: const Alignment(0, -0.4),
                   errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -1488,8 +1494,8 @@ class _RoundFlag extends StatelessWidget {
     Widget fallback() => SizedBox(width: size, height: size);
     if (iso.isEmpty) return fallback();
     return ClipOval(
-      child: Image.network(
-        'https://flagcdn.com/w80/${iso.toLowerCase()}.png',
+      child: Image(
+        image: cachedImage('https://flagcdn.com/w80/${iso.toLowerCase()}.png'),
         width: size,
         height: size,
         fit: BoxFit.cover,

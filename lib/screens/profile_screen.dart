@@ -25,8 +25,12 @@ import '../widgets/peer_profile_view.dart';
 import '../widgets/round_flag.dart';
 import '../services/notif_enable_flow.dart';
 import '../services/swayco_sounds.dart';
+import '../services/auth_service.dart';
 import '../services/block_api.dart';
 import '../services/cached_image.dart';
+import '../services/profile_cache.dart';
+import '../widgets/load_failed_view.dart';
+import '../widgets/page_loader.dart';
 import '../services/chat_unread.dart';
 import '../services/device_id.dart';
 import '../services/friendship_api.dart';
@@ -124,10 +128,39 @@ class _ProfileScreenState extends State<ProfileScreen>
   bool _peerSaved = false;
   bool _savingPeer = false;
 
+  /// Le profil est-il introuvable parce que la LECTURE a échoué (et non parce
+  /// qu'il n'existe pas) ? Sans ce drapeau, une coupure réseau laissait la page
+  /// sur son indicateur de chargement, pour toujours.
+  bool _loadFailed = false;
+
+  /// Vue d'un pair : la relation (ami, demande, blocage) a-t-elle été LUE ?
+  ///
+  /// La page s'affiche tout de suite avec le profil déjà connu, mais ces
+  /// boutons-là ne se devinent pas : tant que le réseau n'a pas répondu, leur
+  /// place est gardée vide plutôt que de montrer « Ajouter » à un ami ou
+  /// « Message » à quelqu'un que j'ai bloqué.
+  bool _relationReady = false;
+
+  /// Peint tout de suite ce que l'app sait déjà de cette personne (le fil
+  /// Discover, la liste des messages, une visite précédente l'ont lue), au lieu
+  /// d'un indicateur de chargement le temps d'un aller-retour. [_reload] relit
+  /// tout comme avant et remplace.
+  void _seedFromCache() {
+    final me = AuthService.currentUserId;
+    // Seulement un profil lu EN ENTIER : un instantané partiel montrerait une
+    // page à moitié vide (ni bio ni photos) qui se remplirait ensuite.
+    final known = ProfileCache.getFull(widget.userId ?? me);
+    if (known == null) return;
+    _deviceId = me;
+    _remote = known;
+    _loading = false;
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _seedFromCache();
     _reload();
     // Web build: poll for fresh counts / likes / bio every 12s so changes
     // made elsewhere (a new follower, an incoming like) appear without a
@@ -179,8 +212,14 @@ class _ProfileScreenState extends State<ProfileScreen>
 
   Future<void> _reload({bool silent = false}) async {
     if (!mounted) return;
-    if (!silent) {
-      setState(() => _loading = true);
+    // L'indicateur de chargement seulement quand il n'y a RIEN à montrer. Le
+    // remettre à chaque relecture (retour dans l'app, retour des Réglages, photo
+    // ajoutée) effaçait une page déjà affichée le temps de la relire.
+    if (!silent && _remote == null) {
+      setState(() {
+        _loading = true;
+        _loadFailed = false;
+      });
     }
     final deviceId = await DeviceId.getOrCreate();
     final targetId = widget.userId ?? deviceId;
@@ -199,12 +238,24 @@ class _ProfileScreenState extends State<ProfileScreen>
     if (!silent && !widget.preview && seenPeer != null) {
       unawaited(ProfileViewsApi.record(seenPeer));
     }
+    // La lecture du profil peut échouer (coupure, délai dépassé) : elle ne doit
+    // ni faire tomber les autres, ni laisser la page sur son indicateur.
+    var failed = false;
     final results = await Future.wait<Object?>([
       // Cache local (mon profil seulement) : instantanÃ©, mais il attendait
       // quand mÃªme son tour derriÃ¨re le rÃ©seau.
-      viewer ? Future<Object?>.value() : UserPrefs.loadProfile(),
+      viewer
+          ? Future<Object?>.value()
+          : UserPrefs.loadProfile().then<Object?>((p) => p, onError: (_) => null),
       isSupabaseReady
-          ? ProfileApi.fetchById(targetId)
+          ? ProfileApi.fetchById(targetId).then<Object?>(
+              (p) => p,
+              onError: (Object e) {
+                debugPrint('profile: read failed: $e');
+                failed = true;
+                return null;
+              },
+            )
           : Future<Object?>.value(),
       viewer && canQuery
           ? BlockApi.isBlocked(blockerId: deviceId, otherId: targetId)
@@ -236,12 +287,15 @@ class _ProfileScreenState extends State<ProfileScreen>
     setState(() {
       _deviceId = deviceId;
       _local = local;
-      _remote = remote;
+      // Lecture ratée : on garde le profil déjà affiché, on ne l'efface pas.
+      if (!failed) _remote = remote;
+      _loadFailed = failed && _remote == null;
       _peerBlocked = blocked;
       _peerBlockedMe = blockerIds.contains(targetId);
       _matched = rel?.matched ?? false;
       _iLiked = rel?.iLiked ?? false;
       _peerLikedMe = rel?.peerLikedMe ?? false;
+      _relationReady = true;
       _loading = false;
     });
   }
@@ -1174,12 +1228,17 @@ class _ProfileScreenState extends State<ProfileScreen>
       icon: Icons.arrow_back_rounded,
       onTap: () => Navigator.of(context).maybePop(),
     );
-    if (_loading) {
+    if (_loading || _loadFailed) {
       return Scaffold(
         backgroundColor: SC.bg,
         body: Stack(
           children: [
-            Center(child: CircularProgressIndicator(color: SC.accentFg)),
+            // Lecture ratée : le même écran d'échec que partout ailleurs, avec
+            // de quoi réessayer — plus un indicateur qui tourne sans fin.
+            if (_loadFailed)
+              LoadFailedView(onRetry: _reload)
+            else
+              const PageLoader(),
             Positioned(
               top: MediaQuery.paddingOf(context).top + 6,
               left: 14,
@@ -1226,23 +1285,37 @@ class _ProfileScreenState extends State<ProfileScreen>
           if (!widget.preview)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18),
-            // Bloqué par moi : un seul « Débloquer ».
-            child: _peerBlocked
-                ? PeerPrimaryButton(
-                    label: AppStrings.t('unblock'),
-                    icon: Icons.lock_open,
-                    onTap: _toggleBlock,
-                  )
-                : PeerActionRow(
-                    friends: _matched,
-                    requested: _iLiked,
-                    onMessage: _openChatWithPeer,
-                    onFriend: _peerBlockedMe
-                        ? null
-                        : (_peerLikedMe ? _acceptPeer : _likePeer),
-                    saved: _peerSaved,
-                    onSave: _toggleSaved,
-                  ),
+            // La relation n'est pas encore lue : la place des boutons est
+            // gardée (même hauteur), ils arrivent en fondu — la page ne saute
+            // pas et n'affiche jamais un bouton faux.
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 160),
+              child: !_relationReady
+                  ? const SizedBox(
+                      key: ValueKey('peer-actions-pending'),
+                      height: 54,
+                      width: double.infinity,
+                    )
+                  // Bloqué par moi : un seul « Débloquer ».
+                  : _peerBlocked
+                      ? PeerPrimaryButton(
+                          key: const ValueKey('peer-actions-blocked'),
+                          label: AppStrings.t('unblock'),
+                          icon: Icons.lock_open,
+                          onTap: _toggleBlock,
+                        )
+                      : PeerActionRow(
+                          key: const ValueKey('peer-actions'),
+                          friends: _matched,
+                          requested: _iLiked,
+                          onMessage: _openChatWithPeer,
+                          onFriend: _peerBlockedMe
+                              ? null
+                              : (_peerLikedMe ? _acceptPeer : _likePeer),
+                          saved: _peerSaved,
+                          onSave: _toggleSaved,
+                        ),
+            ),
           ),
           if (remote != null)
             Padding(
@@ -1273,10 +1346,12 @@ class _ProfileScreenState extends State<ProfileScreen>
   /// panneau qui monte), avec de quoi tout modifier.
   Widget _buildMine(BuildContext context) {
     final remote = _remote;
-    if (_loading) {
+    if (_loading || _loadFailed) {
       return Scaffold(
         backgroundColor: SC.bg,
-        body: Center(child: CircularProgressIndicator(color: SC.accentFg)),
+        body: _loadFailed
+            ? LoadFailedView(onRetry: _reload)
+            : const PageLoader(),
       );
     }
     final photos = [

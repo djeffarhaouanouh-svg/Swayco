@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/cached_image.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:google_fonts/google_fonts.dart';
 
@@ -162,8 +163,9 @@ class NightCallCard extends StatelessWidget {
                           children: [
                             if (countryIso.isNotEmpty) ...[
                               ClipOval(
-                                child: Image.network(
-                                  'https://flagcdn.com/w80/${countryIso.toLowerCase()}.png',
+                                child: Image(
+                                  image: cachedImage(
+                                      'https://flagcdn.com/w80/${countryIso.toLowerCase()}.png'),
                                   width: 16,
                                   height: 16,
                                   fit: BoxFit.cover,

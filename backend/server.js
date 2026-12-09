@@ -1315,9 +1315,17 @@ app.post('/translation/text', _limChat, async (req, res) => {
         completion_tokens: parsed?.usage?.completion_tokens ?? null,
       },
     });
+    // The engine answered nothing: hand the original text back as before (an
+    // older app shows it), but SAY it is not a translation. Without the flag
+    // the app cannot tell "nothing came back" from "this text translates to
+    // itself" (an emoji, "ok", a name) — and it has to, because the second is
+    // a real answer that must not be asked again.
+    if (!translated) {
+      return res.json({ translated: text, fallback: true });
+    }
     // Only a real answer is remembered (an empty one is a failure).
     _textTranslateCache.set(cacheKey, translated);
-    return res.json({ translated: translated || text });
+    return res.json({ translated });
   } catch (e) {
     console.error('translation text', e);
     return res.status(502).json({ error: 'openai_unreachable' });

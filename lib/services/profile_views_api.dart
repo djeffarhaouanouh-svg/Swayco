@@ -161,13 +161,15 @@ abstract final class ProfileViewsApi {
   static Future<ProfileViewsData> load() async {
     final me = AuthService.currentUserId;
     if (!isSupabaseReady || me.isEmpty) return const ProfileViewsData();
-    var mine = kDefaultViewSettings;
-    try {
-      mine = await settings();
-    } catch (e) {
-      // Table des réglages absente : la liste reste lisible.
+    // Mes réglages et les blocages partent en même temps que les visites, au
+    // lieu de passer chacun leur tour devant ou derrière elles. Ni l'un ni
+    // l'autre ne lève : les réglages retombent sur leur valeur par défaut
+    // (table absente : la liste reste lisible), les blocages sur « personne ».
+    final mineF = settings().catchError((Object e) {
       debugPrint('profile view settings: $e');
-    }
+      return kDefaultViewSettings;
+    });
+    final hiddenF = BlockApi.fetchHiddenPeerIds(me);
     // Couper n'arrête que le TRACKING des nouvelles visites (voir la RLS,
     // migration 0110) : l'écran reste consultable même OFF, figé sur ce qui a
     // été vu pendant qu'on était ON.
@@ -191,16 +193,10 @@ abstract final class ProfileViewsApi {
       }
       if (rows.length < _page) break;
     }
+    final mine = await mineF;
     if (visits.isEmpty) return ProfileViewsData(settings: mine);
 
-    final blocks = await Future.wait<Object>([
-      BlockApi.fetchMyBlockedProfiles(me),
-      BlockApi.fetchMyBlockerIds(),
-    ]);
-    final hidden = {
-      for (final p in blocks[0] as List<RemoteProfile>) p.id,
-      ...blocks[1] as Set<String>,
-    };
+    final hidden = await hiddenF;
     final shown = [
       for (final v in visits)
         if (!hidden.contains(v.viewerId)) v,

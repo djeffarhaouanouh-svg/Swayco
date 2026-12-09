@@ -96,8 +96,29 @@ abstract final class TranslationCache {
   @visibleForTesting
   static void debugReset() {
     _mem.clear();
+    _unchanged.clear();
     _index = null;
   }
+
+  /// Les messages que le moteur a rendus INCHANGÉS (un émoji, « ok », un
+  /// prénom) pendant cette session, par fil et par langue.
+  ///
+  /// En mémoire seulement, exprès. Ils ne sont pas gardés sur l'appareil : si
+  /// le moteur s'est trompé en laissant une phrase telle quelle, la graver la
+  /// figerait pour toujours, alors qu'ici elle est redemandée au prochain
+  /// lancement. Mais d'ici là, rouvrir le fil ne la redemande plus — c'était
+  /// trois appels par message concerné, à chaque ouverture.
+  static final Map<String, Set<String>> _unchanged = {};
+
+  /// Le moteur a répondu que [messageId] se lit tel quel dans [lang].
+  static void noteUnchanged(String convId, String lang, String messageId) {
+    if (convId.isEmpty || lang.isEmpty || messageId.isEmpty) return;
+    (_unchanged[_key(convId, lang)] ??= <String>{}).add(messageId);
+  }
+
+  /// [messageId] a-t-il déjà été rendu inchangé pendant cette session ?
+  static bool isUnchanged(String convId, String lang, String messageId) =>
+      _unchanged[_key(convId, lang)]?.contains(messageId) ?? false;
 
   /// Ce qui est déjà en mémoire pour ce fil — évite de relire le disque à
   /// chaque message traduit, puisque c'est nous qui l'écrivons.
@@ -159,7 +180,15 @@ abstract final class TranslationCache {
     if (convId.isEmpty || lang.isEmpty || messageId.isEmpty) return;
     if (translated.isEmpty) return;
     final k = _key(convId, lang);
-    final map = _mem[k] ??= await load(convId, lang);
+    var map = _mem[k];
+    if (map == null) {
+      final loaded = await load(convId, lang);
+      // Plusieurs traductions d'un fil tout neuf arrivent ensemble : chacune
+      // lisait le disque de son côté et repartait avec SA copie, puis écrivait
+      // par-dessus les autres — une seule survivait. La première à revenir
+      // pose la carte, les suivantes complètent la même.
+      map = _mem[k] ??= loaded;
+    }
     map[messageId] = translated;
     // Les entrées d'un Map Dart gardent leur ordre d'insertion, donc les
     // premières sont bien les plus anciennes.

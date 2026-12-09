@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import '../services/cached_image.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -545,8 +546,9 @@ class BubbleFace extends StatelessWidget {
                   shape: BoxShape.circle,
                 ),
                 child: ClipOval(
-                  child: Image.network(
-                    'https://flagcdn.com/w80/${iso.toLowerCase()}.png',
+                  child: Image(
+                    image: cachedImage(
+                        'https://flagcdn.com/w80/${iso.toLowerCase()}.png'),
                     fit: BoxFit.cover,
                     errorBuilder: (_, _, _) =>
                         const ColoredBox(color: Color(0xFFE5E7EB)),

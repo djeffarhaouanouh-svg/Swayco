@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../services/cached_image.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -341,8 +342,8 @@ class _MessageStampViewState extends State<MessageStampView>
                         shape: BoxShape.circle,
                         border: Border.all(color: Colors.white, width: 5),
                       ),
-                      child: Image.network(
-                        'https://flagcdn.com/w320/$iso.png',
+                      child: Image(
+                        image: cachedImage('https://flagcdn.com/w320/$iso.png'),
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),

@@ -128,6 +128,13 @@ abstract final class CallLauncher {
       // fois — ni depuis un profil, ni depuis une conversation, tant qu'il n'a
       // pas répondu.
       final ids = [myId, peerDeviceId]..sort();
+      // Le profil de la personne (pour l'heure qu'il est chez elle) part EN
+      // MÊME TEMPS que la vérification ci-dessous, au lieu d'attendre sa
+      // réponse : un aller-retour de moins entre le bouton et la sonnerie. Il
+      // n'est lu que si l'appel est permis ; une lecture ratée vaut « heure
+      // inconnue », comme avant.
+      final peerF = ProfileApi.fetchById(peerDeviceId)
+          .then<RemoteProfile?>((p) => p, onError: (_) => null);
       final replied = await ChatApi.hasMessage(
         'dm-${ids[0]}-${ids[1]}',
         from: peerDeviceId,
@@ -145,10 +152,7 @@ abstract final class CallLauncher {
 
       // Il fait nuit chez la personne appelée (22 h – 8 h) : on le dit avant
       // de la réveiller. Heure inconnue ou lecture ratée : l'appel part.
-      RemoteProfile? peer;
-      try {
-        peer = await ProfileApi.fetchById(peerDeviceId);
-      } catch (_) {}
+      final peer = await peerF;
       final clock = peer == null
           ? null
           : resolvePeerLocalTime(city: peer.city, country: peer.country);

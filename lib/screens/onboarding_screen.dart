@@ -474,41 +474,45 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         language: _selectedLang!,
         gender: genderToSave,
       );
-      // Location comes from the editing form, or the fresh wizard's GPS /
-      // manual location step — either way, persist it whenever it holds a
-      // value; upsertMyProfile doesn't carry these columns.
-      if (_countryCtrl.text.trim().isNotEmpty ||
-          _cityCtrl.text.trim().isNotEmpty) {
-        await ProfileApi.updateMyLocation(
-          userId: deviceId,
-          country: _countryCtrl.text.trim(),
-          city: _cityCtrl.text.trim(),
-        );
-      }
-      // Bio is only edited via this screen in editing mode (the first-run
-      // welcome flow keeps the form to name + language). Persist it
-      // separately because upsertMyProfile doesn't carry the bio column.
-      if (widget.editing) {
-        await ProfileApi.updateMyBio(
-          userId: deviceId,
-          bio: _bioCtrl.text.trim(),
-        );
-      }
-      // Persona category isn't carried by upsertMyProfile either — persist
-      // it separately, same shape as location/bio above.
-      if (personaCategoryToSave.isNotEmpty) {
-        await ProfileApi.updateMyCategory(
-          userId: deviceId,
-          category: personaCategoryToSave,
-        );
-      }
+      // La ligne existe (l'upsert ci-dessus) : ses compléments partent
+      // ENSEMBLE. Ils s'attendaient l'un l'autre — jusqu'à quatre allers-retours
+      // bout à bout derrière le bouton qui termine l'inscription — alors que
+      // chacun écrit ses propres colonnes de la même ligne, sans rien lire des
+      // autres. Si l'un échoue, les autres sont quand même écrits, et l'erreur
+      // remonte comme avant.
       final dream = _dreamCountry;
-      if (dream != null) {
-        await ProfileApi.updateMyDreamCountry(
-          userId: deviceId,
-          country: dream,
-        );
-      }
+      await Future.wait<Object?>([
+        // Location comes from the editing form, or the fresh wizard's GPS /
+        // manual location step — either way, persist it whenever it holds a
+        // value; upsertMyProfile doesn't carry these columns.
+        if (_countryCtrl.text.trim().isNotEmpty ||
+            _cityCtrl.text.trim().isNotEmpty)
+          ProfileApi.updateMyLocation(
+            userId: deviceId,
+            country: _countryCtrl.text.trim(),
+            city: _cityCtrl.text.trim(),
+          ),
+        // Bio is only edited via this screen in editing mode (the first-run
+        // welcome flow keeps the form to name + language). Persist it
+        // separately because upsertMyProfile doesn't carry the bio column.
+        if (widget.editing)
+          ProfileApi.updateMyBio(
+            userId: deviceId,
+            bio: _bioCtrl.text.trim(),
+          ),
+        // Persona category isn't carried by upsertMyProfile either — persist
+        // it separately, same shape as location/bio above.
+        if (personaCategoryToSave.isNotEmpty)
+          ProfileApi.updateMyCategory(
+            userId: deviceId,
+            category: personaCategoryToSave,
+          ),
+        if (dream != null)
+          ProfileApi.updateMyDreamCountry(
+            userId: deviceId,
+            country: dream,
+          ),
+      ]);
       // The photo goes up last: it updates the `profiles` row the upsert
       // above just made sure exists.
       await _uploadOnboardingPhoto(deviceId);

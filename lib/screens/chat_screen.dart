@@ -59,6 +59,7 @@ import 'call_screen.dart';
 import 'chat_thread_screen.dart';
 import 'profile_screen.dart';
 import '../services/friendly_error.dart';
+import '../widgets/load_failed_view.dart';
 import '../services/group_api.dart';
 import '../services/official_api.dart';
 import '../widgets/chat_list_extras.dart';
@@ -430,6 +431,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         });
         return;
       }
+      // Le cadenas, les demandes spéciales, les groupes et le compte officiel
+      // partent ICI, avec le reste. Ils étaient lus après la vague ci-dessous,
+      // l'un derrière l'autre (jusqu'à cinq allers-retours de plus bout à
+      // bout) alors qu'aucun n'a besoin de son résultat : la vraie liste —
+      // pastilles, cadenas, groupes — arrivait d'autant plus tard. Chacun
+      // rattrape ses propres échecs, comme avant.
+      final lockF = _loadLock(id);
+      final specialF = SpecialRequest.handled(id);
+      final sideF = _loadGroupsAndOfficial(id);
       // Fire every independent request in parallel — previously each
       // await sat in front of the next, so the list staggered in over
       // 6-7× the latency of one request. Future.wait collapses them
@@ -443,8 +453,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         // "delete for me"). A row stays hidden until a message newer
         // than the clear timestamp arrives.
         ChatUnread.clearedConversations(),
-        // Either side of a block hides the row in both directions.
-        BlockApi.fetchMyBlockedProfiles(id),
+        // Either side of a block hides the row in both directions. Les ids
+        // seulement : le profil entier de chaque personne bloquée était lu
+        // (un aller-retour de plus) pour n'en garder que l'id.
+        BlockApi.fetchMyBlockedIds(id),
         BlockApi.fetchMyBlockerIds(),
         // Recent inbound messages — counted per conversation for the badge.
         ChatApi.fetchInboundForUnread(id),
@@ -465,7 +477,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           results[1] as ({Map<String, ChatMessage> latest, bool complete});
       final latest = window.latest;
       final cleared = results[2] as Map<String, DateTime>;
-      final iBlocked = results[3] as List<RemoteProfile>;
+      final blockedByMe = results[3] as Set<String>;
       final blockedMe = results[4] as Set<String>;
       final inbound =
           results[5] as List<({String conversationId, DateTime createdAt})>;
@@ -490,7 +502,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           byId[p.id] = p;
         }
       }
-      final blockedByMe = iBlocked.map((p) => p.id).toSet();
       final hiddenPeers = {...blockedByMe, ...blockedMe};
       byId.removeWhere((k, _) => hiddenPeers.contains(k));
 
@@ -583,12 +594,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // Le cadenas : elles m'ont écrit, on n'est pas amis, je n'ai rien écrit.
       var lockedIds = <String>{};
       try {
-        final lock = await MessageLock.load(id);
-        // La liste des amis ratée se lit « aucun ami » : on la relit avec une
-        // lecture qui sait dire l'échec, et sans elle on ne verrouille rien.
-        final friendIds =
-            lock.opensAll ? null : await FriendshipApi.fetchMatchIds(id);
-        if (friendIds != null) {
+        // Lu plus haut, en même temps que la liste ([_loadLock]).
+        final read = await lockF;
+        final friendIds = read?.friendIds;
+        if (read != null && friendIds != null) {
+          final lock = read.lock;
           final matched = {...friendIds, for (final p in matches) p.id};
           final candidates = <String, String>{
             for (final p in friends)
@@ -608,41 +618,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       } catch (e) {
         debugPrint('chat list: lock failed: $e');
       }
-      final specialHandled = await SpecialRequest.handled(id);
-      // Groupes et compte officiel : deux lectures de plus, chacune isolée (une
-      // table pas encore migrée ne doit jamais vider la liste des amis).
-      var groups = const <ChatGroup>[];
-      var groupLatest = const <String, ChatMessage>{};
-      var groupInbound = const <({String conversationId, DateTime createdAt})>[];
-      var groupProfiles = const <String, RemoteProfile>{};
-      var official = const <OfficialPost>[];
-      DateTime? officialSeen;
-      try {
-        groups = await GroupApi.fetchMine(id);
-        final extras = await Future.wait([
-          GroupApi.fetchLatest(groups),
-          GroupApi.fetchInbound(id, groups),
-          ProfileApi.fetchByIds({
-            for (final g in groups)
-              for (final m in g.members) m.userId,
-          }.toList()),
-          OfficialApi.fetch(),
-          OfficialApi.seenAt(),
-        ]);
-        groupLatest = extras[0] as Map<String, ChatMessage>;
-        groupInbound =
-            extras[1] as List<({String conversationId, DateTime createdAt})>;
-        groupProfiles = {
-          for (final p in extras[2] as List<RemoteProfile>) p.id: p,
-        };
-        official = extras[3] as List<OfficialPost>;
-        officialSeen = extras[4] as DateTime?;
-      } catch (e) {
-        debugPrint('chat list: groups/official load failed: $e');
-      }
-      // Lecture locale, sans réseau : sans elle un échec ci-dessus ferait
-      // repasser le guide pour « jamais ouvert ».
-      officialSeen ??= await OfficialApi.seenAt();
+      final specialHandled = await specialF;
+      // Groupes et compte officiel : lus plus haut, en même temps que la liste
+      // ([_loadGroupsAndOfficial]).
+      final side = await sideF;
+      final groups = side.groups;
+      final groupLatest = side.latest;
+      final groupInbound = side.inbound;
+      final groupProfiles = side.profiles;
+      final official = side.official;
+      final officialSeen = side.seen;
       // Jamais ouverte : en tête, comme une conversation qui vient d'arriver.
       final officialTime = officialSeen == null
           ? DateTime.now()
@@ -679,6 +664,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _reactionByConv = reactions;
         _inbound = inbound;
         _loading = false;
+        // Une lecture réussie efface l'échec d'avant (il ne l'était jamais :
+        // la page restait sur son erreur alors que les relectures suivantes
+        // réussissaient).
+        _error = null;
       });
       // Instantané pour le prochain lancement à froid (voir [_loadCachedPreview]
       // dans initState) : purement visuel, jamais la source de vérité — ce
@@ -691,11 +680,96 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       unawaited(_reloadWaves());
     } catch (e) {
       if (!mounted || seq != _reloadSeq) return;
+      debugPrint('chat list: reload failed: $e');
       setState(() {
-        _error = 'Erreur de chargement : $e';
+        // L'échec d'une relecture en ARRIÈRE-PLAN ne remplace pas ce qui est
+        // affiché (la liste, ou « pas encore d'amis ») par un écran d'erreur :
+        // seul un chargement demandé qui ne ramène rien le montre.
+        if (!silent && _friends.isEmpty && _groups.isEmpty) {
+          _error = friendlyError(e);
+        }
         _loading = false;
       });
     }
+  }
+
+  /// Le cadenas des messages : ce que j'ai le droit de lire, et mes amis (lus
+  /// avec une lecture qui sait dire l'échec — une liste d'amis ratée se lirait
+  /// « aucun ami », et tout se verrouillerait). Null si la lecture échoue : on
+  /// ne verrouille alors rien.
+  Future<({MessageLock lock, Set<String>? friendIds})?> _loadLock(
+    String id,
+  ) async {
+    try {
+      final lock = await MessageLock.load(id);
+      final friendIds =
+          lock.opensAll ? null : await FriendshipApi.fetchMatchIds(id);
+      return (lock: lock, friendIds: friendIds);
+    } catch (e) {
+      debugPrint('chat list: lock failed: $e');
+      return null;
+    }
+  }
+
+  /// Groupes et compte officiel, isolés du reste : une table pas encore migrée
+  /// ne doit jamais vider la liste des amis. Les lectures qui ne dépendent pas
+  /// de la liste des groupes partent en même temps qu'elle.
+  Future<
+      ({
+        List<ChatGroup> groups,
+        Map<String, ChatMessage> latest,
+        List<({String conversationId, DateTime createdAt})> inbound,
+        Map<String, RemoteProfile> profiles,
+        List<OfficialPost> official,
+        DateTime? seen,
+      })> _loadGroupsAndOfficial(String id) async {
+    var groups = const <ChatGroup>[];
+    var latest = const <String, ChatMessage>{};
+    var inbound = const <({String conversationId, DateTime createdAt})>[];
+    var profiles = const <String, RemoteProfile>{};
+    var official = const <OfficialPost>[];
+    DateTime? seen;
+    final groupsF = GroupApi.fetchMine(id);
+    try {
+      final extras = await Future.wait<Object?>([
+        groupsF,
+        groupsF.then(GroupApi.fetchLatest),
+        groupsF.then((g) => GroupApi.fetchInbound(id, g)),
+        groupsF.then((g) => ProfileApi.fetchByIds({
+              for (final group in g)
+                for (final m in group.members) m.userId,
+            }.toList())),
+        OfficialApi.fetch(),
+        OfficialApi.seenAt(),
+      ]);
+      groups = extras[0] as List<ChatGroup>;
+      latest = extras[1] as Map<String, ChatMessage>;
+      inbound =
+          extras[2] as List<({String conversationId, DateTime createdAt})>;
+      profiles = {
+        for (final p in extras[3] as List<RemoteProfile>) p.id: p,
+      };
+      official = extras[4] as List<OfficialPost>;
+      seen = extras[5] as DateTime?;
+    } catch (e) {
+      debugPrint('chat list: groups/official load failed: $e');
+      // Une lecture annexe a échoué : les groupes eux-mêmes, s'ils ont été lus,
+      // restent dans la liste (comme avant).
+      try {
+        groups = await groupsF;
+      } catch (_) {}
+    }
+    // Lecture locale, sans réseau : sans elle un échec ci-dessus ferait
+    // repasser le guide pour « jamais ouvert ».
+    seen ??= await OfficialApi.seenAt();
+    return (
+      groups: groups,
+      latest: latest,
+      inbound: inbound,
+      profiles: profiles,
+      official: official,
+      seen: seen,
+    );
   }
 
   /// Recharge UNIQUEMENT les profils affichés, pour que leur présence soit à
@@ -1522,16 +1596,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       return const _ChatListSkeleton();
     }
     if (_error != null) {
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          _error!,
-          style: const TextStyle(
-            color: Color(0xFFFFAB91),
-            height: 1.35,
-            fontSize: 13,
-          ),
-        ),
+      // Le même écran d'échec que Discover et les profils, avec de quoi
+      // réessayer (il n'y avait qu'un texte, sans aucun bouton).
+      return LoadFailedView(
+        onRetry: _reload,
+        titleKey: 'fail_messages_title',
       );
     }
     if (_friends.isEmpty && _groups.isEmpty) {

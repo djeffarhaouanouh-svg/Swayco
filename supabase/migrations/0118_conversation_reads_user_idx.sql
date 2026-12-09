@@ -1,0 +1,55 @@
+-- 0118_conversation_reads_user_idx.sql
+--
+-- Un index pour « où en suis-je dans chacun de mes fils ».
+--
+-- NON APPLIQUÉE par l'écriture de ce fichier. À appliquer dans l'éditeur SQL
+-- de Supabase. Peut être rejouée sans risque.
+--
+--
+-- ── LE PROBLÈME ──────────────────────────────────────────────────────────────
+--
+-- Quand `conversation_reads` a été créée (0054), « la seule lecture faite »
+-- était la ligne du correspondant dans UN fil : la clé primaire
+-- (conversation_id, user_id) y suffisait.
+--
+-- Depuis, l'app lit aussi toutes MES lignes d'un coup, à chaque ouverture et à
+-- chaque retour dans l'app (`ChatReads.fetchMyLastReads`, pour que la lecture
+-- faite sur un autre appareil éteigne les pastilles ici) :
+--
+--   select conversation_id, last_read_at
+--     from conversation_reads
+--    where user_id = <moi>
+--
+-- `user_id` est la DEUXIÈME colonne de la clé primaire : aucun index ne sert
+-- cette requête, la table est parcourue en entier. C'est sans conséquence
+-- aujourd'hui (mesuré le 2026-12-09 : ≈ 60 ms, 21 lignes rendues), mais la
+-- table grandit d'une ligne par personne ET par conversation, et la requête
+-- est faite par tout le monde à chaque lancement : c'est le genre de lecture
+-- qui devient lente sans prévenir.
+--
+--
+-- ── NOTES ────────────────────────────────────────────────────────────────────
+--
+--   * `if not exists` : sans effet si l'index existe déjà.
+--   * Un `create index` simple verrouille la table en écriture le temps de sa
+--     construction. Sans importance tant qu'elle est petite ; sur une grosse
+--     table, le lancer à la main en
+--     `create index concurrently if not exists ...`, hors transaction.
+--   * `conversation_reads_conv_idx (conversation_id)` de 0054 fait double
+--     emploi avec la clé primaire, qui commence par la même colonne. Il est
+--     laissé en place : le retirer ne gagnerait qu'un peu d'écriture.
+--
+-- Rollback : `drop index if exists public.conversation_reads_user_idx;`
+--
+-- Vérification après application :
+--
+--   explain
+--   select conversation_id, last_read_at
+--     from public.conversation_reads
+--    where user_id = '<un-uuid-de-profil>'::uuid;
+--   -- doit citer conversation_reads_user_idx dès que la table a assez de
+--   -- lignes pour que l'index vaille mieux qu'un parcours (sur une toute
+--   -- petite table, PostgreSQL peut encore choisir le parcours : c'est normal).
+
+create index if not exists conversation_reads_user_idx
+  on public.conversation_reads (user_id);

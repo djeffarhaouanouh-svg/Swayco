@@ -30,6 +30,7 @@ import '../services/nav_chrome.dart';
 import '../services/nav_tab.dart';
 import '../services/notification_router.dart';
 import '../services/profile_api.dart';
+import '../services/profile_cache.dart';
 import '../services/received_activity_unread.dart';
 import '../services/screen_time.dart';
 import '../services/supabase_service.dart';
@@ -260,7 +261,14 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
         final ids = [myId, senderId]..sort();
         convId = 'dm-${ids[0]}-${ids[1]}';
       }
-      final peer = await ProfileApi.fetchById(senderId);
+      // La personne : ce que l'app sait déjà d'elle (la liste des messages l'a
+      // lue), sinon une lecture courte qui ne lève pas. Toucher une
+      // notification attendait un aller-retour avant d'ouvrir le fil, et une
+      // lecture ratée ne l'ouvrait pas du tout.
+      final peer = ProfileCache.get(senderId) ??
+          await ProfileApi.fetchById(senderId)
+              .timeout(const Duration(seconds: 3))
+              .then<RemoteProfile?>((p) => p, onError: (_) => null);
       // Le navigateur peut ne pas être monté sur un lancement à froid depuis
       // la notification — même attente que le chemin d'appel entrant.
       NavigatorState? nav;
@@ -288,6 +296,8 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
                     ? peer!.displayName.trim()
                     : AppStrings.t('profile_anonymous')),
             peerDeviceId: senderId,
+            // Déjà lue : l'en-tête du fil se peint sans attendre.
+            peer: peer,
             translation: widget.translation,
           ),
         ),
@@ -557,9 +567,21 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     // The app is now in the foreground handling the call via the in-app
     // dialog — silence the full-screen background ringer if it fired.
     unawaited(LocalNotifications.cancelIncomingCall());
-    final caller = isSupabaseReady
-        ? await ProfileApi.fetchById(call.callerId)
-        : null;
+    // Le nom et la photo de qui appelle : ce que l'app sait déjà, sinon une
+    // lecture COURTE qui ne lève jamais.
+    //
+    // Cette lecture était attendue sans borne propre (10 s) avant d'afficher
+    // l'appel, et une lecture ratée faisait remonter l'exception : la fenêtre
+    // d'appel ne s'ouvrait alors JAMAIS — l'appel étant déjà noté comme traité
+    // deux lignes plus haut, rien ne la rouvrait. Un appel se perdait donc sur
+    // un simple accroc réseau. Sans réponse en 2 s, on sonne quand même, avec
+    // « Quelqu'un » : mieux vaut un appel sans nom qu'un appel manqué.
+    var caller = ProfileCache.get(call.callerId);
+    if (caller == null && isSupabaseReady) {
+      caller = await ProfileApi.fetchById(call.callerId)
+          .timeout(const Duration(seconds: 2))
+          .then<RemoteProfile?>((p) => p, onError: (_) => null);
+    }
     if (!mounted) return;
     _ringingDialogOpen = true;
     // Un appel passe devant le tampon du pays.

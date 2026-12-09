@@ -1713,12 +1713,66 @@ abstract final class ProfileApi {
   /// profils » ne doit pas dire qu'il n'y a plus de monde.
   static bool lastDiscoverFeedFailed = false;
 
+  /// Le fil demandé en avance par [prewarmDiscoverFeed], pour qui, et quand.
+  static ({String myId, DateTime at, Future<List<RemoteProfile>> feed})?
+      _prewarmedFeed;
+
+  /// Au-delà, un fil demandé en avance n'est plus repris : il a été tiré pour
+  /// une ouverture qui n'a pas eu lieu.
+  static const Duration _kPrewarmMaxAge = Duration(seconds: 20);
+
+  /// Demande le fil Discover (sans filtre) AVANT que son écran existe.
+  ///
+  /// Au démarrage, l'écran principal n'est monté qu'une fois le compte
+  /// vérifié : le fil ne commençait donc à se charger qu'après, et c'est lui
+  /// que l'écran de démarrage attend. Lancé ici, il se charge pendant la
+  /// vérification. Le premier [fetchDiscoverFeed] sans filtre du même compte
+  /// le reprend — une seule fois, et seulement s'il a rendu quelqu'un : un fil
+  /// vide ou raté est simplement redemandé comme avant.
+  static void prewarmDiscoverFeed(String myId) {
+    if (!isSupabaseReady || myId.isEmpty) return;
+    _prewarmedFeed = (
+      myId: myId,
+      at: DateTime.now(),
+      feed: _fetchDiscoverFeed(myId: myId),
+    );
+  }
+
   static Future<List<RemoteProfile>> fetchDiscoverFeed({
     required String myId,
     int limit = kDiscoverDeckSize,
     List<String>? languages,
     List<String>? countries,
     // Le sexe choisi avec les pays (`m` / `f`), vide : mixte.
+    String onlyGender = '',
+  }) async {
+    final warm = _prewarmedFeed;
+    _prewarmedFeed = null;
+    final plain = limit == kDiscoverDeckSize &&
+        (languages ?? const []).isEmpty &&
+        (countries ?? const []).isEmpty &&
+        onlyGender.isEmpty;
+    if (plain &&
+        warm != null &&
+        warm.myId == myId &&
+        DateTime.now().difference(warm.at) < _kPrewarmMaxAge) {
+      final feed = await warm.feed;
+      if (feed.isNotEmpty) return feed;
+    }
+    return _fetchDiscoverFeed(
+      myId: myId,
+      limit: limit,
+      languages: languages,
+      countries: countries,
+      onlyGender: onlyGender,
+    );
+  }
+
+  static Future<List<RemoteProfile>> _fetchDiscoverFeed({
+    required String myId,
+    int limit = kDiscoverDeckSize,
+    List<String>? languages,
+    List<String>? countries,
     String onlyGender = '',
   }) async {
     lastDiscoverFeedFailed = false;
@@ -1737,10 +1791,20 @@ abstract final class ProfileApi {
       // Sans filtre : on demande un lot PLUS GRAND ([kDiscoverFetchSize]), dans
       // lequel [mixDiscoverDeck] compose les [limit] cartes.
       final unfiltered = countryList.isEmpty && langs.isEmpty;
-      RemoteProfile? meRow;
-      try {
-        meRow = await fetchById(myId);
-      } catch (_) {}
+      // Les amis à retirer du fil : demandés MAINTENANT, en même temps que le
+      // fil, et plus après lui (un aller-retour de moins, bout à bout).
+      final skipIdsF = _discoverSkipPeerIds(myId);
+      // Mon profil ne sert ici qu'à CLASSER (pays rêvé, pays, intérêts) : celui
+      // déjà lu pendant cette session suffit, sans attendre le réseau. Il est
+      // relu en arrière-plan pour la prochaine fois.
+      RemoteProfile? meRow = ProfileCache.getFull(myId);
+      if (meRow != null) {
+        unawaited(fetchById(myId).then((_) {}, onError: (_) {}));
+      } else {
+        try {
+          meRow = await fetchById(myId);
+        } catch (_) {}
+      }
       final fetchLimit =
           unfiltered ? max(limit * 2, kDiscoverFetchSize) : limit;
       // `.select(...)` sur une RPC est appliqué par PostgREST au résultat de la
@@ -1798,7 +1862,7 @@ abstract final class ProfileApi {
       // Client-side belt: hide matches / my pending likes even if the
       // DB hasn't applied migration 0050 yet. Queried inline (not via
       // FriendshipApi) to avoid a circular import with friendship_api.dart.
-      final skipIds = await _discoverSkipPeerIds(myId);
+      final skipIds = await skipIdsF;
 
       final ids = <String>{};
       final candidates = [...result, for (final rows in await extras) ...rows]
@@ -1874,6 +1938,11 @@ abstract final class ProfileApi {
       if ((unfiltered || countryList.isNotEmpty) && deck.isNotEmpty) {
         unawaited(UserPrefs.addDiscoverRecentTop(deck.first.id));
       }
+      // Le fil lit chaque profil en entier : ouvrir l'un d'eux depuis une carte
+      // n'a plus à attendre le réseau pour afficher sa page. Seulement les
+      // cartes du paquet (pas tout le lot tiré), pour ne pas chasser du cache
+      // les personnes à qui j'écris.
+      ProfileCache.putAll(deck);
       return deck;
     } catch (e) {
       debugPrint('ProfileApi.fetchDiscoverFeed failed: $e');

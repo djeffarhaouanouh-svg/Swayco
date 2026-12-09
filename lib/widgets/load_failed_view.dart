@@ -7,10 +7,21 @@ import 'popup_kit.dart';
 /// « Impossible de charger les profils » (écran 2d) : posé à la place de la
 /// pile de cartes quand le chargement a ÉCHOUÉ — pas quand il n'y a personne
 /// (ces textes-là, `discover_empty_*`, diraient quelque chose de faux ici).
+///
+/// C'est l'écran d'échec de TOUTES les pages qui chargent une liste ou une
+/// personne (Discover, profil, vues, enregistrés, messages) : même pastille,
+/// même bouton « Réessayer ». Seul le titre change ([titleKey]).
 class LoadFailedView extends StatelessWidget {
-  const LoadFailedView({super.key, required this.onRetry});
+  const LoadFailedView({
+    super.key,
+    required this.onRetry,
+    this.titleKey = 'fail_discover_title',
+  });
 
   final VoidCallback onRetry;
+
+  /// La clé du titre dans `AppStrings`.
+  final String titleKey;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +51,7 @@ class LoadFailedView extends StatelessWidget {
             ),
             const SizedBox(height: 26),
             Text(
-              AppStrings.t('fail_discover_title'),
+              AppStrings.t(titleKey),
               textAlign: TextAlign.center,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,

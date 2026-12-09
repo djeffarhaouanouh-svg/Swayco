@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
+import '../services/cached_image.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -1096,8 +1097,9 @@ class _DiscoverGlobeSheetState extends State<DiscoverGlobeSheet>
                                   ),
                                 ),
                                 child: ClipOval(
-                                  child: Image.network(
-                                    'https://flagcdn.com/w80/${info.code}.png',
+                                  child: Image(
+                                    image: cachedImage(
+                                        'https://flagcdn.com/w80/${info.code}.png'),
                                     fit: BoxFit.cover,
                                     errorBuilder: (_, _, _) =>
                                         const ColoredBox(color: Colors.white),
@@ -1579,8 +1581,8 @@ class _GlobeFlag extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(3),
-      child: Image.network(
-        'https://flagcdn.com/w80/${code.toLowerCase()}.png',
+      child: Image(
+        image: cachedImage('https://flagcdn.com/w80/${code.toLowerCase()}.png'),
         height: height,
         errorBuilder: (_, _, _) => Text(
           emoji,

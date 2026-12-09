@@ -42,6 +42,37 @@ void main() {
     expect(TranslationCache.peek('dm-a-b', 'fr'), hasLength(1));
   });
 
+  test('des traductions qui arrivent ensemble sur un fil neuf sont TOUTES gardées',
+      () async {
+    // Ouvrir un fil jamais traduit lance ses traductions d'un coup : leurs
+    // écritures se croisent. Chacune repartait avec sa propre copie et écrasait
+    // les autres — une seule survivait au redémarrage.
+    await Future.wait([
+      for (var i = 0; i < 12; i++) put('dm-a-b', id: '$i'),
+    ]);
+    expect(TranslationCache.peek('dm-a-b', 'fr'), hasLength(12));
+    coldStart();
+    expect(await TranslationCache.load('dm-a-b', 'fr'), hasLength(12));
+  });
+
+  test('un message rendu inchangé n\'est plus redemandé de la session', () {
+    expect(TranslationCache.isUnchanged('dm-a-b', 'fr', '7'), isFalse);
+    TranslationCache.noteUnchanged('dm-a-b', 'fr', '7');
+    expect(TranslationCache.isUnchanged('dm-a-b', 'fr', '7'), isTrue);
+    // Ni un autre message, ni une autre langue, ni un autre fil.
+    expect(TranslationCache.isUnchanged('dm-a-b', 'fr', '8'), isFalse);
+    expect(TranslationCache.isUnchanged('dm-a-b', 'es', '7'), isFalse);
+    expect(TranslationCache.isUnchanged('dm-a-c', 'fr', '7'), isFalse);
+  });
+
+  test('« inchangé » n\'est PAS gardé sur l\'appareil : redemandé au lancement',
+      () async {
+    TranslationCache.noteUnchanged('dm-a-b', 'fr', '7');
+    coldStart();
+    expect(TranslationCache.isUnchanged('dm-a-b', 'fr', '7'), isFalse);
+    expect(await storedThreads(), isEmpty);
+  });
+
   test('la langue est dans la clé : une autre langue repart de vide', () async {
     await put('dm-a-b', lang: 'fr');
     expect(await TranslationCache.load('dm-a-b', 'es'), isEmpty);

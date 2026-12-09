@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../services/cached_image.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -127,19 +128,21 @@ class _OfficialThreadScreenState extends State<OfficialThreadScreen> {
     try {
       _myName = (await CallLauncher.resolveMyIdentity()).name;
     } catch (_) {}
+    // Mon profil part en même temps que les messages : il était lu APRÈS eux,
+    // et la conversation attendait cet aller-retour de plus pour s'afficher.
+    final meF = ProfileApi.fetchById(_myId)
+        .then<RemoteProfile?>((p) => p, onError: (_) => null);
     final results = await Future.wait([
       OfficialApi.fetch(),
       OfficialApi.fetchMine(_myId),
     ]);
     // Le drapeau du pays de la personne (au mieux : sans profil, pas de drapeau).
-    try {
-      final me = await ProfileApi.fetchById(_myId);
-      if (me != null) {
-        _myFlag = _flagEmoji(
-          profileFlagIso(country: me.country, language: me.language),
-        );
-      }
-    } catch (_) {}
+    final me = await meF;
+    if (me != null) {
+      _myFlag = _flagEmoji(
+        profileFlagIso(country: me.country, language: me.language),
+      );
+    }
     if (!mounted) return;
     setState(() {
       _posts = results[0];
@@ -646,8 +649,8 @@ class _PostMedia extends StatelessWidget {
         ? ChatVideoTile(key: ValueKey(url), url: url)
         : ClipRRect(
             borderRadius: BorderRadius.circular(14),
-            child: Image.network(
-              url,
+            child: Image(
+              image: cachedImage(url),
               fit: BoxFit.cover,
               width: double.infinity,
               errorBuilder: (_, _, _) => const SizedBox.shrink(),

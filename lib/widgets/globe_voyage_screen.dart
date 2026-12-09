@@ -267,8 +267,8 @@ class _GlobeVoyageScreenState extends State<GlobeVoyageScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     ClipOval(
-                      child: Image.network(
-                        'https://flagcdn.com/w80/${c.code}.png',
+                      child: Image(
+                        image: cachedImage('https://flagcdn.com/w80/${c.code}.png'),
                         width: 15,
                         height: 15,
                         fit: BoxFit.cover,

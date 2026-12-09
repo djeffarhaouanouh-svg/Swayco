@@ -45,7 +45,7 @@ flutter test
 ```
 
 Le SDK global suffit désormais pour les deux. Référence actuelle :
-**0 erreur, 0 warning, 310 tests verts** (et `npm test` dans `backend/` :
+**0 erreur, 0 warning, 315 tests verts** (et `npm test` dans `backend/` :
 147 verts).
 
 `onReorder` sur `ReorderableListView` est maintenant déprécié au profit de
@@ -120,6 +120,64 @@ décide toujours sur la lecture réseau.
   `/translation/text` (clé = hachage du prompt exact). Nouveau fichier, donc
   **sa ligne `COPY` dans le `Dockerfile`** — elle y est.
 
+### Étendu à toute l'app (2026-12-09)
+
+La même règle, plus une seconde : **ce qui ne dépend de rien part en même
+temps.** Presque tout le temps perdu venait de lectures indépendantes faites
+l'une derrière l'autre (60 à 120 ms chacune, mesuré ; 3 à 4 fois plus sur un
+réseau mobile).
+
+- **Démarrage (`lib/main.dart`)** : Supabase, Firebase, RevenueCat, les
+  réglages et les shaders partent ensemble ; AdMob n'est plus attendu. Le
+  profil du compte est lu **une** fois (`_bootProfile` passe la réponse de
+  `_resolveNeedsOnboarding` à `_hydrateAuthedSession`), et l'écriture du profil
+  ne retient plus l'écran de démarrage. Ce qui dépend de Supabase reste rangé
+  **après** lui.
+- **Discover** : `ProfileApi.prewarmDiscoverFeed` lance le fil pendant la
+  vérification du compte ; le premier `fetchDiscoverFeed` sans filtre le
+  reprend (une fois, s'il a rendu quelqu'un, et s'il a moins de 20 s). Mon
+  profil vient de `ProfileCache.getFull` (il ne sert qu'à classer), les amis à
+  retirer sont lus en même temps que le fil.
+- **`discover_feed` en SQL — ne jamais écrire `( f(x) ).*`.** PostgreSQL
+  réévalue `f` pour **chaque colonne** : la fonction mettait 2,8 s pour 800
+  lignes (48 colonnes), contre 0,2 s pour les lire dans la table. La
+  reconstruction de la ligne va dans le `FROM` (`cross join lateral … as
+  prof`, puis `prof.*`). Migration `0117`, qui **remplace `0116`**.
+- **Profil** : `ProfileScreen._seedFromCache` peint tout de suite un profil
+  déjà lu **en entier** (`getFull`, jamais un instantané partiel). Les boutons
+  de relation (ami, demande, blocage) attendent `_relationReady` : leur place
+  est gardée, ils ne se devinent pas. Plus d'indicateur à chaque relecture.
+- **Blocages** : `BlockApi.fetchHiddenPeerIds(moi)` pour cacher quelqu'un (ids
+  seulement, deux lectures en parallèle, mutualisées quand plusieurs écrans les
+  demandent au même instant). `fetchMyBlockedProfiles` est réservé à l'écran
+  qui **affiche** les bloqués. Aucun cache : un blocage se décide sur le
+  réseau.
+- **Liste des messages** : le cadenas, les groupes et le compte officiel
+  partent avec la première vague (`_loadLock`, `_loadGroupsAndOfficial`), plus
+  après elle.
+- **Traduction** : `tryFetchTextTranslation` rend `null` quand ça a **échoué**.
+  Un texte rendu inchangé (émoji, « ok ») est une vraie réponse : pas de
+  nouvel essai, et `TranslationCache.noteUnchanged` évite de le redemander de
+  la session — **en mémoire seulement**, pour qu'une erreur du moteur ne fige
+  pas une phrase pour toujours. Le serveur marque `fallback: true` quand le
+  moteur n'a rien rendu.
+- **Un appel entrant ne dépend plus d'une lecture de profil** : cache, sinon
+  2 s au plus et jamais d'exception (`root_shell._handleIncomingCall`). Avant,
+  une lecture ratée faisait perdre l'appel.
+
+### États d'une page : trois composants, pas des copies
+
+- **Rien à montrer** : `PageLoader` (`lib/widgets/page_loader.dart`).
+- **Le chargement a échoué** : `LoadFailedView(onRetry:, titleKey:)`. Jamais un
+  texte d'exception, jamais sans bouton pour réessayer.
+- **On sait déjà quelque chose** : on le peint (`ProfileCache`, `ThreadCache`,
+  `ChatListCache`) et on relit.
+
+Deux règles qui vont avec : une relecture **en arrière-plan** qui échoue ne
+remplace jamais ce qui est affiché par un écran d'erreur, et une lecture
+**réussie** efface l'erreur d'avant (les pages Messages et Demandes restaient
+bloquées sur leur erreur après un seul accroc réseau).
+
 ## Discover : ceux qui répondent d'abord
 
 Décidé le 2026-12-08 : **mieux vaut un compte IA qui répond qu'une vraie
@@ -136,8 +194,9 @@ n'écrit jamais `last_seen` (`ProfileApi.touchLastSeen`), donc on ne peut pas
 savoir — ne pas le traiter d'inactif.
 
 La même règle est écrite en SQL dans `discover_feed`
-(`supabase/migrations/0116_discover_active_first.sql`). **Les deux doivent
-rester d'accord** : changer le seuil d'un côté, c'est le changer de l'autre.
+(`supabase/migrations/0117_discover_feed_once_per_row.sql`, qui reprend et
+remplace `0116`). **Les deux doivent rester d'accord** : changer le seuil d'un
+côté, c'est le changer de l'autre.
 
 Le reste du mélange ne bouge pas : toujours un tirage au sort, jamais un ordre
 fixe — la fin du fil comprise (les inactifs y sont tirés au sort, les plus

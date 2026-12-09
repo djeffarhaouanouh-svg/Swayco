@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../services/cached_image.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/app_strings.dart';
@@ -876,8 +877,8 @@ class _Flag extends StatelessWidget {
     final emoji = countryFlagFor(countryNameForIso2(iso) ?? '') ?? '';
     return ClipRRect(
       borderRadius: BorderRadius.circular(r),
-      child: Image.network(
-        'https://flagcdn.com/w80/${iso.toLowerCase()}.png',
+      child: Image(
+        image: cachedImage('https://flagcdn.com/w80/${iso.toLowerCase()}.png'),
         width: w,
         height: h,
         fit: BoxFit.cover,

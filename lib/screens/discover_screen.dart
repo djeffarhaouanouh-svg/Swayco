@@ -2213,8 +2213,9 @@ class _PanelHeader extends StatelessWidget {
               const SizedBox(width: 8),
               iso.isNotEmpty
                   ? ClipOval(
-                      child: Image.network(
-                        'https://flagcdn.com/w80/${iso.toLowerCase()}.png',
+                      child: Image(
+                        image: cachedImage(
+                            'https://flagcdn.com/w80/${iso.toLowerCase()}.png'),
                         width: 14,
                         height: 14,
                         fit: BoxFit.cover,
@@ -2408,8 +2409,8 @@ class _EmptyState extends State<_Empty> with SingleTickerProviderStateMixin {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(6),
-        child: Image.network(
-          'https://flagcdn.com/w160/$code.png',
+        child: Image(
+          image: cachedImage('https://flagcdn.com/w160/$code.png'),
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => ColoredBox(color: SC.fgA(0.2)),
         ),

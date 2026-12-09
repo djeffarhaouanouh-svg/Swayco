@@ -77,10 +77,9 @@ class _ZoomBubble extends StatelessWidget {
             child: ClipOval(
               child: url == null
                   ? const SizedBox.expand()
-                  : Image.network(
-                      url,
+                  : Image(
+                      image: cachedImage(url, decodeWidth: (d * 2).round()),
                       fit: BoxFit.cover,
-                      cacheWidth: (d * 2).round(),
                       errorBuilder: (_, _, _) => DecoratedBox(
                         decoration: BoxDecoration(gradient: SC.brandGradient),
                       ),
@@ -100,8 +99,9 @@ class _ZoomBubble extends StatelessWidget {
                 border: Border.all(color: Colors.white, width: 2),
               ),
               child: ClipOval(
-                child: Image.network(
-                  'https://flagcdn.com/w80/${flagCode!.toLowerCase()}.png',
+                child: Image(
+                  image: cachedImage(
+                      'https://flagcdn.com/w80/${flagCode!.toLowerCase()}.png'),
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) => const ColoredBox(color: Colors.white),
                 ),

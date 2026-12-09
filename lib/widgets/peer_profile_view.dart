@@ -794,8 +794,9 @@ class _Avatar extends StatelessWidget {
                 shape: BoxShape.circle,
               ),
               child: ClipOval(
-                child: Image.network(
-                  'https://flagcdn.com/w80/${flagIso.toLowerCase()}.png',
+                child: Image(
+                  image: cachedImage(
+                      'https://flagcdn.com/w80/${flagIso.toLowerCase()}.png'),
                   fit: BoxFit.cover,
                   errorBuilder: (_, _, _) =>
                       const ColoredBox(color: Color(0xFFE5E7EB)),

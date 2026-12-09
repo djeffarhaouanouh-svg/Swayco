@@ -14,6 +14,7 @@ import '../services/revenue_cat.dart';
 import '../services/supabase_service.dart';
 import '../theme/swayco_theme.dart';
 import '../widgets/load_failed_view.dart';
+import '../widgets/page_loader.dart';
 import '../widgets/popup_kit.dart' show popupDisplay;
 import '../widgets/profile_info_card.dart' show countryNameForIso;
 import '../widgets/profile_views_kit.dart';
@@ -151,7 +152,7 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
     if (_failed && data == null) {
       body = LoadFailedView(onRetry: _load);
     } else if (data == null) {
-      body = Center(child: CircularProgressIndicator(color: SC.accentFg));
+      body = const PageLoader();
     } else if (!data.settings.history && data.visits.isEmpty) {
       body = _off();
     } else {

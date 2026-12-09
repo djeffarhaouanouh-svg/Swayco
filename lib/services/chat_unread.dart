@@ -189,22 +189,28 @@ abstract final class ChatUnread {
     if (me.isEmpty || !isSupabaseReady) return;
     _catchingUp = true;
     try {
-      await _mergeServerReads(await ChatReads.fetchMyLastReads(userId: me));
-      final rows = await Supabase.instance.client
-          .from('messages')
-          .select()
-          .eq('recipient', me)
-          .order('created_at', ascending: false)
-          .limit(30);
+      // Les trois lectures partent ENSEMBLE : elles s'attendaient l'une
+      // l'autre (mes lectures, puis les messages, puis les blocages — eux-mêmes
+      // deux allers-retours bout à bout, plus les profils entiers des personnes
+      // bloquées dont seul l'id servait), à chaque ouverture et à chaque retour
+      // dans l'app. Aucune ne dépend d'une autre.
+      final blockedF = BlockApi.fetchHiddenPeerIds(me);
+      final (reads, rows) = await (
+        ChatReads.fetchMyLastReads(userId: me),
+        Supabase.instance.client
+            .from('messages')
+            .select()
+            .eq('recipient', me)
+            .order('created_at', ascending: false)
+            .limit(30),
+      ).wait;
+      await _mergeServerReads(reads);
       if (me != _meId) return;
       _announced.addAll([for (final r in rows) r['id']?.toString() ?? '']);
       // Ni une conversation supprimée, ni une personne bloquée (dans un sens
       // comme dans l'autre).
       final cleared = await clearedConversations();
-      final blocked = <String>{
-        for (final b in await BlockApi.fetchMyBlockedProfiles(me)) b.id,
-        ...await BlockApi.fetchMyBlockerIds(),
-      };
+      final blocked = await blockedF;
       DateTime? seenOrCleared(String convId) {
         final a = _seenFor(convId);
         final b = cleared[convId];

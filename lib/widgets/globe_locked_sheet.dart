@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/cached_image.dart';
 import './tap_pad.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -128,8 +129,8 @@ class _LockedSheetState extends State<_LockedSheet> {
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(shape: BoxShape.circle, color: _sheetColor),
         child: ClipOval(
-          child: Image.network(
-            'https://flagcdn.com/w160/${widget.code}.png',
+          child: Image(
+            image: cachedImage('https://flagcdn.com/w160/${widget.code}.png'),
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => Center(
               child: Text(

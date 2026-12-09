@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../services/cached_image.dart';
 import '../widgets/tap_pad.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -20,7 +21,9 @@ import '../theme/swayco_theme.dart';
 import '../widgets/activity_row.dart';
 import '../widgets/appear.dart';
 import '../widgets/glass_nav_bar.dart';
+import '../widgets/load_failed_view.dart';
 import '../widgets/nav_auto_hide.dart';
+import '../widgets/page_loader.dart';
 import 'paywall_screen.dart' show showBoostPaywall;
 import 'profile_screen.dart';
 import '../services/friendly_error.dart';
@@ -181,12 +184,21 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
         _emptyKind = emptyKind;
         _boosted = boosted;
         _loading = false;
+        // Une lecture réussie efface l'échec d'avant. Il n'était jamais levé :
+        // un seul accroc réseau pendant une relecture en arrière-plan laissait
+        // la page sur son message d'erreur, alors même que les relectures
+        // suivantes réussissaient.
+        _error = null;
       });
       FriendRequestUnread.recount();
     } catch (e) {
       if (!mounted) return;
+      debugPrint('activity: reload failed: $e');
       setState(() {
-        _error = friendlyError(e);
+        // L'échec d'une relecture en ARRIÈRE-PLAN ne remplace pas ce qui est
+        // affiché (la liste, ou « rien pour l'instant ») par un écran d'erreur :
+        // seul un chargement demandé qui ne ramène rien le montre.
+        if (!silent && _items.isEmpty) _error = friendlyError(e);
         _loading = false;
       });
     }
@@ -333,20 +345,12 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
 
   Widget _buildBody() {
     if (_loading) {
-      return Center(child: CircularProgressIndicator(color: SC.accentFg));
+      return const PageLoader();
     }
     if (_error != null) {
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Text(
-          _error!,
-          style: const TextStyle(
-            color: Color(0xFFFFAB91),
-            height: 1.35,
-            fontSize: 13,
-          ),
-        ),
-      );
+      // Le même écran d'échec que les autres pages, avec de quoi réessayer (il
+      // n'y avait qu'un texte, sans bouton).
+      return LoadFailedView(onRetry: _reload);
     }
     final navBody =
         GlassNavBar.totalReservedHeight + MediaQuery.paddingOf(context).bottom;
@@ -794,8 +798,8 @@ class _FlagOrbitState extends State<_FlagOrbit>
               ],
             ),
             child: ClipOval(
-              child: Image.network(
-                'https://flagcdn.com/w80/${_flags[i]}.png',
+              child: Image(
+                image: cachedImage('https://flagcdn.com/w80/${_flags[i]}.png'),
                 width: _flag,
                 height: _flag,
                 fit: BoxFit.cover,

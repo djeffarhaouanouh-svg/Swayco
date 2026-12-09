@@ -51,10 +51,37 @@ void main() {
   });
 
   test('plafonné : les plus anciens tombent, les derniers restent', () {
-    for (var i = 0; i < 450; i++) {
+    for (var i = 0; i < 1050; i++) {
       ProfileCache.put(profile('id-$i', 'P$i'));
     }
     expect(ProfileCache.get('id-0'), isNull);
-    expect(ProfileCache.get('id-449'), isNotNull);
+    expect(ProfileCache.get('id-1049'), isNotNull);
+  });
+
+  test('un paquet Discover entier ne chasse ni moi ni mes conversations', () {
+    // Mon profil et quelqu'un à qui j'écris, lus au démarrage…
+    ProfileCache.put(profile('moi', 'Moi'));
+    ProfileCache.put(profile('amie', 'Lia'));
+    // … puis le fil Discover range ses 400 cartes.
+    ProfileCache.putAll([
+      for (var i = 0; i < 400; i++) profile('carte-$i', 'C$i'),
+    ]);
+    expect(ProfileCache.getFull('moi'), isNotNull);
+    expect(ProfileCache.getFull('amie'), isNotNull);
+    expect(ProfileCache.getFull('carte-0'), isNotNull);
+  });
+
+  test('getFull ne rend qu\'un profil lu en entier', () {
+    ProfileCache.putPartial(profile('a', 'Lia'));
+    // L'instantané partiel se lit avec get, pas avec getFull : une page de
+    // profil ne doit pas s'ouvrir à moitié vide.
+    expect(ProfileCache.get('a'), isNotNull);
+    expect(ProfileCache.getFull('a'), isNull);
+    ProfileCache.put(profile('a', 'Lia', bio: 'Paris'));
+    expect(ProfileCache.getFull('a')!.bio, 'Paris');
+    // Et après un clear, il ne reste rien de « complet ».
+    ProfileCache.clear();
+    ProfileCache.putPartial(profile('a', 'Lia'));
+    expect(ProfileCache.getFull('a'), isNull);
   });
 }

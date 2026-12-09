@@ -328,6 +328,34 @@ Future<String> fetchTextTranslation({
   List<TranslationHistoryItem>? history,
   TranslationContext? context,
   bool speech = false,
+}) async =>
+    await tryFetchTextTranslation(
+      text: text,
+      to: to,
+      from: from,
+      history: history,
+      context: context,
+      speech: speech,
+    ) ??
+    text;
+
+/// Comme [fetchTextTranslation], mais qui DIT quand la traduction a échoué :
+/// `null` (réseau, délai dépassé, limite de débit, réponse vide du moteur), au
+/// lieu de rendre le texte d'origine.
+///
+/// La différence compte. Un émoji, « ok », un prénom se « traduisent » en
+/// eux-mêmes : le moteur a répondu, il n'y a rien à redemander. Rendu comme un
+/// échec (le même texte, sans rien pour les distinguer), ce cas-là était
+/// retenté deux fois à chaque ouverture du fil, pour toujours — trois appels
+/// payés par message concerné, et autant de places prises au moteur devant les
+/// vraies traductions.
+Future<String?> tryFetchTextTranslation({
+  required String text,
+  required String to,
+  String? from,
+  List<TranslationHistoryItem>? history,
+  TranslationContext? context,
+  bool speech = false,
 }) async {
   if (text.trim().isEmpty) return text;
   final uri = _translationTextUri();
@@ -355,13 +383,16 @@ Future<String> fetchTextTranslation({
         )
         .timeout(const Duration(seconds: 15));
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      return text;
+      return null;
     }
     final j = _decodeObjectMap(res.body);
+    // Le moteur n'a rien rendu : le serveur renvoie alors le texte d'origine,
+    // marqué `fallback`. Ce n'est pas une traduction.
+    if (j['fallback'] == true) return null;
     final t = j['translated'];
-    return t is String && t.isNotEmpty ? t : text;
+    return t is String && t.isNotEmpty ? t : null;
   } catch (_) {
-    return text;
+    return null;
   }
 }
 

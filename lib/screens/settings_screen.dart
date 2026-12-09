@@ -24,10 +24,12 @@ import '../services/ios_callkit.dart';
 import '../services/languages.dart';
 import '../services/notification_client.dart';
 import '../services/profile_api.dart';
+import '../services/profile_cache.dart';
 import '../services/revenue_cat.dart';
 import '../services/supabase_service.dart';
 import '../services/user_prefs.dart';
 import '../theme/swayco_theme.dart';
+import '../widgets/page_loader.dart';
 import '../widgets/settings_hero.dart';
 import '../widgets/location_picker_sheet.dart';
 import '../widgets/wheel_picker_sheet.dart';
@@ -116,15 +118,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadPrefs() async {
     final p = await SharedPreferences.getInstance();
     if (!mounted) return;
+    // Mon profil est déjà en mémoire dans presque tous les cas : la page se
+    // peint avec lui tout de suite, la lecture ci-dessous le confirme.
+    final known = ProfileCache.getFull(AuthService.currentUserId);
     setState(() {
       _push = p.getBool(_kPush) ?? true;
       // Local cache used for instant render — DB value below overrides.
       _hideOnline = p.getBool(_kHideOnline) ?? false;
       _hideFromCountry = p.getBool(_kHideFromCountry) ?? false;
+      if (known != null && _profile == null) {
+        _profile = known;
+        _emailNotifs = known.emailNotifications;
+      }
     });
     // Pull the canonical hide_online_status from Supabase so what's on
     // screen matches what other clients see.
     if (isSupabaseReady) {
+      // La vérification en attente part en même temps que le profil, au lieu
+      // d'attendre sa réponse. Séparée : une table absente (migration 0077 pas
+      // encore appliquée) ne doit rien casser d'autre dans les réglages.
+      final pendingF = ProfileApi.hasPendingVerification()
+          .then<bool?>((v) => v, onError: (_) => null);
       try {
         final uid = await DeviceId.getOrCreate();
         final remote = await ProfileApi.fetchById(uid);
@@ -141,12 +155,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           await AppSettings.adoptAccountHideOnline(remote.hideOnlineStatus);
         }
       } catch (_) {}
-      // Séparé : une table absente (migration 0077 pas encore appliquée) ne
-      // doit rien casser d'autre dans les réglages.
-      try {
-        final pending = await ProfileApi.hasPendingVerification();
-        if (mounted) setState(() => _verifPending = pending);
-      } catch (_) {}
+      final pending = await pendingF;
+      if (pending != null && mounted) setState(() => _verifPending = pending);
     }
   }
 
@@ -1222,7 +1232,7 @@ class _BlockedUsersScreenState extends State<_BlockedUsersScreen> {
       ),
       body: MeshBackground(
         child: _loading
-            ? Center(child: CircularProgressIndicator(color: SC.accentFg))
+            ? const PageLoader()
             : _blocked.isEmpty
             ? const _BlockedEmptyState()
             : RefreshIndicator(

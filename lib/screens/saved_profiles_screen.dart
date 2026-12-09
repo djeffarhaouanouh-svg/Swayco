@@ -6,6 +6,7 @@ import '../services/profile_api.dart';
 import '../services/saved_profiles_api.dart';
 import '../theme/swayco_theme.dart';
 import '../widgets/load_failed_view.dart';
+import '../widgets/page_loader.dart';
 import '../widgets/mesh_background.dart';
 import '../widgets/profile_avatar.dart';
 import '../widgets/round_flag.dart';
@@ -75,7 +76,7 @@ class _SavedProfilesScreenState extends State<SavedProfilesScreen> {
     if (_failed && saved == null) {
       body = LoadFailedView(onRetry: _load);
     } else if (saved == null) {
-      body = Center(child: CircularProgressIndicator(color: SC.accentFg));
+      body = const PageLoader();
     } else if (saved.isEmpty) {
       body = const _Empty();
     } else {

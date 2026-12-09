@@ -14,8 +14,9 @@ import 'profile_api.dart';
 /// « hors ligne », jamais « en ligne » à tort.
 abstract final class ProfileCache {
   /// Au-delà, les plus anciennement lus tombent (un Map Dart garde l'ordre
-  /// d'insertion).
-  static const int _kMax = 400;
+  /// d'insertion). Assez grand pour tenir un paquet Discover entier (400
+  /// cartes) SANS chasser mon propre profil ni les personnes à qui j'écris.
+  static const int _kMax = 1000;
 
   static final Map<String, RemoteProfile> _byId = {};
 
@@ -24,6 +25,11 @@ abstract final class ProfileCache {
   static final Set<String> _full = {};
 
   static RemoteProfile? get(String id) => id.isEmpty ? null : _byId[id];
+
+  /// Le même, mais seulement s'il a été lu EN ENTIER : pour qui a besoin de
+  /// colonnes que l'instantané partiel n'a pas (pays rêvé, centres d'intérêt).
+  static RemoteProfile? getFull(String id) =>
+      _full.contains(id) ? _byId[id] : null;
 
   /// Range un profil lu en entier.
   static void put(RemoteProfile p) {
