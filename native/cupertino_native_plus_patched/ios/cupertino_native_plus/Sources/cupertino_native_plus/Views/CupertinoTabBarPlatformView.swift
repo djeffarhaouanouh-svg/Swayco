@@ -577,7 +577,7 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
         }
 
         let title = (i < labels.count && !labels[i].isEmpty) ? labels[i] : nil
-        let item = UITabBarItem(title: title, image: image, selectedImage: selectedImage)
+        let item = UITabBarItem(title: title, image: image?.withRenderingMode(.alwaysTemplate), selectedImage: selectedImage?.withRenderingMode(.alwaysTemplate)) /* SWAYCO PATCH: toujours teintée par iOS (nos PNG sont blancs) */
         item.badgeValue = nil
         items.append(item)
       }
@@ -839,7 +839,7 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
               }
 
               let title = (i < labels.count && !labels[i].isEmpty) ? labels[i] : nil
-              let item = UITabBarItem(title: title, image: image, selectedImage: selectedImage)
+              let item = UITabBarItem(title: title, image: image?.withRenderingMode(.alwaysTemplate), selectedImage: selectedImage?.withRenderingMode(.alwaysTemplate)) /* SWAYCO PATCH: toujours teintée par iOS (nos PNG sont blancs) */
               item.badgeValue = nil
               items.append(item)
             }
@@ -949,7 +949,7 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
               }
 
               let title = (i < labels.count && !labels[i].isEmpty) ? labels[i] : nil
-              let item = UITabBarItem(title: title, image: image, selectedImage: selectedImage)
+              let item = UITabBarItem(title: title, image: image?.withRenderingMode(.alwaysTemplate), selectedImage: selectedImage?.withRenderingMode(.alwaysTemplate)) /* SWAYCO PATCH: toujours teintée par iOS (nos PNG sont blancs) */
               item.badgeValue = nil
               items.append(item)
             }

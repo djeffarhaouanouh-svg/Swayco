@@ -139,6 +139,7 @@ class _GlassNavBarState extends State<GlassNavBar>
           setState(() => _dragFrac = null);
         }
       });
+    if (useNativeGlass) _loadNativeIcons();
   }
 
   @override
@@ -186,37 +187,64 @@ class _GlassNavBarState extends State<GlassNavBar>
 
   // ── Barre NATIVE (iOS 26+) : le vrai UITabBar d'Apple, en Liquid Glass.
   //
-  // La liste d'items est gardée : `CNTabBar` recrée sa vue native dès que la
-  // liste change d'IDENTITÉ (List == compare les références). Reconstruite à
-  // chaque image du PageController, elle relançait la barre en boucle. Elle ne
-  // change donc que quand un compteur de badge change — et là `CNTabBar` prend
-  // son chemin rapide `setBadges`, sans recréer la vue.
-  // Une seule liste, jamais reconstruite : les pastilles ne sont PAS dans la
-  // vue native (voir _NativeBarBadges) — leur dessin natif dépend de l'empilement
-  // interne d'UIKit sur iOS 26, qu'on ne contrôle pas.
+  // La liste d'items est créée UNE fois : `CNTabBar` recrée sa vue native dès
+  // que la liste change d'IDENTITÉ (List == compare les références), et la
+  // barre est reconstruite à chaque image du PageController.
+  // Les pastilles ne sont PAS dans la vue native (voir _NativeBarBadges) : leur
+  // dessin natif dépend de l'empilement interne d'UIKit sur iOS 26.
   // Pas de nom sous l'icône : décision déjà prise sur la barre Flutter.
   //
   // Les icônes sont les nôtres (SwaycoNavIcon), rendues en PNG blanc dans
-  // assets/nav/ : iOS ne garde que la forme et la teinte lui-même (couleur
-  // active / grise), la carte de derrière de Discover garde son 55 % d'opacité.
-  // Si le dessin de swayco_nav_icons.dart change, ces PNG sont à régénérer.
+  // assets/nav/ ; iOS les teinte (couleur active / grise), la carte de derrière
+  // de Discover garde son 55 % d'opacité. Si le dessin de swayco_nav_icons.dart
+  // change, ces PNG sont à régénérer.
+  //
+  // Chargées en OCTETS depuis Flutter : le chemin d'asset (recherche dans le
+  // bundle iOS côté natif) n'a rien affiché sur le build 262.
   static const Size _navIconSize = Size(28, 28);
-  static const List<cnp.CNTabBarItem> _nativeItems = [
-    cnp.CNTabBarItem(
-      icon: cnp.CNIcon.asset('assets/nav/chat.png', size: _navIconSize),
-    ),
-    cnp.CNTabBarItem(
-      icon: cnp.CNIcon.asset('assets/nav/discover.png', size: _navIconSize),
-    ),
-    cnp.CNTabBarItem(
-      icon: cnp.CNIcon.asset('assets/nav/requests.png', size: _navIconSize),
-    ),
-    cnp.CNTabBarItem(
-      icon: cnp.CNIcon.asset('assets/nav/profile.png', size: _navIconSize),
-    ),
+  static const List<String> _navIconFiles = [
+    'chat',
+    'discover',
+    'requests',
+    'profile',
   ];
+  List<cnp.CNTabBarItem>? _nativeItems;
+
+  Future<void> _loadNativeIcons() async {
+    try {
+      final data = await Future.wait([
+        for (final n in _navIconFiles) rootBundle.load('assets/nav/$n.png'),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _nativeItems = [
+          for (final d in data)
+            cnp.CNTabBarItem(
+              icon: cnp.CNIcon.png(
+                d.buffer.asUint8List(d.offsetInBytes, d.lengthInBytes),
+                size: _navIconSize,
+              ),
+            ),
+        ];
+      });
+    } catch (_) {
+      // Images illisibles : on garde une barre utilisable, en SF Symbols.
+      if (!mounted) return;
+      setState(() {
+        _nativeItems = const [
+          cnp.CNTabBarItem(icon: cnp.CNIcon.symbol('bubble.left.fill')),
+          cnp.CNTabBarItem(icon: cnp.CNIcon.symbol('rectangle.stack.fill')),
+          cnp.CNTabBarItem(icon: cnp.CNIcon.symbol('heart.fill')),
+          cnp.CNTabBarItem(icon: cnp.CNIcon.symbol('person.fill')),
+        ];
+      });
+    }
+  }
 
   Widget _buildNative(BuildContext context) {
+    final items = _nativeItems;
+    // Le temps de lire les 4 petites images (quelques ms) : la place est gardée.
+    if (items == null) return const SizedBox(height: GlassNavBar.height);
     // Le plugin lit la luminosité du thème Cupertino, pas SC.light : on la lui
     // impose, sinon une app en sombre sur un iPhone en clair aurait des
     // icônes inactives sombres sur fond sombre.
@@ -228,7 +256,7 @@ class _GlassNavBarState extends State<GlassNavBar>
         clipBehavior: Clip.none,
         children: [
           cnp.CNTabBar(
-            items: _nativeItems,
+            items: items,
             currentIndex: widget.selected,
             onTap: widget.onSelect,
             tint: _navActiveColor(),
