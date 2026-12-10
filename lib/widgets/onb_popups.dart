@@ -1003,6 +1003,35 @@ class OnbPhoto extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(height: 20),
+        // Pour qui hésite à montrer son visage : le réglage existe.
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: _kInk.withValues(alpha: 0.35),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _kYellow.withValues(alpha: 0.45)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: const BoxDecoration(
+                    color: _kYellow, shape: BoxShape.circle),
+                child: const Icon(Icons.visibility_off_rounded,
+                    size: 18, color: _kInk),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  AppStrings.t('onb_add_invisible'),
+                  style: _text(12.5, FontWeight.w700).copyWith(color: _kYellow),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
