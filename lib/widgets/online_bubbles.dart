@@ -16,7 +16,6 @@ import '../services/profile_api.dart';
 import '../theme/swayco_theme.dart';
 import 'popup_kit.dart' show popupDisplay;
 import 'profile_avatar.dart' show ProfileAvatar, profileFlagIso;
-import 'sparkles.dart';
 
 // Handoff « messages_bulles » : la rangée « Friends » de la page Messages (les
 // amis EN LIGNE), les états d'activité sur la bulle et le menu d'appui long.
@@ -471,7 +470,6 @@ class BubbleFace extends StatelessWidget {
       country: profile.country,
       language: profile.language,
     );
-    final popular = profile.isPro || profile.isPlus;
     // La photo, ou à défaut la lettre du prénom sur une couleur (comme partout
     // ailleurs dans l'app) : jamais un rond gris vide.
     Widget photo({double size = _kBubble}) => ProfileAvatar(
@@ -488,27 +486,7 @@ class BubbleFace extends StatelessWidget {
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          if (popular)
-            // Profil Pro / Plus : l'anneau jaune autour de la PHOTO seule (jamais
-            // autour du drapeau), liseré de la couleur du fond, lueur discrète.
-            Container(
-              width: _kBubble,
-              height: _kBubble,
-              padding: const EdgeInsets.all(_kBubble * 0.04),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: SC.bg,
-                border: Border.all(color: _kYellow, width: _kBubble * 0.05),
-                boxShadow: [
-                  BoxShadow(
-                    color: _kYellow.withValues(alpha: 0.16),
-                    blurRadius: _kBubble * 0.16,
-                  ),
-                ],
-              ),
-              child: ClipOval(child: photo(size: _kBubble * 0.82)),
-            )
-          else
+          // La photo.
             Container(
               width: _kBubble,
               height: _kBubble,
@@ -877,38 +855,6 @@ class _BubbleMenu extends StatelessWidget {
                         style: popupDisplay(fontSize: 17, color: Colors.white),
                       ),
                     ),
-                    // Profil Pro / Plus : le badge, à 10 px du prénom.
-                    if (profile.isPro || profile.isPlus) ...[
-                      const SizedBox(width: 10),
-                      Sparkles(
-                        count: 5,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _kYellow,
-                            borderRadius: BorderRadius.circular(999),
-                            boxShadow: [
-                              BoxShadow(
-                                color: _kYellow.withValues(alpha: 0.65),
-                                blurRadius: 16,
-                              ),
-                            ],
-                          ),
-                          child: Text(
-                            AppStrings.t('paywall_popular').toUpperCase(),
-                            style: const TextStyle(
-                              color: _kNavy,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
                   ],
                 ),
                 if (place.isNotEmpty || clock != null) ...[

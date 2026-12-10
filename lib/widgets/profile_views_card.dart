@@ -3,13 +3,11 @@ import 'package:flutter/material.dart';
 import '../services/app_strings.dart';
 import '../services/nav_tab.dart';
 import '../services/profile_views_api.dart';
-import '../services/revenue_cat.dart';
 import '../theme/swayco_theme.dart';
 import 'popup_kit.dart' show popupDisplay;
 import 'profile_views_kit.dart';
 
-/// « Vues du profil » sur mon profil : les dernières têtes (floutées en
-/// gratuit), le nombre de la semaine, les nouvelles en jaune. Un tap ouvre
+/// « Vues du profil » sur mon profil : les dernières têtes, le nombre de la semaine, les nouvelles en jaune. Un tap ouvre
 /// l'écran.
 class ProfileViewsCard extends StatefulWidget {
   const ProfileViewsCard({super.key, required this.onOpen});
@@ -88,30 +86,27 @@ class _ProfileViewsCardState extends State<ProfileViewsCard> {
                       size: 26,
                       color: SC.textMuted,
                     )
-                  : ValueListenableBuilder<bool>(
-                      valueListenable: RevenueCat.proActive,
-                      builder: (_, pro, _) => Stack(
-                        children: [
-                          for (final (i, v) in faces.indexed)
-                            Positioned(
-                              left: 22.0 * i,
-                              child: Container(
-                                padding: const EdgeInsets.all(2),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: SC.light
-                                      ? const Color(0xFFF3F4F8)
-                                      : const Color(0xFF1B1B1F),
-                                ),
-                                child: VisitorFace(
-                                  profile: v.profile,
-                                  size: 30,
-                                  blurred: !pro,
-                                ),
+                  : Stack(
+                      children: [
+                        for (final (i, v) in faces.indexed)
+                          Positioned(
+                            left: 22.0 * i,
+                            child: Container(
+                              padding: const EdgeInsets.all(2),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: SC.light
+                                    ? const Color(0xFFF3F4F8)
+                                    : const Color(0xFF1B1B1F),
+                              ),
+                              child: VisitorFace(
+                                profile: v.profile,
+                                size: 30,
+                                blurred: false,
                               ),
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
             ),
             const SizedBox(width: 14),

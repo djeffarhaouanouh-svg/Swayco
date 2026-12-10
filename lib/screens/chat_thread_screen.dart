@@ -29,11 +29,7 @@ import '../services/chat_reads.dart';
 import '../services/chat_unread.dart';
 import '../services/friendship_api.dart';
 import '../services/special_request.dart';
-import '../widgets/new_contact_gate.dart';
 import '../services/message_reactions.dart';
-import '../widgets/thread_lock_veil.dart';
-import '../widgets/message_unlock.dart';
-import '../services/message_lock.dart';
 import '../services/device_id.dart';
 import '../services/languages.dart';
 import '../services/open_thread.dart';
@@ -261,55 +257,11 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   Timer? _clockTimer;
   List<ChatMessage> _messages = const [];
 
-  /// Réponse de [MessageLock.isLocked] ; null tant qu'on ne sait pas.
-  bool? _lockAnswer;
-
-  /// On ne m'a que des messages reçus (un fil à moi n'est jamais sous cadenas).
-  bool get _receivedOnly =>
-      !_isGroup &&
-      _messages.isNotEmpty &&
-      _messages.every((m) => m.senderId != _myId);
-
-  /// Le voile est posé : tant qu'on ne sait pas (flou seul), ou sous cadenas.
-  /// Pro, femmes et conversations déjà ouvertes : jamais.
-  bool get _threadLocked =>
-      _receivedOnly &&
-      _lockAnswer != false &&
-      !MessageLock.knownOpen(_myId, widget.peerDeviceId);
-
-  /// Je peux dire « lu » : rien n'est caché.
-  bool get _mayMarkRead =>
-      _isGroup ||
-      _lockAnswer == false ||
-      MessageLock.knownOpen(_myId, widget.peerDeviceId) ||
-      _messages.any((m) => m.senderId == _myId);
-
   /// Le point de lecture, le mien et celui que le pair voit.
   void _markSeen() {
-    if (!_mayMarkRead) return;
     unawaited(ChatUnread.markConversationSeen(widget.conversationId));
     _publishRead();
   }
-
-  Future<void> _checkLock() async {
-    if (_isGroup) return;
-    final locked = await MessageLock.isLocked(_myId, widget.peerDeviceId);
-    if (!mounted) return;
-    setState(() => _lockAnswer = locked);
-    if (!locked) _markSeen();
-  }
-
-  void _unlockThread() => unawaited(showMessageUnlockSheet(
-        context,
-        myId: _myId,
-        peerId: widget.peerDeviceId,
-        senders: [_peer],
-        onUnlocked: () {
-          if (!mounted) return;
-          setState(() => _lockAnswer = false);
-          _markSeen();
-        },
-      ));
 
   /// First snapshot received: only then does an empty list mean "you've never
   /// written to each other" (the empty-thread screen), not "still loading".
@@ -793,7 +745,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   /// [ChatUnread.markConversationSeen], qui ne sort jamais du téléphone.
   void _publishRead() {
     // Sous cadenas : rien n'a été lu.
-    if (!_mayMarkRead) return;
     if (_myId.isEmpty) return;
     unawaited(ChatReads.markRead(
       conversationId: widget.conversationId,
@@ -1227,15 +1178,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   }
 
   /// Une liste qui n'est pas (encore) la fenêtre entière du fil, relue sur le
-  /// réseau, peut-elle être montrée ? Oui si rien ne peut y être sous cadenas :
-  /// un groupe, un fil où j'ai écrit, un compte pour qui tout est ouvert.
-  /// Sinon on attend la lecture complète — peindre maintenant, ce serait soit
-  /// flouter à tort un fil ouvert, soit montrer en clair un fil sous cadenas.
-  bool _mayPaintPartial(List<ChatMessage> rows) =>
-      rows.isNotEmpty &&
-      (_isGroup ||
-          rows.any((m) => m.senderId == _myId) ||
-          MessageLock.knownOpen(_myId, widget.peerDeviceId));
+  /// réseau, peut-elle être montrée ? Dès qu'elle a des messages.
+  bool _mayPaintPartial(List<ChatMessage> rows) => rows.isNotEmpty;
 
   /// Une lecture dont l'échec rend [fallback] au lieu de lever.
   static Future<T> _soft<T>(Future<T> f, T fallback) =>
@@ -1465,7 +1409,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       }
     }
 
-    unawaited(_checkLock());
 
     _sub = ChatApi.subscribeMessages(widget.conversationId).listen(
       (rows) {
@@ -1700,10 +1643,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       _armVoiceTextRefresh();
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
     }
-    // Gardé pour la prochaine ouverture — sauf un fil sous cadenas, dont le
-    // contenu n'a pas à être repeint avant que le cadenas ait répondu. Écrit
-    // seulement quand la liste a bougé : le sondage passe ici toutes les 4 s.
-    if (changed && !_threadLocked) {
+    // Gardé pour la prochaine ouverture. Écrit seulement quand la liste a bougé : le sondage passe ici toutes les 4 s.
+    if (changed) {
       unawaited(ThreadCache.save(_myId, widget.conversationId, rows));
     }
     // La mesure part une fois la fenêtre entière arrivée (ou tout de suite si
@@ -1814,27 +1755,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     }
   }
 
-  bool _gating = false;
-
-  /// Première fois qu'on écrit à cette personne : la limite du jour des comptes
-  /// gratuits s'applique (voir NewContacts). Répondre est toujours permis.
-  Future<bool> _mayWrite() async {
-    if (_isGroup || _messages.isNotEmpty) return true;
-    if (_gating) return false;
-    _gating = true;
-    try {
-      return await allowNewContact(
-        context,
-        meId: _myId,
-        peerId: widget.peerDeviceId,
-        source: 'chat',
-        peerName: _peer?.displayName ?? '',
-      );
-    } finally {
-      _gating = false;
-    }
-  }
-
   Future<void> _send() async {
     // Mode « modifier » : le rond d'envoi valide la modification.
     if (_editing != null) {
@@ -1855,7 +1775,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       setState(() => _error = AppStrings.t('chat_send_failed'));
       return;
     }
-    if (!await _mayWrite() || !mounted) return;
     // Un message texte seul prend le chemin rapide : sa bulle se pose tout de
     // suite. (Avec une photo, l'ordre final — la photo, puis le texte — n'est
     // connu qu'après l'envoi de la photo : on attend, comme avant.)
@@ -2177,7 +2096,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       if (mounted) setState(() => _error = AppStrings.t('chat_video_too_big'));
       return;
     }
-    if (!mounted || !await _mayWrite() || !mounted) return;
+    if (!mounted) return;
     final lowerName = file.name.toLowerCase();
     final ext = lowerName.endsWith('.mov') ? 'mov' : 'mp4';
     setState(() {
@@ -2245,7 +2164,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     }
     final gif = await showGifPicker(context);
     if (gif == null || !mounted) return;
-    if (!await _mayWrite() || !mounted) return;
     setState(() => _sending = true);
     try {
       await ChatApi.sendGif(
@@ -2281,7 +2199,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       setState(() => _error = AppStrings.t('chat_send_failed'));
       return;
     }
-    if (!await _mayWrite() || !mounted) return;
     setState(() => _sending = true);
     try {
       await ChatApi.sendVoice(
@@ -2459,20 +2376,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
-    // Le voile du cadenas couvre tout, champ de saisie compris.
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        _buildThread(context),
-        if (_threadLocked)
-          ThreadLockVeil(
-            // Tant qu'on ne sait pas : le flou seul, sans bouton.
-            onOpen: _lockAnswer == true ? _unlockThread : null,
-          ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => _buildThread(context);
 
   Widget _buildThread(BuildContext context) {
     final peerClock = _peerClock;
@@ -3599,7 +3503,6 @@ class _ThreadHeader extends StatelessWidget {
                     avatarUrl: peer?.avatarUrl,
                     fallbackUrl: peer?.fallbackPhotoUrl,
                     size: 44,
-                    popular: (peer?.isPro ?? false) || (peer?.isPlus ?? false),
                     // Le drapeau du pays, à la place de la pastille certifiée.
                     flagIso: profileFlagIso(
                       country: peer?.country ?? '',

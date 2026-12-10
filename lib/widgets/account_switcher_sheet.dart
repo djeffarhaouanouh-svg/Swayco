@@ -19,34 +19,6 @@ const Color _kYellow = Color(0xFFF4FF1F);
 const Color _kBlue = Color(0xFF1F5EFF);
 const Color _kInk = Color(0xFF04123A);
 
-/// Pilule « PRO » à côté du prénom d'un compte Pro.
-class _ProBadge extends StatelessWidget {
-  const _ProBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 7),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: _kYellow,
-        borderRadius: BorderRadius.circular(99),
-      ),
-      child: const Text(
-        'PRO',
-        style: TextStyle(
-          color: _kInk,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.4,
-          height: 1,
-        ),
-      ),
-    );
-  }
-}
-
 /// Pastille de non lus d'un compte inactif (99+ au-delà).
 class _UnreadPill extends StatelessWidget {
   const _UnreadPill(this.count);
@@ -298,10 +270,6 @@ class _SheetState extends State<_Sheet> {
                                         ),
                                       ),
                                     ),
-                                    if (a.isPro) ...[
-                                      const SizedBox(width: 7),
-                                      const _ProBadge(),
-                                    ],
                                   ],
                                 ),
                                 if (a.country.isNotEmpty) ...[

@@ -6,7 +6,6 @@ import 'dart:math' show Random;
 
 import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/material.dart';
-import '../widgets/tap_pad.dart';
 import '../widgets/load_failed_view.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -18,7 +17,6 @@ import '../services/cached_image.dart';
 import '../services/app_strings.dart';
 import '../services/chat_api.dart';
 import 'chat_thread_screen.dart';
-import '../widgets/new_contact_gate.dart';
 import '../widgets/sent_confirmation.dart';
 import '../widgets/scroll_coach_overlay.dart';
 import '../services/swayco_sounds.dart';
@@ -32,12 +30,9 @@ import '../services/locations.dart';
 import '../services/local_notifications.dart';
 import '../services/friends_changed.dart';
 import '../services/persona_categories.dart';
-import '../services/message_lock.dart';
 import '../services/nav_chrome.dart';
-import '../services/new_contacts.dart';
 import '../services/nav_tab.dart';
 import '../services/profile_api.dart';
-import '../services/revenue_cat.dart';
 import '../services/supabase_service.dart';
 import '../services/user_prefs.dart';
 import '../services/web_poll.dart';
@@ -53,11 +48,9 @@ import '../widgets/glass_nav_bar.dart';
 import '../widgets/interest_chip.dart';
 import '../widgets/lottie_icon_transition.dart';
 import '../widgets/popup_kit.dart' show popupDisplay;
-import '../widgets/sparkles.dart';
 import '../widgets/swayco_wordmark.dart';
 import '../widgets/translated_profile_text.dart';
 import '../widgets/voice_intro_player.dart';
-import 'paywall_screen.dart';
 import 'profile_screen.dart';
 import '../services/friendly_error.dart';
 
@@ -426,11 +419,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final sent =
         await ChatApi.countSent(conv, _myId, upTo: _kCardMessages);
     if (!mounted) return false;
-    // Son message est sous cadenas : on ouvre le fil, qui propose de l'ouvrir.
-    final locked =
-        sent == 0 && await MessageLock.isLocked(_myId, peer.id);
-    if (!mounted) return false;
-    if (locked || sent >= _kCardMessages) {
+    if (sent >= _kCardMessages) {
       final name = peer.displayName.trim();
       unawaited(Navigator.of(context).push<void>(
         chatThreadRoute(
@@ -443,23 +432,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       ));
       return false;
     }
-    return allowNewContact(
-      context,
-      meId: _myId,
-      peerId: peer.id,
-      source: 'discover_feed',
-      peerName: peer.displayName,
-      // Ouvrir le champ ne compte pas : [_sendFromCard] compte à l'envoi.
-      count: false,
-    );
+    return true;
   }
-
   Future<bool> _sendFromCard(RemoteProfile peer, String body) async {
     try {
       final mine = await ProfileApi.fetchById(_myId);
       final ids = [_myId, peer.id]..sort();
-      // Compté AVANT l'envoi : après, la personne n'est plus « nouvelle ».
-      await NewContacts.take(meId: _myId, peerId: peer.id);
       await ChatApi.sendMessage(
         conversationId: 'dm-${ids[0]}-${ids[1]}',
         senderId: _myId,
@@ -624,7 +602,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   // chacune, pour que le rythme ne se devine pas). Pro : deux fois plus espacée.
   static final Random _adRng = Random();
   static int _nextAdGap() =>
-      (_adRng.nextInt(5) + 2) * (RevenueCat.proActive.value ? 2 : 1);
+      _adRng.nextInt(5) + 2;
 
   Future<void> _openProfile(RemoteProfile p) async {
     FocusManager.instance.primaryFocus?.unfocus();
@@ -1088,21 +1066,52 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
 /// Le bouton « filtre » : 60 px à gauche des pays, 40 px sur la ligne du logo
 /// quand le fil est descendu. Il ouvre le globe.
-class _FilterButton extends StatelessWidget {
+class _FilterButton extends StatefulWidget {
   const _FilterButton({required this.onTap});
 
   final VoidCallback onTap;
 
   @override
+  State<_FilterButton> createState() => _FilterButtonState();
+}
+
+class _FilterButtonState extends State<_FilterButton> {
+  @override
+  void initState() {
+    super.initState();
+    // Les mêmes nombres que le globe : rien ne s'affiche avant leur arrivée.
+    GlobePlaces.load({
+      for (final e in kGlobeCountries.entries) e.value.dbName: e.key,
+    }).then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  /// Tous les profils des pays du globe.
+  int get _total => [
+        for (final k in kGlobeCountries.keys)
+          GlobePlaces.country(k)?.count ?? 0,
+      ].fold(0, (a, b) => a + b);
+
+  @override
   Widget build(BuildContext context) {
     final light = SC.light;
+    final total = _total;
     return Semantics(
       button: true,
-      label: AppStrings.t('globe_filter_cta'),
+      label: total > 0
+          ? '${AppStrings.t('globe_filter_cta')}, '
+              '${AppStrings.t('country_profiles_count', args: {'n': '$total'})}'
+          : AppStrings.t('globe_filter_cta'),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: DecoratedBox(
+        onTap: widget.onTap,
+        // La pastille du total déborde en haut à droite du rond.
+        child: Stack(
+          fit: StackFit.expand,
+          clipBehavior: Clip.none,
+          children: [
+            DecoratedBox(
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: light ? const Color(0xFFF8F9FC) : const Color(0xFF0D1A3A),
@@ -1123,6 +1132,55 @@ class _FilterButton extends StatelessWidget {
               color: light ? const Color(0xFF04123A) : Colors.white,
             ),
           ),
+        ),
+            if (total > 0)
+              Positioned(
+                top: -7,
+                right: -4,
+                child: IgnorePointer(
+                  child: ExcludeSemantics(
+                    child: _TotalChip(
+                      text: formatCount(
+                        total,
+                        Locale(AppStrings.currentBcp47.value
+                            .split(RegExp('[-_]'))
+                            .first),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Le total des profils, en puce jaune sur le bouton du globe.
+class _TotalChip extends StatelessWidget {
+  const _TotalChip({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 18,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: SC.accent,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        style: GoogleFonts.plusJakartaSans(
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
+          height: 1,
+          color: SC.onAccent,
         ),
       ),
     );
@@ -1161,58 +1219,6 @@ class _DiscoverHeader extends StatelessWidget {
               child: Transform.translate(
                 offset: const Offset(0, -8),
                 child: const SwaycoWordmark(adaptive: true),
-              ),
-            ),
-            // En haut à droite : le bouton Pro, même lien que Réglages >
-            // Mon abonnement (le paywall).
-            Positioned(
-              right: 0,
-              // Centre un peu sous celui de la boite du logo : les minuscules de
-              // « swaycø » pesent vers le bas, le bouton s'aligne sur leur milieu.
-              top: 0,
-              child: PadTap(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => showPaywallSheet(context, source: 'discover_bar'),
-                child: Sparkles(
-                  child: Container(
-                  height: 34,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [SC.brandBlue, SC.brandCyan],
-                    ),
-                    borderRadius: BorderRadius.circular(999),
-                    boxShadow: [
-                      BoxShadow(
-                        color: SC.brandBlue.withValues(alpha: 0.45),
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: const [
-                      Icon(
-                        Icons.workspace_premium_rounded,
-                        size: 18,
-                        color: Colors.white,
-                      ),
-                      SizedBox(width: 6),
-                      Text(
-                        'Pro',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                ),
               ),
             ),
           ],

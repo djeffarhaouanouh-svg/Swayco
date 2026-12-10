@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -10,7 +9,6 @@ import '../services/friendly_error.dart';
 import '../services/locations.dart';
 import '../services/profile_api.dart';
 import '../services/profile_views_api.dart';
-import '../services/revenue_cat.dart';
 import '../services/supabase_service.dart';
 import '../theme/swayco_theme.dart';
 import '../widgets/load_failed_view.dart';
@@ -21,12 +19,10 @@ import '../widgets/profile_views_kit.dart';
 import '../widgets/round_flag.dart';
 import '../widgets/swayco_dialog.dart';
 import 'chat_thread_screen.dart';
-import 'paywall_screen.dart';
 import 'profile_screen.dart';
 
 /// « Vues du profil » : le total sur 7 ou 30 jours et la liste des visiteurs.
-/// Gratuit : pays, ville et heure visibles, la personne est floutée. Pro : tout
-/// est révélé.
+/// Tout est visible par tout le monde.
 class ProfileViewsScreen extends StatefulWidget {
   const ProfileViewsScreen({super.key});
 
@@ -40,9 +36,6 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
   bool _failed = false;
   int _days = 7;
 
-  /// Essai gratuit que la boutique accorde à CETTE personne, sinon `null`.
-  int? _trialDays;
-
   StreamSubscription<List<Map<String, dynamic>>>? _sub;
   Timer? _debounce;
 
@@ -51,11 +44,6 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
     super.initState();
     _load();
     _watch();
-    if (RevenueCat.isSupported) {
-      RevenueCat.trialDaysOf(RevenueCat.proPackageId).then((d) {
-        if (mounted) setState(() => _trialDays = d);
-      });
-    }
   }
 
   @override
@@ -100,15 +88,6 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
       if (mounted) setState(() => _failed = true);
     }
   }
-
-  void _unlock() => showViewsPaywall(
-        context,
-        viewers: [
-          for (final v
-              in _data?.visitors(_days, DateTime.now()) ?? const <ProfileView>[])
-            v.profile,
-        ],
-      );
 
   void _openProfile(RemoteProfile p) => Navigator.of(context).push<void>(
         MaterialPageRoute<void>(builder: (_) => ProfileScreen(userId: p.id)),
@@ -156,10 +135,7 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
     } else if (!data.settings.history && data.visits.isEmpty) {
       body = _off();
     } else {
-      body = ValueListenableBuilder<bool>(
-        valueListenable: RevenueCat.proActive,
-        builder: (_, pro, _) => _content(data, pro),
-      );
+      body = _content(data);
     }
     return Scaffold(
       backgroundColor: _bg,
@@ -256,10 +232,9 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
     );
   }
 
-  Widget _content(ProfileViewsData data, bool pro) {
+  Widget _content(ProfileViewsData data) {
     final now = DateTime.now();
     final people = data.visitors(_days, now);
-    final locked = !pro && people.isNotEmpty;
     final today = DateTime(now.year, now.month, now.day);
     final yesterday = DateTime(now.year, now.month, now.day - 1);
     String groupOf(DateTime at) => !at.isBefore(today)
@@ -282,9 +257,8 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
       rows.add(_VisitorRow(
         view: v,
         now: now,
-        pro: pro,
         fresh: _seenBefore != null && v.at.isAfter(_seenBefore!),
-        onTap: pro ? () => _openProfile(v.profile) : _unlock,
+        onTap: () => _openProfile(v.profile),
         onChat: () => _openChat(v.profile),
       ));
     }
@@ -299,7 +273,7 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.only(
-              bottom: safeBottom + (locked ? 170 : 24),
+              bottom: safeBottom + 24,
             ),
             children: [
               Padding(
@@ -337,47 +311,6 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
             ],
           ),
         ),
-        if (locked)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Container(
-              padding: EdgeInsets.fromLTRB(18, 70, 18, safeBottom + 20),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [_bg.withValues(alpha: 0), _bg],
-                  stops: const [0, 0.55],
-                ),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _YellowButton(
-                    icon: Icons.workspace_premium_rounded,
-                    label: AppStrings.t('profile_views_unlock'),
-                    onTap: _unlock,
-                    wide: true,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _trialDays == null
-                        ? AppStrings.t('profile_views_pro')
-                        : AppStrings.t('profile_views_pro_trial',
-                            args: {'days': '$_trialDays'}),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: SC.textPrimary.withValues(alpha: 0.65),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
       ],
     );
   }
@@ -610,7 +543,6 @@ class _VisitorRow extends StatelessWidget {
   const _VisitorRow({
     required this.view,
     required this.now,
-    required this.pro,
     required this.fresh,
     required this.onTap,
     required this.onChat,
@@ -618,7 +550,6 @@ class _VisitorRow extends StatelessWidget {
 
   final ProfileView view;
   final DateTime now;
-  final bool pro;
   final bool fresh;
   final VoidCallback onTap;
   final VoidCallback onChat;
@@ -648,7 +579,8 @@ class _VisitorRow extends StatelessWidget {
     final name = p.displayName.trim().isEmpty ? '—' : p.displayName.trim();
     final label = p.age != null ? '$name, ${p.age}' : name;
     final sub = [
-      if (pro) ...[place, _ago()] else ...[_ago(), place],
+      place,
+      _ago(),
     ].where((s) => s.isNotEmpty).join(' · ');
     final nameStyle = TextStyle(
       color: SC.textPrimary,
@@ -667,7 +599,7 @@ class _VisitorRow extends StatelessWidget {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  VisitorFace(profile: p, size: 50, blurred: !pro),
+                  VisitorFace(profile: p, size: 50, blurred: false),
                   if (country.isNotEmpty)
                     Positioned(
                       right: -4,
@@ -694,42 +626,29 @@ class _VisitorRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (pro)
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: nameStyle,
-                          ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: nameStyle,
                         ),
-                        if (fresh) ...[
-                          const SizedBox(width: 7),
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: SC.light ? SC.accentFg : kViewsYellow,
-                            ),
-                          ),
-                        ],
-                      ],
-                    )
-                  else
-                    // Un faux nom flouté : le vrai n'est jamais dessiné.
-                    ExcludeSemantics(
-                      child: ImageFiltered(
-                        imageFilter: ImageFilter.blur(
-                          sigmaX: 5,
-                          sigmaY: 5,
-                          tileMode: TileMode.decal,
-                        ),
-                        child: Text('Swayco, 00', style: nameStyle),
                       ),
-                    ),
+                      if (fresh) ...[
+                        const SizedBox(width: 7),
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: SC.light ? SC.accentFg : kViewsYellow,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                   const SizedBox(height: 2),
                   Text(
                     sub,
@@ -744,36 +663,31 @@ class _VisitorRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            if (pro)
-              Semantics(
-                button: true,
-                label: AppStrings.t('profile_views_chat'),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onChat,
-                  child: Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
+            Semantics(
+              button: true,
+              label: AppStrings.t('profile_views_chat'),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onChat,
+                child: Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: SC.light
+                        ? const Color(0x1204123A)
+                        : const Color(0x1FFFFFFF),
+                    border: Border.all(
                       color: SC.light
-                          ? const Color(0x1204123A)
-                          : const Color(0x1FFFFFFF),
-                      border: Border.all(
-                        color: SC.light
-                            ? const Color(0x2904123A)
-                            : const Color(0x38FFFFFF),
-                      ),
+                          ? const Color(0x2904123A)
+                          : const Color(0x38FFFFFF),
                     ),
-                    child: Icon(Icons.chat_bubble_rounded,
-                        size: 19, color: SC.textPrimary),
                   ),
+                  child: Icon(Icons.chat_bubble_rounded,
+                      size: 19, color: SC.textPrimary),
                 ),
-              )
-            else
-              Icon(Icons.lock_rounded,
-                  size: 20,
-                  color: SC.textPrimary.withValues(alpha: 0.55)),
+              ),
+            ),
           ],
         ),
       ),
@@ -786,13 +700,11 @@ class _YellowButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
-    this.wide = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  final bool wide;
 
   @override
   Widget build(BuildContext context) {
@@ -801,14 +713,13 @@ class _YellowButton extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: 54,
-        width: wide ? double.infinity : null,
         padding: const EdgeInsets.symmetric(horizontal: 22),
         decoration: BoxDecoration(
           color: kViewsYellow,
           borderRadius: BorderRadius.circular(99),
         ),
         child: Row(
-          mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, size: 20, color: kViewsInk),

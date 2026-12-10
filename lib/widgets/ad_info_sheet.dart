@@ -2,21 +2,13 @@ import 'package:flutter/material.dart';
 import './tap_pad.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../screens/paywall_screen.dart';
 import '../services/app_strings.dart';
-import '../services/revenue_cat.dart';
 import '../theme/swayco_theme.dart';
 import 'popup_kit.dart';
 
 const _kInfoSeenKey = 'ad_info_sheet_seen';
-const _kUpsellAtKey = 'ad_upsell_sheet_at';
-
-/// Minimum gap between two "go Premium" sheets.
-const _kUpsellGap = Duration(hours: 24);
-
-/// Appelée juste après une pub regardée en entier (direction 8c). Logique
-/// inchangée : 1re fois = feuille « comment passer les pubs », ensuite =
-/// feuille Premium, au plus une fois par jour.
+/// Appelée juste après une pub regardée en entier : la première fois, la
+/// feuille « comment passer les pubs ».
 Future<void> showAfterAdSheet(BuildContext context) async {
   final SharedPreferences p;
   try {
@@ -25,23 +17,11 @@ Future<void> showAfterAdSheet(BuildContext context) async {
     return;
   }
   if (!context.mounted) return;
-  if (!(p.getBool(_kInfoSeenKey) ?? false)) {
-    await p.setBool(_kInfoSeenKey, true);
-    if (!context.mounted) return;
-    await _show(context, const _AdInfoSheet());
-    return;
-  }
-  if (RevenueCat.proActive.value) return;
-  final last = DateTime.tryParse(p.getString(_kUpsellAtKey) ?? '');
-  if (last != null && DateTime.now().difference(last) < _kUpsellGap) return;
-  await p.setString(_kUpsellAtKey, DateTime.now().toIso8601String());
+  if (p.getBool(_kInfoSeenKey) ?? false) return;
+  await p.setBool(_kInfoSeenKey, true);
   if (!context.mounted) return;
-  final goPremium = await _show<bool>(context, const _AdUpsellSheet());
-  if (goPremium == true && context.mounted) {
-    await showPaywallSheet(context, source: 'ad_upsell');
-  }
+  await _show(context, const _AdInfoSheet());
 }
-
 Future<T?> _show<T>(BuildContext context, Widget sheet) =>
     showModalBottomSheet<T>(
       context: context,
@@ -161,56 +141,3 @@ class _SkipIcon extends StatelessWidget {
     );
   }
 }
-
-class _AdUpsellSheet extends StatefulWidget {
-  const _AdUpsellSheet();
-
-  @override
-  State<_AdUpsellSheet> createState() => _AdUpsellSheetState();
-}
-
-class _AdUpsellSheetState extends State<_AdUpsellSheet> {
-  String? _price;
-
-  @override
-  void initState() {
-    super.initState();
-    if (RevenueCat.isSupported) {
-      RevenueCat.priceOf(RevenueCat.proPackageId).then((p) {
-        if (mounted) setState(() => _price = p);
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final price = _price;
-    return _SheetShell(
-      title: AppStrings.t('ad_upsell_title'),
-      body: Text.rich(
-        TextSpan(
-          children: [
-            if (price != null)
-              TextSpan(
-                text: '$price${AppStrings.t('paywall_period_month')}\n',
-                style: TextStyle(
-                  color: SC.accentFg,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            TextSpan(text: AppStrings.t('ad_upsell_terms')),
-          ],
-        ),
-        textAlign: TextAlign.center,
-        style: SCText.subtitle.copyWith(
-          fontSize: 14,
-          height: 1.45,
-          color: SC.fg.withValues(alpha: 0.72),
-        ),
-      ),
-      ctaLabel: AppStrings.t('ad_upsell_cta'),
-      onCta: () => Navigator.of(context).pop(true),
-    );
-  }
-}
-

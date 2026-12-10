@@ -27,10 +27,6 @@ import '../services/device_id.dart';
 import '../services/last_interaction.dart';
 import '../services/muted_calls.dart';
 import '../widgets/online_bubbles.dart';
-import '../services/revenue_cat.dart';
-import '../widgets/message_unlock.dart';
-import '../services/rewarded_video.dart';
-import '../services/message_lock.dart';
 import '../services/message_reactions.dart';
 import '../services/friendship_api.dart';
 import '../services/guest_invite_api.dart';
@@ -90,8 +86,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   String _myId = '';
   List<RemoteProfile> _friends = const [];
 
-  /// Les personnes dont la conversation est sous cadenas (voir [MessageLock]).
-  Set<String> _lockedIds = const {};
   /// Peer ids with an accepted friendship — drives "Supprimer le match".
   Set<String> _matchedIds = const {};
   Map<String, ChatMessage> _latestByConv = const {};
@@ -431,13 +425,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         });
         return;
       }
-      // Le cadenas, les demandes spéciales, les groupes et le compte officiel
+      // Les demandes spéciales, les groupes et le compte officiel
       // partent ICI, avec le reste. Ils étaient lus après la vague ci-dessous,
       // l'un derrière l'autre (jusqu'à cinq allers-retours de plus bout à
       // bout) alors qu'aucun n'a besoin de son résultat : la vraie liste —
       // pastilles, cadenas, groupes — arrivait d'autant plus tard. Chacun
       // rattrape ses propres échecs, comme avant.
-      final lockF = _loadLock(id);
       final specialF = SpecialRequest.handled(id);
       final sideF = _loadGroupsAndOfficial(id);
       // Fire every independent request in parallel — previously each
@@ -591,33 +584,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (lb == null) return -1;
           return lb.compareTo(la); // most recent first
         });
-      // Le cadenas : elles m'ont écrit, on n'est pas amis, je n'ai rien écrit.
-      var lockedIds = <String>{};
-      try {
-        // Lu plus haut, en même temps que la liste ([_loadLock]).
-        final read = await lockF;
-        final friendIds = read?.friendIds;
-        if (read != null && friendIds != null) {
-          final lock = read.lock;
-          final matched = {...friendIds, for (final p in matches) p.id};
-          final candidates = <String, String>{
-            for (final p in friends)
-              if (!matched.contains(p.id) &&
-                  !lock.unlocked.contains(p.id) &&
-                  latest[convIdFor(p.id)]?.senderId == p.id)
-                convIdFor(p.id): p.id,
-          };
-          final wrote = await ChatApi.conversationsWrittenBy(
-              id, candidates.keys.toList());
-          lockedIds = {
-            for (final e in candidates.entries)
-              if (!wrote.contains(e.key)) e.value,
-          };
-          if (lockedIds.isNotEmpty) unawaited(RewardedVideo.preload());
-        }
-      } catch (e) {
-        debugPrint('chat list: lock failed: $e');
-      }
       final specialHandled = await specialF;
       // Groupes et compte officiel : lus plus haut, en même temps que la liste
       // ([_loadGroupsAndOfficial]).
@@ -654,7 +620,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _specialHandled = specialHandled;
         _myId = id;
         _friends = friends;
-        _lockedIds = lockedIds;
         _activityById = {
           for (final p in friends)
             if (lastTouch(p.id) != null) p.id: lastTouch(p.id)!,
@@ -673,7 +638,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // dans initState) : purement visuel, jamais la source de vérité — ce
       // _reload() reste inchangé, il tourne et remplace ce cache à chaque fois.
       unawaited(ChatListCache.save(id, friends, latest));
-      unawaited(_prewarmThreads(id, friends, lockedIds, latest));
+      unawaited(_prewarmThreads(id, friends, latest));
       // Les signes 👋 arrivent APRÈS la liste, exprès : ce sont deux requêtes
       // de plus, et une liste qui attend après elles s'afficherait plus tard
       // pour tout le monde, y compris ceux à qui personne n'a fait signe.
@@ -690,24 +655,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         }
         _loading = false;
       });
-    }
-  }
-
-  /// Le cadenas des messages : ce que j'ai le droit de lire, et mes amis (lus
-  /// avec une lecture qui sait dire l'échec — une liste d'amis ratée se lirait
-  /// « aucun ami », et tout se verrouillerait). Null si la lecture échoue : on
-  /// ne verrouille alors rien.
-  Future<({MessageLock lock, Set<String>? friendIds})?> _loadLock(
-    String id,
-  ) async {
-    try {
-      final lock = await MessageLock.load(id);
-      final friendIds =
-          lock.opensAll ? null : await FriendshipApi.fetchMatchIds(id);
-      return (lock: lock, friendIds: friendIds);
-    } catch (e) {
-      debugPrint('chat list: lock failed: $e');
-      return null;
     }
   }
 
@@ -844,7 +791,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _prewarmThreads(
     String myId,
     List<RemoteProfile> friends,
-    Set<String> lockedIds,
     Map<String, ChatMessage> latest,
   ) async {
     if (myId.isEmpty || !isSupabaseReady) return;
@@ -852,7 +798,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     var seen = 0;
     for (final p in friends) {
       if (seen >= _kPrewarm) break;
-      if (lockedIds.contains(p.id)) continue;
       final ids = [myId, p.id]..sort();
       final conv = 'dm-${ids[0]}-${ids[1]}';
       // Personne n'a encore écrit : rien à préparer.
@@ -928,10 +873,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// Le « + » jaune : « Nouveau groupe », puis on ouvre le groupe créé.
   Future<void> _openNewGroup() async {
     HapticFeedback.lightImpact();
-    final gid = await showNewGroupSheet(context, friends: [
-      for (final p in _friends)
-        if (!_isLocked(p)) p,
-    ]);
+    final gid = await showNewGroupSheet(context, friends: [..._friends]);
     if (gid == null || gid.isEmpty || !mounted) return;
     if (!mounted) return;
     // On relit le groupe qu'on vient de créer (la liste, elle, n'est pas encore
@@ -1100,7 +1042,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ? peer.avatarUrl
           : peer.fallbackPhotoUrl,
       size: 44,
-      popular: peer.isPro || peer.isPlus,
     );
     await Navigator.of(context).push<void>(
       chatThreadRoute(
@@ -1645,12 +1586,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       // rangée « Friends » ci-dessous.)
                       // « Friends » : les amis en ligne, en bulles (appui long = menu).
                       OnlineBubblesRow(
-                        // Pas de visage en bulle pour une conversation
-                        // sous cadenas.
-                        friends: [
-                          for (final p in _friends)
-                            if (!_isLocked(p)) p,
-                        ],
+                        friends: _friends,
                         lastTalk: {
                           for (final p in _friends)
                             if (_latestByConv[_conversationIdFor(p.id)] != null)
@@ -1753,13 +1689,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                 unreadCount: _unreadCountFor(p),
                                 reaction: _reactionByConv[
                                     _conversationIdFor(p.id)],
-                                locked: _isLocked(p),
-                                onTap: () => _isLocked(p)
-                                    ? _unlock(p)
-                                    : _openThread(p),
-                                onViewProfile: () => _isLocked(p)
-                                    ? _unlock(p)
-                                    : _viewProfile(p),
+                                onTap: () => _openThread(p),
+                                onViewProfile: () => _viewProfile(p),
                                 isMatched: _matchedIds.contains(p.id),
                                 onUnmatch: () => _unmatchPeer(p),
                                 onBlock: () => _blockPeer(p),
@@ -1790,32 +1721,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
-  bool _isLocked(RemoteProfile p) =>
-      !RevenueCat.proActive.value && _lockedIds.contains(p.id);
-
-  /// La feuille Pro / vidéo ; la conversation s'ouvre dès qu'elle est libre.
-  Future<void> _unlock(RemoteProfile p) => showMessageUnlockSheet(
-        context,
-        myId: _myId,
-        peerId: p.id,
-        senders: [
-          for (final f in _friends)
-            if (f.id == p.id) f,
-          for (final f in _friends)
-            if (f.id != p.id && _lockedIds.contains(f.id)) f,
-        ],
-        onUnlocked: () {
-          if (!mounted) return;
-          setState(() => _lockedIds = {..._lockedIds}..remove(p.id));
-          unawaited(_openThread(p));
-        },
-      );
-
   /// Message special recu, pas encore accepte ni refuse, hors match : la
   /// conversation va dans la section « Message special ».
   bool _isSpecialPending(RemoteProfile p) {
-    // Sous cadenas : une ligne floutée comme les autres.
-    if (_isLocked(p)) return false;
     final last = _latestByConv[_conversationIdFor(p.id)];
     return last != null &&
         last.isSpecial &&
@@ -1947,7 +1855,6 @@ class _SpecialChatRow extends StatelessWidget {
                           avatarUrl: profile.avatarUrl,
                           fallbackUrl: profile.fallbackPhotoUrl,
                           size: 50,
-                          popular: profile.isPro || profile.isPlus,
                           // Le drapeau du pays, à la place de la pastille.
                           flagIso: profileFlagIso(
                             country: profile.country,
@@ -2095,11 +2002,8 @@ class _FriendChatRow extends StatelessWidget {
     required this.canWave,
     required this.waving,
     this.wavedMeAt,
-    this.locked = false,
   });
 
-  /// Sous cadenas : photo, prénom et message floutés, cadenas jaune à droite.
-  final bool locked;
   final RemoteProfile profile;
   final ChatMessage? lastMessage;
   final bool isMine;
@@ -2281,7 +2185,7 @@ class _FriendChatRow extends StatelessWidget {
           fontWeight: FontWeight.w600,
         ),
       ));
-    } else if (reaction != null && !locked) {
+    } else if (reaction != null) {
       subtitleParts.add(TextSpan(
         text: AppStrings.t('chat_row_reacted', args: {
           'name': name.split(' ').first,
@@ -2341,32 +2245,18 @@ class _FriendChatRow extends StatelessWidget {
                   : lastMessage!.body,
         ));
       }
-      // Sous cadenas, l'heure passe à droite, au-dessus du cadenas.
-      if (!locked) {
-        dateSuffix = ' · ${_formatTime(lastMessage!.createdAt)}';
-      }
+      dateSuffix = ' · ${_formatTime(lastMessage!.createdAt)}';
     } else {
       // Jamais un mot échangé : on le dit, au lieu d'inviter à toucher — la
       // ligne entière est déjà la touche.
       subtitleParts.add(TextSpan(text: AppStrings.t('chat_tap_to_chat')));
     }
 
-    Widget veiled(Widget child) => locked
-        ? ExcludeSemantics(
-            child: ImageFiltered(
-              imageFilter: ImageFilter.blur(
-                  sigmaX: 6, sigmaY: 6, tileMode: TileMode.decal),
-              child: child,
-            ),
-          )
-        : child;
-
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        // Le menu nomme la personne : sous cadenas, il propose d'ouvrir.
-        onLongPress: locked ? onTap : () => _showRowActions(context),
+        onLongPress: () => _showRowActions(context),
         child: Container(
         // Non lu : un voile cyan qui s'éteint vers la droite. Il remplace le
         // aplat uniforme — la ligne se signale du coin de l'œil, sans devenir
@@ -2390,7 +2280,7 @@ class _FriendChatRow extends StatelessWidget {
             GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onViewProfile,
-              child: veiled(Stack(
+              child: Stack(
                 // La pastille déborde de 3 px en bas à droite.
                 clipBehavior: Clip.none,
                 children: [
@@ -2399,7 +2289,6 @@ class _FriendChatRow extends StatelessWidget {
                     avatarUrl: profile.avatarUrl,
                     fallbackUrl: profile.fallbackPhotoUrl,
                     size: 52,
-                    popular: profile.isPro || profile.isPlus,
                     flagIso: profileFlagIso(
                       country: profile.country,
                       language: profile.language,
@@ -2420,11 +2309,11 @@ class _FriendChatRow extends StatelessWidget {
                       ),
                     ),
                 ],
-              )),
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(
-              child: veiled(Column(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -2489,7 +2378,7 @@ class _FriendChatRow extends StatelessWidget {
                     ],
                   ),
                 ],
-              )),
+              ),
             ),
             const SizedBox(width: 12),
             // La colonne de droite : l'heure, puis le compte non-lu OU la
@@ -2503,24 +2392,7 @@ class _FriendChatRow extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                if (locked) ...[
-                  if (lastMessage != null)
-                    Text(
-                      _formatTime(lastMessage!.createdAt),
-                      style: TextStyle(color: SC.textMuted, fontSize: 12),
-                    ),
-                  const SizedBox(height: 6),
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: const BoxDecoration(
-                      color: SC.accent,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.lock_rounded,
-                        size: 15, color: SC.onAccent),
-                  ),
-                ] else if (unreadCount > 0)
+                if (unreadCount > 0)
                   _UnreadBadge(count: unreadCount)
                 else if (unread)
                   Container(
@@ -2613,7 +2485,6 @@ class _SearchResultRow extends StatelessWidget {
               avatarUrl: profile.avatarUrl,
               fallbackUrl: profile.fallbackPhotoUrl,
               size: 46,
-              popular: profile.isPro || profile.isPlus,
               flagIso: profileFlagIso(
                 country: profile.country,
                 language: profile.language,

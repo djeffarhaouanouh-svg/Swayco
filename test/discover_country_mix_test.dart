@@ -102,11 +102,6 @@ void main() {
     expect(mix(japan, recent: recent).first.id, 'ligne');
   });
 
-  test('un profil boosté reste tout en haut', () {
-    final deck = mix([...japan, _p('boost', 'm', 'Japon', boosted: true)]);
-    expect(deck.first.id, 'boost');
-  });
-
   group('comptes inactifs', () {
     final withDormant = [
       _p('partie', 'f', 'Japon', seen: const Duration(days: 60)),

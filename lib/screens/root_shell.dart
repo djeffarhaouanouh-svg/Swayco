@@ -123,26 +123,21 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
       if (peer == null || busy()) return;
       final overlay = rootNavigatorKey.currentState?.overlay;
       if (overlay == null || !mounted) return;
-      // Sous cadenas : toucher mène à la liste Messages, pas à la personne.
-      final from = s.locked ? '' : s.peerId;
+      final from = s.peerId;
       // Sans pays, ou « réduire les animations » : la bannière à la place.
       if (countryIso2For(peer.country).isEmpty ||
           MediaQuery.disableAnimationsOf(context)) {
         MessageBanner.offer(MessageBannerIntent(
           conversationId: s.conversationId,
           peerId: from,
-          senderName: s.locked
-              ? AppStrings.t('msg_lock_push_title')
-              : peer.displayName.trim(),
-          preview: AppStrings.t(
-              s.locked ? 'msg_lock_push_body' : 'banner_sent'),
+          senderName: peer.displayName.trim(),
+          preview: AppStrings.t('banner_sent'),
         ));
         return;
       }
       MessageStamp.show(
         overlay,
         peer: peer,
-        anonymous: s.locked,
         conversationId: s.conversationId,
         onOpen: () => NotificationRouter.submit({
           'type': 'message',

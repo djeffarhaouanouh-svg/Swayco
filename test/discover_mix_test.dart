@@ -148,30 +148,6 @@ void main() {
     }
   });
 
-  test('nouveau ou populaire en haut, boost avant tout', () {
-    final pool = [
-      ...lot(4),
-      (_p('new', 'f', 'Espagne', newcomer: true), -1.0),
-    ];
-    expect(mix(pool).first.id, 'new');
-    expect(
-      mix([...pool, (_p('boost', 'f', 'Brésil', boosted: true), -9.0)])
-          .first
-          .id,
-      'boost',
-    );
-  });
-
-  test('pays rêvé et populaire à la fois : plus souvent en haut', () {
-    final pool = [
-      ...lot(10),
-      (_p('ailleurs', 'f', 'Espagne', popular: true), 0.0),
-      (_p('reve', 'f', 'Japon', popular: true), 0.0),
-    ];
-    expect(seenIn(pool, 'reve', head: 1),
-        greaterThan(seenIn(pool, 'ailleurs', head: 1)));
-  });
-
   test('en ligne : plus de chances, dans la même catégorie', () {
     // a5 : Japon (5 % 5 == 0), femme.
     expect(seenIn(lot(5), 'a5', online: {'a5'}),
@@ -282,15 +258,6 @@ void main() {
             0.0),
       ];
       expect(seenIn(pool, 'discrete'), greaterThan(150));
-    });
-
-    test('un profil boosté inactif reste en haut : le boost est payé', () {
-      final pool = [
-        ...lot(3),
-        (_p('boost', 'f', 'Brésil',
-            ai: false, never: true, boosted: true), 0.0),
-      ];
-      expect(mix(pool).first.id, 'boost');
     });
 
     test('que des inactifs : le fil se remplit quand même, sans doublon', () {

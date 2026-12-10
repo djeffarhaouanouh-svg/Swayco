@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
-import '../widgets/sparkles.dart';
 import '../widgets/failure_sheet.dart';
 import '../widgets/tap_pad.dart';
 import 'package:flutter/services.dart';
@@ -65,8 +64,6 @@ import '../widgets/swayco_animations.dart';
 import '../widgets/swayco_dialog.dart';
 import '../widgets/swayco_popups_extra.dart';
 import '../widgets/wheel_picker_sheet.dart';
-import '../widgets/boost_button.dart';
-import '../widgets/pro_banner.dart';
 import 'chat_thread_screen.dart';
 import 'photo_crop_screen.dart';
 // L'aperÃ§u "ma carte" vit dans le Discover : il rÃ©utilise le widget de carte
@@ -298,21 +295,6 @@ class _ProfileScreenState extends State<ProfileScreen>
       _relationReady = true;
       _loading = false;
     });
-  }
-
-  /// The backend credits a Boost from the RevenueCat webhook, a few seconds
-  /// after the store sheet closes: poll my row until boosted_until shows up.
-  Future<void> _awaitBoostCredit() async {
-    for (var i = 0; i < 10; i++) {
-      await Future<void>.delayed(const Duration(seconds: 2));
-      if (!mounted) return;
-      final me = await ProfileApi.fetchById(_deviceId);
-      if (!mounted) return;
-      if (me != null && me.isBoosted) {
-        setState(() => _remote = me);
-        return;
-      }
-    }
   }
 
   Future<void> _unmatchPeer() async {
@@ -1256,7 +1238,6 @@ class _ProfileScreenState extends State<ProfileScreen>
     final name = _displayName.isEmpty
         ? AppStrings.t('profile_anonymous')
         : _displayName;
-    final popular = (remote?.isPro ?? false) || (remote?.isPlus ?? false);
     final passport = (_hasFacts(remote) ||
             (remote?.interests.isNotEmpty ?? false))
         ? remote
@@ -1270,14 +1251,6 @@ class _ProfileScreenState extends State<ProfileScreen>
             ? avatar
             : (photos.isNotEmpty ? photos.first : ''),
         online: _peerOnline,
-        badge: popular
-            ? _PopularPill(
-                onAvatar: true,
-                message: AppStrings.t('profile_popular_body', args: {
-                  'name': name.split(RegExp(r'\s+')).first,
-                }),
-              )
-            : null,
         back: back,
         menu: widget.preview ? const SizedBox.shrink() : _moreMenu(),
         children: [
@@ -1362,7 +1335,6 @@ class _ProfileScreenState extends State<ProfileScreen>
     final name = _displayName.isEmpty
         ? AppStrings.t('profile_anonymous')
         : _displayName;
-    final popular = (remote?.isPro ?? false) || (remote?.isPlus ?? false);
     Widget section(Widget child, {double top = 24}) => Padding(
           padding: EdgeInsets.fromLTRB(18, top, 18, 0),
           child: child,
@@ -1389,7 +1361,6 @@ class _ProfileScreenState extends State<ProfileScreen>
             color: SC.textPrimary.withValues(alpha: 0.75),
           ),
         ),
-        badge: popular ? const _PopularPill(onAvatar: true) : null,
         cornerBadge: const _CameraBadge(),
         onAvatarCornerTap: _openEditAccountSheet,
         back: _GlassCircle(
@@ -1410,15 +1381,6 @@ class _ProfileScreenState extends State<ProfileScreen>
           ],
         ),
         children: [
-          // « Booster mon profil » en tête du panneau : ouvre le paywall Boost.
-          section(
-            BoostButton(
-              boostedUntil: remote?.boostedUntil,
-              onPurchased: _awaitBoostCredit,
-              hero: true,
-            ),
-            top: 0,
-          ),
           section(
             ProfileViewsCard(
               onOpen: () => Navigator.of(context).push<void>(
@@ -1486,12 +1448,6 @@ class _ProfileScreenState extends State<ProfileScreen>
             ),
             top: 12,
           ),
-          ValueListenableBuilder<bool>(
-            valueListenable: RevenueCat.proActive,
-            builder: (_, pro, _) => pro
-                ? const SizedBox.shrink()
-                : section(const ProBanner()),
-          ),
           section(_ProfileSectionHeader(AppStrings.t('contact_title'))),
           section(const _ContactCard(), top: 12),
         ],
@@ -1515,88 +1471,6 @@ class _ProfileScreenState extends State<ProfileScreen>
 
 /// Rond de 44 en verre (blanc 13 %, bord blanc 30 % de 1,2 px, flou 20) — les
 /// boutons posés sur la couverture.
-/// « POPULAIRE » : pastille jaune posée à côté de la flèche retour d'un profil.
-class _PopularPill extends StatelessWidget {
-  const _PopularPill({this.message = '', this.onAvatar = false});
-
-  /// Posé au bas de la photo de profil : plus petit, sans cerné du fond de la page.
-  final bool onAvatar;
-
-  /// Le petit texte qui s'affiche quand on reste appuyé sur le badge.
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    if (message.isEmpty) return _pill();
-    return Tooltip(
-      message: message,
-      triggerMode: TooltipTriggerMode.longPress,
-      showDuration: const Duration(seconds: 4),
-      preferBelow: true,
-      margin: const EdgeInsets.symmetric(horizontal: 24),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      // Sombre : bulle blanche. Clair : l'ancienne bulle sombre, inchangée.
-      decoration: SC.light
-          ? BoxDecoration(
-              color: const Color(0xF2161A2C),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-            )
-          : BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: const [
-                BoxShadow(color: Color(0x40000000), blurRadius: 12),
-              ],
-            ),
-      textStyle: TextStyle(
-        color: SC.light ? Colors.white : const Color(0xFF04123A),
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        height: 1.4,
-      ),
-      child: _pill(),
-    );
-  }
-
-  Widget _pill() {
-    // Les mêmes étincelles que le Boost et que « POPULAIRE » sur Discover.
-    return Sparkles(
-      color: Colors.white,
-      count: 5,
-      child: _pillBody(),
-    );
-  }
-
-  Widget _pillBody() {
-    return Container(
-      padding: onAvatar
-          ? const EdgeInsets.symmetric(horizontal: 11, vertical: 4)
-          : const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF4FF1F),
-        borderRadius: BorderRadius.circular(999),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFF4FF1F).withValues(alpha: 0.65),
-            blurRadius: 16,
-          ),
-        ],
-      ),
-      child: Text(
-        AppStrings.t('paywall_popular').toUpperCase(),
-        maxLines: 1,
-        style: TextStyle(
-          color: const Color(0xFF04123A),
-          fontSize: onAvatar ? 11 : 13,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.5,
-        ),
-      ),
-    );
-  }
-}
-
 class _GlassCircle extends StatelessWidget {
   const _GlassCircle({required this.icon, this.onTap, this.tooltip});
 

@@ -45,7 +45,6 @@ abstract final class MessageStamp {
     required RemoteProfile peer,
     required String conversationId,
     required VoidCallback onOpen,
-    bool anonymous = false,
   }) {
     dismiss();
 
@@ -71,7 +70,6 @@ abstract final class MessageStamp {
       builder: (_) => MessageStampView(
         key: key,
         peer: peer,
-        anonymous: anonymous,
         onOpen: () {
           dismiss();
           onOpen();
@@ -112,13 +110,9 @@ class MessageStampView extends StatefulWidget {
     required this.peer,
     required this.onOpen,
     required this.onClose,
-    this.anonymous = false,
   });
 
   final RemoteProfile peer;
-
-  /// Premier message sous cadenas : le pays seulement, ni prénom ni photo.
-  final bool anonymous;
   final VoidCallback onOpen;
   final VoidCallback onClose;
 
@@ -387,10 +381,9 @@ class _MessageStampViewState extends State<MessageStampView>
                       color: Color(0xFF0E0E0E),
                     ),
                     child: ProfileAvatar(
-                      displayName: widget.anonymous ? '?' : p.displayName,
-                      avatarUrl: widget.anonymous ? null : p.avatarUrl,
-                      fallbackUrl:
-                          widget.anonymous ? null : p.fallbackPhotoUrl,
+                      displayName: p.displayName,
+                      avatarUrl: p.avatarUrl,
+                      fallbackUrl: p.fallbackPhotoUrl,
                       size: 78,
                     ),
                   ),
@@ -475,9 +468,7 @@ class _MessageStampViewState extends State<MessageStampView>
               ),
               const SizedBox(height: 8),
               Text(
-                widget.anonymous
-                    ? AppStrings.t('msg_lock_push_body')
-                    : AppStrings.t('stamp_line', args: {'name': first}),
+                AppStrings.t('stamp_line', args: {'name': first}),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: Color(0xCCF5F7FF),

@@ -20,7 +20,6 @@ import 'package:livekit_translate/screens/chat_screen.dart';
 import 'package:livekit_translate/screens/discover_screen.dart';
 import 'package:livekit_translate/screens/friend_requests_screen.dart';
 import 'package:livekit_translate/screens/login_screen.dart';
-import 'package:livekit_translate/screens/paywall_screen.dart';
 import 'package:livekit_translate/screens/profile_screen.dart';
 import 'package:livekit_translate/screens/root_shell.dart';
 import 'package:livekit_translate/screens/settings_screen.dart';
@@ -36,7 +35,7 @@ const _password = String.fromEnvironment('TEST_PASSWORD');
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('logs in, every tab + Settings + Paywall render', (tester) async {
+  testWidgets('logs in, every tab + Settings render', (tester) async {
     if (_email.isEmpty || _password.isEmpty) {
       markTestSkipped(
           'Set --dart-define=TEST_EMAIL=... and TEST_PASSWORD=... to run the '
@@ -79,7 +78,7 @@ void main() {
 
     // --- Settings screen renders ---------------------------------------------
     // Push it through the app's real root navigator (same key the app uses),
-    // then pop back so the Paywall opens over the shell, not over Settings.
+    // then pop back to the shell.
     rootNavigatorKey.currentState!.push(
       MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
     );
@@ -88,14 +87,6 @@ void main() {
     expect(settingsOk, isTrue, reason: 'SettingsScreen never rendered.');
     rootNavigatorKey.currentState!.pop();
     await tester.pump(const Duration(milliseconds: 300));
-
-    // --- Paywall sheet renders -----------------------------------------------
-    // showPaywallSheet shows a modal bottom sheet; assert its headline appears.
-    showPaywallSheet(rootNavigatorKey.currentContext!);
-    final paywallOk = await pumpUntilFound(
-        tester, find.text(AppStrings.t('paywall_headline')),
-        tries: 50);
-    expect(paywallOk, isTrue, reason: 'Paywall sheet never rendered.');
 
     // --- No framework error anywhere in the flow ------------------------------
     expect(errors, isEmpty,

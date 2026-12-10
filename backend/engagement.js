@@ -8,7 +8,6 @@
 //   pending_requests  des demandes d'ami attendent depuis 24 h
 //   say_hello         amis depuis 24 h, aucun message echange
 //   unread_message    un message recu il y a 24 h n'a pas ete ouvert
-//   boost_ending      le Boost se termine dans ~1 h
 //   profile_views     nouvelles visites du profil, pour qui l'a demande (une
 //                     fois par jour au plus, migration 0100)
 //   weekly_recap      le dimanche soir : amis, pays, demandes de la semaine
@@ -97,20 +96,6 @@ const T = {
     zh: ['{name} 给你发了消息', '你还没有回复。'],
     ja: ['{name}さんからメッセージ', 'まだ返信していません。'],
     ko: ['{name}님이 메시지를 보냈어요', '아직 답장하지 않았어요.'],
-  },
-  boost_ending: {
-    fr: ['Ton Boost se termine bientôt', "Plus qu'environ 1 h en tête de la liste."],
-    en: ['Your Boost ends soon', 'About 1 hour left at the top of the list.'],
-    es: ['Tu Boost termina pronto', 'Queda aproximadamente 1 h al principio de la lista.'],
-    de: ['Dein Boost endet bald', 'Noch etwa 1 Std. an der Spitze der Liste.'],
-    it: ['Il tuo Boost sta per finire', 'Manca circa 1 ora in cima alla lista.'],
-    pt: ['O teu Boost termina em breve', 'Falta cerca de 1 h no topo da lista.'],
-    nl: ['Je Boost eindigt binnenkort', 'Nog ongeveer 1 uur bovenaan de lijst.'],
-    ar: ['ينتهي البوست قريبًا', 'تبقّت حوالي ساعة في أعلى القائمة.'],
-    ru: ['Твой буст скоро закончится', 'Осталось около 1 ч в начале списка.'],
-    zh: ['你的加速即将结束', '在列表顶部还剩约 1 小时。'],
-    ja: ['ブーストがまもなく終了', 'リストの先頭に表示されるのはあと約1時間です。'],
-    ko: ['부스트가 곧 끝나요', '목록 맨 위에 약 1시간 남았어요.'],
   },
   profile_views: {
     fr: ['Vues du profil', 'Nouvelles visites : {n}'],
@@ -410,30 +395,6 @@ async function unreadMessages(ctx) {
   return sent;
 }
 
-async function boostEnding(ctx) {
-  const { sb } = ctx;
-  const from = new Date(Date.now() + 50 * 60 * 1000).toISOString();
-  const to = new Date(Date.now() + 75 * 60 * 1000).toISOString();
-  const { data: rows } = await sb
-    .from('profiles')
-    .select('id, language, country, boosted_until')
-    .gte('boosted_until', from)
-    .lt('boosted_until', to)
-    .limit(500);
-  let sent = 0;
-  for (const p of rows || []) {
-    const [title, body] = pick('boost_ending', p.language);
-    const ok = await deliver(ctx, p.id, p, 'boost_ending', p.boosted_until, {
-      title,
-      body,
-      type: 'boost_ending',
-      data: {},
-    });
-    if (ok) sent += 1;
-  }
-  return sent;
-}
-
 /**
  * « Nouvelles visites » : seulement pour qui a allume le reglage (et garde son
  * historique). Rien si une notification de ce genre est partie dans les 24 h ;
@@ -628,7 +589,6 @@ async function runOnce(ctx) {
     disabledLogged = false;
     const out = {};
     for (const [name, fn] of Object.entries({
-      boost_ending: boostEnding,
       pending_requests: pendingRequests,
       say_hello: sayHello,
       unread_message: unreadMessages,

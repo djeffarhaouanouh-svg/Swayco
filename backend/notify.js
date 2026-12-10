@@ -250,8 +250,7 @@ function withActorFlag(payload, flag) {
   return { ...payload, body: `${payload.body || ''} ${flag}`.trim() };
 }
 
-// Notifications qui ne disent pas qui : un like, et un message sous cadenas
-// (voir MessageLock dans l'app). « Une Française vous a liké 🇫🇷 ».
+// Notification qui ne dit pas qui : un like. « Une Française vous a liké 🇫🇷 ».
 const ANON_TITLE = {
   like: {
     fr: 'Nouveau like ❤️',
@@ -421,43 +420,6 @@ async function anonymousLike(sb, recipientUid, payload) {
   }
 }
 
-/**
- * Quelqu'un qui n'est pas son ami écrit à un homme sans Pro qui ne lui a jamais
- * écrit : la notification ne dit ni qui ni quoi. Au moindre doute (lecture
- * ratée), elle part telle quelle.
- */
-async function lockedMessage(sb, recipientUid, payload) {
-  if (payload.type !== 'message') return payload;
-  const sender = actorIdFromPayload(payload);
-  const isUuid = (s) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(String(s));
-  if (!isUuid(sender) || !isUuid(recipientUid) || sender === recipientUid) return payload;
-  try {
-    const { data: me, error } = await sb
-      .from('profiles')
-      .select('gender, is_pro, subscription_tier, language')
-      .eq('id', recipientUid)
-      .maybeSingle();
-    if (error || !me) return payload;
-    if (me.gender === 'f' || me.is_pro === true) return payload;
-    if (me.subscription_tier && me.subscription_tier !== 'free') return payload;
-    const conv = 'dm-' + [recipientUid, sender].sort().join('-');
-    if (String((payload.data || {}).conversationId || conv) !== conv) return payload;
-    const wrote = await sb.from('messages').select('id')
-      .eq('conversation_id', conv).eq('sender', recipientUid).limit(1);
-    if (wrote.error || (wrote.data || []).length > 0) return payload;
-    const friends = await sb.from('friendships').select('id')
-      .eq('status', 'accepted')
-      .or(`and(requester.eq.${sender},addressee.eq.${recipientUid}),` +
-          `and(requester.eq.${recipientUid},addressee.eq.${sender})`)
-      .limit(1);
-    if (friends.error || (friends.data || []).length > 0) return payload;
-    const lang = String(me.language || '').slice(0, 2).toLowerCase();
-    return await anonymise(sb, payload, 'message', lang);
-  } catch (_) {
-    return payload;
-  }
-}
-
 async function notifyUser(recipientUid, payload) {
   const out = { ok: 0, failed: 0, results: [] };
   const sb = supabase();
@@ -514,7 +476,6 @@ async function notifyUser(recipientUid, payload) {
 
   const wp = webPush();
   const fcm = firebaseMessaging();
-  payload = await lockedMessage(sb, recipientUid, payload);
   payload = await anonymousLike(sb, recipientUid, payload);
   const imageUrl = await resolveActorImage(sb, payload);
   const flag = await resolveActorFlag(sb, payload, recipientUid);

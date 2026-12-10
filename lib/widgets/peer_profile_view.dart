@@ -466,8 +466,6 @@ class _PeerProfileViewState extends State<PeerProfileView>
                 diameter: photo,
                 border: 3 - eb,
                 // Le jaune, c'est le signe des comptes Pro / Plus.
-                popular: (widget.profile?.isPro ?? false) ||
-                    (widget.profile?.isPlus ?? false),
                 // La bulle drapeau, comme sur les photos de la page Messages
                 // (sur mon profil, le coin est à l'appareil photo).
                 flagIso: widget.cornerBadge != null || widget.profile == null
@@ -694,7 +692,6 @@ class _Avatar extends StatelessWidget {
     required this.border,
     required this.badge,
     required this.badgeOpacity,
-    this.popular = false,
     this.flagIso = '',
     this.cornerBadge,
     this.onCornerTap,
@@ -708,9 +705,6 @@ class _Avatar extends StatelessWidget {
   final double border;
   final Widget? badge;
   final double badgeOpacity;
-
-  /// Pro / Plus : le contour jaune. Les autres : aucun contour.
-  final bool popular;
 
   /// Code du pays pour la bulle drapeau ; vide = pas de bulle.
   final String flagIso;
@@ -735,9 +729,6 @@ class _Avatar extends StatelessWidget {
             ),
             foregroundDecoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: popular
-                  ? Border.all(color: _kYellow, width: border)
-                  : null,
             ),
             child: ClipOval(
               child: url.isEmpty
@@ -754,7 +745,7 @@ class _Avatar extends StatelessWidget {
             ),
           ),
         ),
-        // En bas à droite ; en haut à droite quand « Populaire » occupe le bas.
+        // En bas à droite ; en haut à droite quand le badge occupe le bas.
         if (cornerBadge != null && badgeOpacity > 0)
           Positioned(
             right: -2,
@@ -782,7 +773,7 @@ class _Avatar extends StatelessWidget {
         if (flagIso.isNotEmpty)
           Positioned(
             right: -3,
-            // Au-dessus de « Populaire » quand la pastille occupe le bas.
+            // Au-dessus du badge quand il occupe le bas.
             bottom: badge == null ? -3 : diameter * 0.17,
             child: Container(
               key: const ValueKey('peer-flag'),
@@ -790,7 +781,7 @@ class _Avatar extends StatelessWidget {
               height: (diameter * 0.3).clamp(18.0, 40.0),
               padding: const EdgeInsets.all(2),
               decoration: BoxDecoration(
-                color: popular ? SC.bg : Colors.white,
+                color: Colors.white,
                 shape: BoxShape.circle,
               ),
               child: ClipOval(

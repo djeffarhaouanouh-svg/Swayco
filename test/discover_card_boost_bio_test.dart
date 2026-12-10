@@ -115,27 +115,6 @@ void main() {
     expect(link.right, lessThanOrEqualTo(phrase.right + 1));
   });
 
-  testWidgets('Boost actif : la pastille, loin du nom', (tester) async {
-    await pump(
-      tester,
-      person(
-        bio: 'Salut ' * 60,
-        boostedUntil: DateTime.now().add(const Duration(hours: 1)),
-      ),
-    );
-    expect(find.text('Boost'), findsOneWidget);
-    expect(tester.getRect(find.text('Nom0')).top,
-        greaterThan(tester.getRect(find.text('Boost')).bottom));
-  });
-
-  testWidgets('Boost terminé : pas de pastille', (tester) async {
-    await pump(
-      tester,
-      person(boostedUntil: DateTime.now().subtract(const Duration(hours: 1))),
-    );
-    expect(find.text('Boost'), findsNothing);
-  });
-
   testWidgets('une seule photo : toucher un bord ouvre le profil',
       (tester) async {
     await pump(tester, person());

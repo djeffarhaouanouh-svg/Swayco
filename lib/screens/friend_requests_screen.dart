@@ -24,7 +24,6 @@ import '../widgets/glass_nav_bar.dart';
 import '../widgets/load_failed_view.dart';
 import '../widgets/nav_auto_hide.dart';
 import '../widgets/page_loader.dart';
-import 'paywall_screen.dart' show showBoostPaywall;
 import 'profile_screen.dart';
 import '../services/friendly_error.dart';
 
@@ -56,8 +55,6 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
   /// Pourquoi la liste est vide (page Likes, 3 états vides).
   LikesEmptyKind _emptyKind = LikesEmptyKind.never;
 
-  /// Mon profil est déjà boosté : l'état « calme aujourd'hui » n'en propose pas.
-  bool _boosted = false;
   RealtimeChannel? _channel;
   // Likes + photo-reactions have no realtime subscription (only friendships
   // do), so while the user sits on this tab we poll to pull fresh ones in.
@@ -159,7 +156,6 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
       final friendships = await FriendshipApi.fetchActivity(_myId);
       // Liste vide : pourquoi ? Rien n'est lu quand il y a des demandes.
       var emptyKind = _emptyKind;
-      var boosted = _boosted;
       if (friendships.isEmpty) {
         final stamps = await FriendshipApi.fetchIncomingStamps(_myId);
         // Lecture ratée : on garde l'écran affiché, on ne devine pas.
@@ -172,17 +168,11 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
             now: DateTime.now(),
           );
         }
-        if (stamps.ok && emptyKind == LikesEmptyKind.quietToday) {
-          try {
-            boosted = (await ProfileApi.fetchById(_myId))?.isBoosted ?? false;
-          } catch (_) {}
-        }
       }
       if (!mounted) return;
       setState(() {
         _items = friendships;
         _emptyKind = emptyKind;
-        _boosted = boosted;
         _loading = false;
         // Une lecture réussie efface l'échec d'avant. Il n'était jamais levé :
         // un seul accroc réseau pendant une relecture en arrière-plan laissait
@@ -267,24 +257,6 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
       FriendRequestUnread.recount();
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(friendlyError(e))));
-    }
-  }
-
-  /// Après l'achat d'un boost, le webhook le crédite quelques secondes plus tard :
-  /// on relit mon profil jusqu'à ce qu'il soit boosté (même principe que l'écran
-  /// profil), pour que « calme aujourd'hui » cesse de le proposer.
-  Future<void> _awaitBoostCredit() async {
-    for (var i = 0; i < 10; i++) {
-      await Future<void>.delayed(const Duration(seconds: 2));
-      if (!mounted) return;
-      try {
-        final me = await ProfileApi.fetchById(_myId);
-        if (!mounted) return;
-        if (me != null && me.isBoosted) {
-          setState(() => _boosted = true);
-          return;
-        }
-      } catch (_) {}
     }
   }
 
@@ -379,13 +351,8 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
               padding: const EdgeInsets.only(top: 40, bottom: 80),
               child: _NoRequestsEmpty(
                 kind: _emptyKind,
-                boosted: _boosted,
                 onDiscover: () => NavTab.select(NavTab.discover),
                 onProfile: () => NavTab.select(NavTab.profile),
-                onBoost: () => showBoostPaywall(
-                  context,
-                  onPurchased: _awaitBoostCredit,
-                ),
               ),
             ),
           for (final key in const ['activity_new', 'activity_week'])
@@ -517,22 +484,17 @@ class _PopInEmojiState extends State<_PopInEmoji>
 /// La liste est vide : pourquoi ? (Likes, 3 états — maquettes 1a / 1b / 1c.)
 ///   never      aucune demande reçue, jamais ;
 ///   caughtUp   tout est traité, et au moins une demande est arrivée aujourd'hui ;
-///   quietToday des demandes passées, aucune aujourd'hui (on propose un boost).
+///   quietToday des demandes passées, aucune aujourd'hui.
 class _NoRequestsEmpty extends StatelessWidget {
   const _NoRequestsEmpty({
     required this.kind,
-    required this.boosted,
     required this.onDiscover,
-    required this.onBoost,
     required this.onProfile,
   });
 
   final LikesEmptyKind kind;
 
-  /// Mon profil est déjà boosté : pas de pastille d'argument ni de bouton.
-  final bool boosted;
   final VoidCallback onDiscover;
-  final VoidCallback onBoost;
 
   /// 1a : « Poster ma photo » renvoie sur l'onglet Profil.
   final VoidCallback onProfile;
@@ -619,42 +581,6 @@ class _NoRequestsEmpty extends StatelessWidget {
                 icon: Icons.public_rounded,
                 label: AppStrings.t('demandes_caught_cta'),
                 onTap: onDiscover,
-              ),
-            ],
-            if (kind == LikesEmptyKind.quietToday && !boosted) ...[
-              const SizedBox(height: 18),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                decoration: BoxDecoration(
-                  color: SC.accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(color: SC.accent.withValues(alpha: 0.40)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.trending_up_rounded,
-                        size: 20, color: SC.accentFg),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        AppStrings.t('demandes_quiet_perk'),
-                        style: TextStyle(
-                          color: SC.accentFg,
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              _EmptyCta(
-                icon: Icons.bolt_rounded,
-                label: AppStrings.t('boost_my_profile'),
-                onTap: onBoost,
               ),
             ],
           ],

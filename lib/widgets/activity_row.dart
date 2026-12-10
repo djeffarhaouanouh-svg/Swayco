@@ -106,7 +106,6 @@ class ActivityRow extends StatelessWidget {
                 avatarUrl: p?.avatarUrl,
                 fallbackUrl: p?.fallbackPhotoUrl,
                 size: 50,
-                popular: (p?.isPro ?? false) || (p?.isPlus ?? false),
                 flagIso: profileFlagIso(
                   country: p?.country ?? '',
                   language: p?.language ?? '',

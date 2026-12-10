@@ -11,7 +11,6 @@ import 'block_api.dart';
 import 'chat_api.dart';
 import 'chat_reads.dart';
 import 'message_banner.dart';
-import 'message_lock.dart';
 import 'message_reactions.dart';
 import 'supabase_service.dart';
 
@@ -226,10 +225,8 @@ abstract final class ChatUnread {
   // ── Le tampon du pays : ce qui est arrivé pendant mon absence ─────────────
 
   /// Le message à annoncer par le tampon (le DERNIER seulement), posé à
-  /// l'ouverture de l'app et au retour dessus. `RootShell` l'affiche. `locked` :
-  /// premier message sous cadenas, le tampon ne dit ni qui ni sa tête.
-  static final ValueNotifier<
-      ({String conversationId, String peerId, bool locked})?> stamp =
+  /// l'ouverture de l'app et au retour dessus. `RootShell` l'affiche.
+  static final ValueNotifier<({String conversationId, String peerId})?> stamp =
       ValueNotifier(null);
 
   /// Messages déjà couverts par le tampon : le flux ne les rejoue pas en
@@ -330,9 +327,8 @@ abstract final class ChatUnread {
       final peer =
           (latest['sender'] ?? latest['sender_id'])?.toString() ?? '';
       if (convId.isEmpty || peer.isEmpty) return;
-      final locked = await MessageLock.isLocked(me, peer);
       if (me != _meId) return;
-      stamp.value = (conversationId: convId, peerId: peer, locked: locked);
+      stamp.value = (conversationId: convId, peerId: peer);
     } catch (e) {
       debugPrint('ChatUnread catch-up failed: $e');
     } finally {
@@ -393,25 +389,12 @@ abstract final class ChatUnread {
     final senderId = (row['sender'] ?? row['sender_id'])?.toString() ?? '';
     if (convId.isEmpty || senderId.isEmpty) return;
     // Jamais le texte du message : seulement qui écrit.
-    unawaited(_offerUnlessLocked(MessageBannerIntent(
+    MessageBanner.offer(MessageBannerIntent(
       conversationId: convId,
       peerId: senderId,
       senderName: row['sender_name']?.toString().trim() ?? '',
       preview: AppStrings.t('banner_sent'),
-    )));
-  }
-
-  static Future<void> _offerUnlessLocked(MessageBannerIntent intent) async {
-    final locked = intent.conversationId.startsWith('dm-') &&
-        await MessageLock.isLocked(_meId, intent.peerId);
-    MessageBanner.offer(locked
-        ? MessageBannerIntent(
-            conversationId: intent.conversationId,
-            peerId: '',
-            senderName: AppStrings.t('msg_lock_push_title'),
-            preview: AppStrings.t('msg_lock_push_body'),
-          )
-        : intent);
+    ));
   }
 
   /// False until the first reaction snapshot is in — that emission is the

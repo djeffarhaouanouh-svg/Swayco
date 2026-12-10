@@ -23,7 +23,6 @@ import 'feed_snap.dart';
 import 'interest_chip.dart' show interestPillText;
 import 'round_flag.dart';
 import 'discover_voice_mini.dart';
-import 'sparkles.dart';
 import 'translated_profile_text.dart';
 import 'voice_intro_player.dart';
 
@@ -762,7 +761,6 @@ class _CardPhotosState extends State<_CardPhotos> {
     final active = photos.length <= 5
         ? index
         : (index * 4 / (photos.length - 1)).round();
-    final boosted = p.isBoosted;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTapUp: widget.onSideTap == null ? null : _tap,
@@ -812,25 +810,6 @@ class _CardPhotosState extends State<_CardPhotos> {
             ),
           ),
         ),
-        // Boost actif : un voile jaune en haut de la photo.
-        if (widget.badges && boosted)
-          const Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            height: 110,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x5CF4FF1F), Color(0x00F4FF1F)],
-                  ),
-                ),
-              ),
-            ),
-          ),
         widget.overlay,
         if (dots > 1)
           Positioned(
@@ -860,7 +839,7 @@ class _CardPhotosState extends State<_CardPhotos> {
               ),
             ),
           ),
-        if (widget.badges && (boosted || p.isNewcomer))
+        if (widget.badges && p.isNewcomer)
           Positioned(
             top: 12,
             left: 12,
@@ -868,8 +847,6 @@ class _CardPhotosState extends State<_CardPhotos> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (boosted) const _BoostBadge(),
-                  if (boosted && p.isNewcomer) const SizedBox(height: 7),
                   if (p.isNewcomer)
                     _Badge(
                       text: AppStrings.t('feed_new_badge'),
@@ -1269,44 +1246,6 @@ class _ChipRow extends StatelessWidget {
           ],
         );
       },
-    );
-  }
-}
-
-/// « Boost » en jaune, avec sa lueur et ses étincelles bleu nuit.
-class _BoostBadge extends StatelessWidget {
-  const _BoostBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Sparkles(
-      count: 4,
-      color: _kInk,
-      corner: false,
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 15),
-        decoration: BoxDecoration(
-          color: _kYellow,
-          borderRadius: BorderRadius.circular(99),
-          boxShadow: const [
-            BoxShadow(color: Color(0xA6F4FF1F), blurRadius: 24),
-          ],
-        ),
-        child: Center(
-          widthFactor: 1,
-          child: Text(
-            AppStrings.t('feed_boost_badge'),
-            maxLines: 1,
-            style: const TextStyle(
-              color: _kInk,
-              fontSize: 12,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.24,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

@@ -119,8 +119,7 @@ List<RemoteProfile> _orderDormant(
 
 /// Compose le paquet de [limit] cartes à partir de [scored] (profil, score).
 ///
-/// * Les profils boostés sont tout en haut.
-/// * La première carte est nouvelle ou populaire ; la suite est un mélange au
+/// * La première carte est nouvelle ; la suite est un mélange au
 ///   hasard ([kDiscoverOpening] puis des [kDiscoverBlock]).
 /// * Chaque carte est TIRÉE AU SORT parmi celles qui conviennent à sa place :
 ///   plutôt un vrai compte actif ([kDiscoverRealShare]), sinon un compte IA ;
@@ -165,12 +164,7 @@ List<RemoteProfile> mixDiscoverDeck(
   ];
   final random = rng ?? Random();
 
-  final deck = <RemoteProfile>[
-    for (final p in pool)
-      if (p.isBoosted) p,
-  ]..shuffle(random);
-  pool.removeWhere((p) => p.isBoosted);
-  final boosted = deck.length;
+  final deck = <RemoteProfile>[];
 
   // Les vrais comptes inactifs sortent du tirage : ils ne prennent la place de
   // personne et reviennent tout à la fin. (En ligne à l'instant vaut actif,
@@ -184,7 +178,7 @@ List<RemoteProfile> mixDiscoverDeck(
     pool.removeWhere((p) => out.contains(p.id));
   }
 
-  bool isTop(RemoteProfile p) => p.isNewcomer || p.isPro || p.isPlus;
+  bool isTop(RemoteProfile p) => p.isNewcomer;
   bool isDream(RemoteProfile p) => dream.isNotEmpty && norm(p.country) == dream;
 
   bool fits(DiscoverSlot slot, RemoteProfile p) => switch (slot) {
@@ -206,7 +200,7 @@ List<RemoteProfile> mixDiscoverDeck(
       final other = fitting.where(isOpposite).toList();
       if (other.isNotEmpty) fitting = other;
     }
-    final first = deck.length == boosted;
+    final first = deck.isEmpty;
     if (first) {
       final unseen =
           fitting.where((p) => !recentTops.contains(p.id)).toList();
@@ -270,7 +264,6 @@ List<RemoteProfile> mixDiscoverDeck(
 
 /// Le fil des pays choisis sur le globe ou la rangée de bulles.
 ///
-/// * Les profils boostés restent tout en haut.
 /// * Le sexe cherché d'abord : [onlyGender] s'il est choisi, sinon le sexe
 ///   opposé. Les autres viennent après.
 /// * Dans chaque groupe : les vrais comptes en ligne, puis les vrais nouveaux
@@ -302,12 +295,7 @@ List<RemoteProfile> mixCountryDeck(
       if (seen.add(s.$1.id)) s.$1,
   ];
 
-  final deck = <RemoteProfile>[
-    for (final p in pool)
-      if (p.isBoosted) p,
-  ]..shuffle(random);
-  final boosted = deck.length;
-  pool.removeWhere((p) => p.isBoosted);
+  final deck = <RemoteProfile>[];
 
   /// Les rangs d'un pays, bout à bout.
   List<RemoteProfile> ranked(List<RemoteProfile> people) {
@@ -386,18 +374,18 @@ List<RemoteProfile> mixCountryDeck(
   // choix. Elle se choisit parmi ceux qui répondent ; un compte inactif ne
   // prend la tête que s'il n'y a personne d'autre.
   final head = first.isEmpty ? otherGroup : wantedGroup;
-  final end = boosted + (head.live > 0 ? head.live : head.all.length);
-  if (end - boosted > 1) {
+  final end = head.live > 0 ? head.live : head.all.length;
+  if (end > 1) {
     int age(RemoteProfile p) {
       final i = recentTops.indexOf(p.id);
       return i < 0 ? recentTops.length : i;
     }
 
-    var best = boosted;
-    for (var i = boosted + 1; i < end; i++) {
+    var best = 0;
+    for (var i = 1; i < end; i++) {
       if (age(deck[i]) > age(deck[best])) best = i;
     }
-    if (best != boosted) deck.insert(boosted, deck.removeAt(best));
+    if (best != 0) deck.insert(0, deck.removeAt(best));
   }
   return List<RemoteProfile>.unmodifiable(deck);
 }
