@@ -195,22 +195,24 @@ class _GlassNavBarState extends State<GlassNavBar>
   // vue native (voir _NativeBarBadges) — leur dessin natif dépend de l'empilement
   // interne d'UIKit sur iOS 26, qu'on ne contrôle pas.
   // Pas de nom sous l'icône : décision déjà prise sur la barre Flutter.
+  //
+  // Les icônes sont les nôtres (SwaycoNavIcon), rendues en PNG blanc dans
+  // assets/nav/ : iOS ne garde que la forme et la teinte lui-même (couleur
+  // active / grise), la carte de derrière de Discover garde son 55 % d'opacité.
+  // Si le dessin de swayco_nav_icons.dart change, ces PNG sont à régénérer.
+  static const Size _navIconSize = Size(28, 28);
   static const List<cnp.CNTabBarItem> _nativeItems = [
     cnp.CNTabBarItem(
-      icon: cnp.CNIcon.symbol('bubble.left'),
-      activeIcon: cnp.CNIcon.symbol('bubble.left.fill'),
+      icon: cnp.CNIcon.asset('assets/nav/chat.png', size: _navIconSize),
     ),
     cnp.CNTabBarItem(
-      icon: cnp.CNIcon.symbol('rectangle.stack'),
-      activeIcon: cnp.CNIcon.symbol('rectangle.stack.fill'),
+      icon: cnp.CNIcon.asset('assets/nav/discover.png', size: _navIconSize),
     ),
     cnp.CNTabBarItem(
-      icon: cnp.CNIcon.symbol('heart'),
-      activeIcon: cnp.CNIcon.symbol('heart.fill'),
+      icon: cnp.CNIcon.asset('assets/nav/requests.png', size: _navIconSize),
     ),
     cnp.CNTabBarItem(
-      icon: cnp.CNIcon.symbol('person'),
-      activeIcon: cnp.CNIcon.symbol('person.fill'),
+      icon: cnp.CNIcon.asset('assets/nav/profile.png', size: _navIconSize),
     ),
   ];
 

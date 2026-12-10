@@ -271,6 +271,8 @@ flutter:
     # Nav-bar glyphs drawn as SVG (the Discover coconut).
     - assets/icons/
     - assets/icons/pro/
+    # Icônes de la barre native (iOS 26) : rendues depuis SwaycoNavIcon.
+    - assets/nav/
     # Preview photo in the "Léa veut t'ajouter" onboarding tip card.
     - assets/tips/lea_preview.jpg
     # Natural Earth 110m country outlines (GeoJSON, coords rounded to 2dp) —
