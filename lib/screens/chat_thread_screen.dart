@@ -3648,6 +3648,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
         ChatMenuItem(
           label: AppStrings.t('chat_edit'),
           icon: Icons.edit_rounded,
+          symbol: 'pencil',
           kind: ChatMenuKind.reply,
           onTap: () {
             close();
@@ -3658,6 +3659,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
         ChatMenuItem(
           label: AppStrings.t('chat_reply'),
           icon: Icons.reply_rounded,
+          symbol: 'arrowshape.turn.up.left',
           kind: widget.onEdit != null ? ChatMenuKind.normal : ChatMenuKind.reply,
           onTap: () {
             close();
@@ -3670,6 +3672,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
             _showOriginal ? 'msg_see_translation' : 'msg_see_original',
           )),
           icon: Icons.translate_rounded,
+          symbol: 'translate',
           onTap: () {
             close();
             if (mounted) setState(() => _showOriginal = !_showOriginal);
@@ -3679,6 +3682,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
         ChatMenuItem(
           label: AppStrings.t('chat_copy'),
           icon: Icons.content_copy_rounded,
+          symbol: 'doc.on.doc',
           onTap: () {
             close();
             Clipboard.setData(ClipboardData(text: displayBody));
@@ -3697,6 +3701,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
         ChatMenuItem(
           label: AppStrings.t('chat_select_text'),
           icon: Icons.text_fields_rounded,
+          symbol: 'character.cursor.ibeam',
           onTap: () {
             close();
             if (!mounted) return;
@@ -3711,24 +3716,26 @@ class _MessageBubbleState extends State<_MessageBubble> {
             );
           },
         ),
-      if (onLongPressDelete != null)
-        ChatMenuItem(
-          label: AppStrings.t('delete'),
-          icon: Icons.delete_outline_rounded,
-          kind: ChatMenuKind.danger,
-          onTap: () {
-            close();
-            onLongPressDelete!();
-          },
-        ),
       if (widget.onReport != null && !mine)
         ChatMenuItem(
           label: AppStrings.t('report'),
           icon: Icons.flag_outlined,
+          symbol: 'flag',
           kind: ChatMenuKind.danger,
           onTap: () {
             close();
             widget.onReport!();
+          },
+        ),
+      if (onLongPressDelete != null)
+        ChatMenuItem(
+          label: AppStrings.t('delete'),
+          icon: Icons.delete_outline_rounded,
+          symbol: 'trash',
+          kind: ChatMenuKind.danger,
+          onTap: () {
+            close();
+            onLongPressDelete!();
           },
         ),
     ];
@@ -3738,6 +3745,22 @@ class _MessageBubbleState extends State<_MessageBubble> {
   /// ([menu]). Le tap rapide sur une bulle ne montre que les emojis ; l'appui
   /// long ne montre que le menu (Modifier, Répondre, Copier, Supprimer…). Sans
   /// argument : les deux (les photos, dont le tap ouvre déjà le plein écran).
+  Future<void> _openNativeMenu() async {
+    final items = _menuItems();
+    if (items.isEmpty) return;
+    final i = await NativeDialogs.sheet(
+      actions: [
+        for (final it in items)
+          NativeAction(
+            it.label,
+            icon: it.symbol,
+            destructive: it.kind == ChatMenuKind.danger,
+          ),
+      ],
+    );
+    if (i != null && mounted) items[i].onTap();
+  }
+
   void _openPicker({bool emojis = true, bool menu = true}) {
     if (emojis) {
       HapticFeedback.selectionClick();
@@ -3745,6 +3768,11 @@ class _MessageBubbleState extends State<_MessageBubble> {
       HapticFeedback.mediumImpact();
     }
     _MessageBubble.dismissActivePicker();
+    // iOS 26+ : l'appui long ouvre le menu en verre d'Apple.
+    if (menu && !emojis && NativeDialogs.available) {
+      unawaited(_openNativeMenu());
+      return;
+    }
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     final origin = box.localToGlobal(Offset.zero);

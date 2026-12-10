@@ -826,12 +826,16 @@ class ChatMenuItem {
     required this.icon,
     required this.onTap,
     this.kind = ChatMenuKind.normal,
+    this.symbol,
   });
 
   final String label;
   final IconData icon;
   final VoidCallback onTap;
   final ChatMenuKind kind;
+
+  /// Le symbole Apple (SF Symbols) pour le menu natif d'iOS 26.
+  final String? symbol;
 }
 
 /// Le menu sous la bulle : Répondre, Voir l'original, Copier, Supprimer ou
