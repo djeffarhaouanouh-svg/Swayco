@@ -210,13 +210,23 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
       let hasText = shouldShow && (badge.map { !Self.isBlankBadgeText($0) } ?? false)
       let wantsDotOnly = shouldShow && !hasText
 
-      // Clear system badge; we draw all badges with custom views.
-      bar.items?[localIndex].badgeValue = nil
-
-      if !shouldShow {
-        existing?.removeFromSuperview()
-        continue
+      // SWAYCO PATCH : badges SYSTÈME d'iOS (UITabBarItem.badgeValue), dessinés
+      // par la barre elle-même. Les vues maison plus bas ne s'affichaient pas
+      // sur iOS 26 : elles ne sont plus atteintes.
+      existing?.removeFromSuperview()
+      if let item = bar.items?[localIndex] {
+        if !shouldShow {
+          item.badgeValue = nil
+        } else {
+          // Un point : une espace (une chaîne vide n'affiche rien partout).
+          item.badgeValue = hasText ? badge : " "
+          let color: UIColor? = (globalIndex < currentBadgeColors.count)
+            ? currentBadgeColors[globalIndex].map { ImageUtils.colorFromARGB($0.intValue) }
+            : nil
+          item.badgeColor = color ?? bar.tintColor
+        }
       }
+      continue
 
       let badgeView = existing ?? UIView(frame: .zero)
       badgeView.tag = tag
@@ -513,6 +523,15 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
       // Remove shadow to prevent shadow appearing over modals/bottom sheets
       ap.shadowColor = .clear
       ap.shadowImage = UIImage()
+      // SWAYCO PATCH : pastilles jaune fluo (SC.accent #F4FF1F), chiffre sombre.
+      let badgeBg = UIColor(red: 244.0/255, green: 1.0, blue: 31.0/255, alpha: 1)
+      let badgeFg = UIColor(red: 14.0/255, green: 14.0/255, blue: 14.0/255, alpha: 1)
+      for layout in [ap.stackedLayoutAppearance, ap.inlineLayoutAppearance, ap.compactInlineLayoutAppearance] {
+        for st in [layout.normal, layout.selected] {
+          st.badgeBackgroundColor = badgeBg
+          st.badgeTextAttributes = [.foregroundColor: badgeFg, .font: UIFont.systemFont(ofSize: 11, weight: .bold)]
+        }
+      }
       return ap
     }
     return nil
@@ -901,6 +920,15 @@ class CupertinoTabBarPlatformView: NSObject, FlutterPlatformView, UITabBarDelega
               ap.configureWithTransparentBackground()
               ap.shadowColor = .clear
               ap.shadowImage = UIImage()
+              // SWAYCO PATCH : pastilles jaune fluo (SC.accent), chiffre sombre.
+              let badgeBg = UIColor(red: 244.0/255, green: 1.0, blue: 31.0/255, alpha: 1)
+              let badgeFg = UIColor(red: 14.0/255, green: 14.0/255, blue: 14.0/255, alpha: 1)
+              for layout in [ap.stackedLayoutAppearance, ap.inlineLayoutAppearance, ap.compactInlineLayoutAppearance] {
+                for st in [layout.normal, layout.selected] {
+                  st.badgeBackgroundColor = badgeBg
+                  st.badgeTextAttributes = [.foregroundColor: badgeFg, .font: UIFont.systemFont(ofSize: 11, weight: .bold)]
+                }
+              }
               return ap
             }
             return nil

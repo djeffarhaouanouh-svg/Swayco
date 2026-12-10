@@ -191,30 +191,50 @@ class _GlassNavBarState extends State<GlassNavBar>
   // chaque image du PageController, elle relançait la barre en boucle. Elle ne
   // change donc que quand un compteur de badge change — et là `CNTabBar` prend
   // son chemin rapide `setBadges`, sans recréer la vue.
-  // Une seule liste, jamais reconstruite : les pastilles ne sont PAS dans la
-  // vue native (voir _NativeBarBadges) — leur dessin natif dépend de l'empilement
-  // interne d'UIKit sur iOS 26, qu'on ne contrôle pas.
   // Pas de nom sous l'icône : décision déjà prise sur la barre Flutter.
   //
   // Les icônes sont les nôtres (SwaycoNavIcon), rendues en PNG blanc dans
   // assets/nav/ : iOS ne garde que la forme et la teinte lui-même (couleur
   // active / grise), la carte de derrière de Discover garde son 55 % d'opacité.
   // Si le dessin de swayco_nav_icons.dart change, ces PNG sont à régénérer.
+  //
+  // Les pastilles sont les pastilles SYSTÈME d'iOS, posées par la barre native
+  // elle-même (patch Swift : jaune #F4FF1F, chiffre sombre). Dessinées par-
+  // dessus en Flutter (build 262) comme en vues maison du plugin (261), elles
+  // ne s'affichaient pas.
   static const Size _navIconSize = Size(28, 28);
-  static const List<cnp.CNTabBarItem> _nativeItems = [
-    cnp.CNTabBarItem(
-      icon: cnp.CNIcon.asset('assets/nav/chat.png', size: _navIconSize),
-    ),
-    cnp.CNTabBarItem(
-      icon: cnp.CNIcon.asset('assets/nav/discover.png', size: _navIconSize),
-    ),
-    cnp.CNTabBarItem(
-      icon: cnp.CNIcon.asset('assets/nav/requests.png', size: _navIconSize),
-    ),
-    cnp.CNTabBarItem(
-      icon: cnp.CNIcon.asset('assets/nav/profile.png', size: _navIconSize),
-    ),
-  ];
+  List<cnp.CNTabBarItem>? _nativeItems;
+  String? _nativeItemsKey;
+
+  List<cnp.CNTabBarItem> _nativeTabItems(int unreadChat, int unreadRequests) {
+    final key = '$unreadChat|$unreadRequests';
+    final cached = _nativeItems;
+    if (cached != null && _nativeItemsKey == key) return cached;
+    // Rien à 0, un point à 1, « +N » ensuite : même règle que la barre Flutter.
+    String? badge(int n) =>
+        n <= 0 ? null : (navBarUnreadLabel(n) ?? cnp.CNTabBarItem.badgeDot);
+    final items = <cnp.CNTabBarItem>[
+      cnp.CNTabBarItem(
+        icon: const cnp.CNIcon.asset('assets/nav/chat.png', size: _navIconSize),
+        badge: badge(unreadChat),
+        badgeColor: SC.accent,
+      ),
+      const cnp.CNTabBarItem(
+        icon: cnp.CNIcon.asset('assets/nav/discover.png', size: _navIconSize),
+      ),
+      cnp.CNTabBarItem(
+        icon: const cnp.CNIcon.asset('assets/nav/requests.png',
+            size: _navIconSize),
+        badge: badge(unreadRequests),
+        badgeColor: SC.accent,
+      ),
+      const cnp.CNTabBarItem(
+        icon: cnp.CNIcon.asset('assets/nav/profile.png', size: _navIconSize),
+      ),
+    ];
+    _nativeItemsKey = key;
+    return _nativeItems = items;
+  }
 
   Widget _buildNative(BuildContext context) {
     // Le plugin lit la luminosité du thème Cupertino, pas SC.light : on la lui
@@ -224,29 +244,15 @@ class _GlassNavBarState extends State<GlassNavBar>
       data: CupertinoThemeData(
         brightness: SC.light ? Brightness.light : Brightness.dark,
       ),
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          cnp.CNTabBar(
-            items: _nativeItems,
-            currentIndex: widget.selected,
-            onTap: widget.onSelect,
-            tint: _navActiveColor(),
-            // Pleine largeur de l'emplacement (comme la barre Flutter) : les
-            // quatre onglets restent aux mêmes endroits, le tampon de message
-            // (message_stamp.dart) retombe donc toujours sur Messages.
-            shrinkCentered: false,
-          ),
-          // Les pastilles par-dessus la vue native, en Flutter : même jaune,
-          // même fond sombre qu'avant, et aucun toucher intercepté.
-          Positioned.fill(
-            child: IgnorePointer(
-              child: NativeBarBadges(
-                counts: [widget.unreadChat, 0, widget.unreadRequests, 0],
-              ),
-            ),
-          ),
-        ],
+      child: cnp.CNTabBar(
+        items: _nativeTabItems(widget.unreadChat, widget.unreadRequests),
+        currentIndex: widget.selected,
+        onTap: widget.onSelect,
+        tint: _navActiveColor(),
+        // Pleine largeur de l'emplacement (comme la barre Flutter) : les
+        // quatre onglets restent aux mêmes endroits, le tampon de message
+        // (message_stamp.dart) retombe donc toujours sur Messages.
+        shrinkCentered: false,
       ),
     );
   }
@@ -458,80 +464,6 @@ class _GlassNavBarState extends State<GlassNavBar>
   }
 }
 
-
-/// Pastilles de la barre native : un emplacement par onglet, à égale largeur
-/// (la barre native occupe toute la largeur, comme l'ancienne barre Flutter).
-/// Rien à 0, un point à 1, « +N » ensuite. Même rendu que `_NavItemState._badged`.
-@visibleForTesting
-class NativeBarBadges extends StatelessWidget {
-  const NativeBarBadges({super.key, required this.counts});
-
-  final List<int> counts;
-
-  static const List<BoxShadow> _backdrop = [
-    BoxShadow(color: Color(0x73000000), blurRadius: 7, spreadRadius: 1),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final slot = box.maxWidth / counts.length;
-        final midY = box.maxHeight / 2;
-        return Stack(
-          clipBehavior: Clip.none,
-          children: [
-            for (var i = 0; i < counts.length; i++)
-              if (counts[i] > 0)
-                Positioned(
-                  // Coin haut-droit de l'icône (≈ 24 pt, centrée dans l'onglet).
-                  left: slot * (i + 0.5) + 6,
-                  top: midY - 17,
-                  child: _chip(counts[i]),
-                ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _chip(int count) {
-    final label = navBarUnreadLabel(count);
-    return PopBadge(
-      count: count,
-      child: label == null
-          ? Container(
-              width: 10,
-              height: 10,
-              decoration: const BoxDecoration(
-                color: SC.accent,
-                shape: BoxShape.circle,
-                boxShadow: _backdrop,
-              ),
-            )
-          : Container(
-              height: 17,
-              constraints: const BoxConstraints(minWidth: 17),
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: SC.accent,
-                borderRadius: BorderRadius.circular(999),
-                boxShadow: _backdrop,
-              ),
-              child: Text(
-                label,
-                style: const TextStyle(
-                  color: SC.onAccent,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  height: 1,
-                ),
-              ),
-            ),
-    );
-  }
-}
 
 class _NavItemData {
   const _NavItemData({
