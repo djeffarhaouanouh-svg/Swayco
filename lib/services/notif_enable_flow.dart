@@ -26,13 +26,16 @@ abstract final class NotifEnableFlow {
 
   /// La première fois que quelqu'un lui écrit ou la demande en ami : on
   /// repropose, même à qui a dit « plus tard » (74 % le disaient, et on ne
-  /// redemandait jamais). « Plus tard » ne consomme pas la demande du système.
+  /// redemandait jamais). Ici pas de « plus tard » : un seul bouton, qui mène
+  /// à la fenêtre du système.
   static Future<void> askOnFirstIncoming(BuildContext context) => _askOnce(
         context,
         moment: 'first_incoming',
         doneKey: _incomingKey,
         titleKey: 'notif_incoming_title',
         bodyKey: 'notif_incoming_body',
+        confirmKey: 'notif_incoming_continue',
+        mustContinue: true,
       );
 
   /// Juste après le PREMIER like : « Demande envoyée, on te prévient ? ». C'est
@@ -68,6 +71,8 @@ abstract final class NotifEnableFlow {
     required String doneKey,
     required String titleKey,
     required String bodyKey,
+    String confirmKey = 'notif_prime_enable',
+    bool mustContinue = false,
   }) async {
     if (_showing) return;
     _showing = true;
@@ -99,7 +104,8 @@ abstract final class NotifEnableFlow {
         icon: Icons.notifications_active_rounded,
         title: AppStrings.t(titleKey),
         body: AppStrings.t(bodyKey),
-        confirmLabel: AppStrings.t('notif_prime_enable'),
+        confirmLabel: AppStrings.t(confirmKey),
+        mustContinue: mustContinue,
       );
       if (!ok) {
         _track(moment, 'later');

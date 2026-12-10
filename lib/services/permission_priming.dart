@@ -14,17 +14,25 @@ abstract final class PermissionPriming {
     required String title,
     required String body,
     required String confirmLabel,
+    // Un seul bouton, rien à balayer : on passe à la fenêtre du système.
+    bool mustContinue = false,
   }) async {
     final res = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: Colors.transparent,
       barrierColor: PopupTokens.scrim,
       isScrollControlled: true,
-      builder: (ctx) => _PrimingSheet(
-        icon: icon,
-        title: title,
-        body: body,
-        confirmLabel: confirmLabel,
+      isDismissible: !mustContinue,
+      enableDrag: !mustContinue,
+      builder: (ctx) => PopScope(
+        canPop: !mustContinue,
+        child: _PrimingSheet(
+          icon: icon,
+          title: title,
+          body: body,
+          confirmLabel: confirmLabel,
+          mustContinue: mustContinue,
+        ),
       ),
     );
     return res ?? false;
@@ -37,12 +45,14 @@ class _PrimingSheet extends StatelessWidget {
     required this.title,
     required this.body,
     required this.confirmLabel,
+    required this.mustContinue,
   });
 
   final IconData icon;
   final String title;
   final String body;
   final String confirmLabel;
+  final bool mustContinue;
 
   @override
   Widget build(BuildContext context) {
@@ -71,7 +81,7 @@ class _PrimingSheet extends StatelessWidget {
                 onPressed: () => Navigator.of(context).pop(true),
               ),
               const SizedBox(height: 6),
-              TextButton(
+              if (!mustContinue) TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
                 child: Text(
                   AppStrings.t('prime_later'),
