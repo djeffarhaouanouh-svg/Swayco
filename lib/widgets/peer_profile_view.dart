@@ -537,7 +537,10 @@ class _PeerProfileViewState extends State<PeerProfileView>
           if (_draggingContent) _release(d);
           _draggingContent = false;
         },
-        child: ListView(
+        // Pas un ListView : il détruisait les blocs sortis de l'écran, et la
+        // carte « Vues du profil » revenait vide puis grandissait en relisant
+        // le réseau — tout ce qu'on regardait était poussé d'un coup.
+        child: SingleChildScrollView(
           controller: _content,
           physics: _expanded
               ? const ClampingScrollPhysics()
@@ -545,7 +548,10 @@ class _PeerProfileViewState extends State<PeerProfileView>
           padding: EdgeInsets.only(
             bottom: 40 + safeBottom + widget.bottomInset,
           ),
-          children: widget.children,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: widget.children,
+          ),
         ),
       ),
     );
