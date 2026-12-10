@@ -62,16 +62,13 @@ abstract final class NativeNavIconImages {
     );
 
     if (count > 0) {
-      // Le fond sombre diffus qui relève le jaune fluo (comme avant).
-      final halo = Paint()
-        ..color = const Color(0x73000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
+      // Pas de halo sombre derrière : la pastille touche le bord de l'image,
+      // le flou y était coupé net et faisait un rectangle gris dans le coin.
       final fill = Paint()
         ..color = badgeColor
         ..isAntiAlias = true;
       if (label == null) {
         const centre = Offset(side - 6.5, 6.5);
-        canvas.drawCircle(centre, 6.5, halo);
         canvas.drawCircle(centre, 5, fill);
       } else {
         final tp = TextPainter(
@@ -95,7 +92,6 @@ abstract final class NativeNavIconImages {
           h,
           const Radius.circular(h / 2),
         );
-        canvas.drawRRect(rect.inflate(1.5), halo);
         canvas.drawRRect(rect, fill);
         tp.paint(
           canvas,
