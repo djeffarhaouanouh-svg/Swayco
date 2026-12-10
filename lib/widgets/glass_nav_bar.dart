@@ -216,7 +216,10 @@ class _GlassNavBarState extends State<GlassNavBar>
     // Tout est lu AVANT le premier await : le thème et les compteurs peuvent
     // changer pendant le rendu, `key` dit ce que ces images représentent.
     final active = _navActiveColor();
-    final inactive = _navInactiveColor();
+    // Les quatre icônes de la même couleur (blanc en sombre), actives ou non :
+    // c'est ce que montrait le build 263, et c'est ce qui plaît. Seule la
+    // capsule d'iOS marque l'onglet courant.
+    final inactive = active;
     final counts = [widget.unreadChat, 0, widget.unreadRequests, 0];
     try {
       Future<cnp.CNTabBarItem> item(int i) async {
