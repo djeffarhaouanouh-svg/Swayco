@@ -993,6 +993,69 @@ const Map<String, Map<String, String>> _kInterestI18n = {
   'Philosophie': {
     'en': 'Philosophy', 'es': 'Filosofía', 'de': 'Philosophie', 'it': 'Filosofia', 'pt': 'Filosofia', 'nl': 'Filosofie', 'ar': 'الفلسفة', 'ru': 'Философия', 'zh': '哲学', 'ja': '哲学', 'ko': '철학',
   },
+  'Amapiano': {
+    'en': 'Amapiano', 'es': 'Amapiano', 'de': 'Amapiano', 'it': 'Amapiano', 'pt': 'Amapiano', 'nl': 'Amapiano', 'ar': 'أمابيانو', 'ru': 'Амапиано', 'zh': '阿玛钢琴', 'ja': 'アマピアノ', 'ko': '아마피아노',
+  },
+  'Gospel': {
+    'en': 'Gospel', 'es': 'Gospel', 'de': 'Gospel', 'it': 'Gospel', 'pt': 'Gospel', 'nl': 'Gospel', 'ar': 'غوسبل', 'ru': 'Госпел', 'zh': '福音音乐', 'ja': 'ゴスペル', 'ko': '가스펠',
+  },
+  'Hip-hop': {
+    'en': 'Hip-hop', 'es': 'Hip-hop', 'de': 'Hip-hop', 'it': 'Hip-hop', 'pt': 'Hip-hop', 'nl': 'Hip-hop', 'ar': 'هيب هوب', 'ru': 'Хип-хоп', 'zh': '嘻哈', 'ja': 'ヒップホップ', 'ko': '힙합',
+  },
+  'House': {
+    'en': 'House', 'es': 'House', 'de': 'House', 'it': 'House', 'pt': 'House', 'nl': 'House', 'ar': 'هاوس', 'ru': 'Хаус', 'zh': '浩室', 'ja': 'ハウス', 'ko': '하우스',
+  },
+  'Jazz': {
+    'en': 'Jazz', 'es': 'Jazz', 'de': 'Jazz', 'it': 'Jazz', 'pt': 'Jazz', 'nl': 'Jazz', 'ar': 'جاز', 'ru': 'Джаз', 'zh': '爵士', 'ja': 'ジャズ', 'ko': '재즈',
+  },
+  'Reggaeton': {
+    'en': 'Reggaeton', 'es': 'Reggaeton', 'de': 'Reggaeton', 'it': 'Reggaeton', 'pt': 'Reggaeton', 'nl': 'Reggaeton', 'ar': 'ريغيتون', 'ru': 'Реггетон', 'zh': '雷鬼顿', 'ja': 'レゲトン', 'ko': '레게톤',
+  },
+  'Soul': {
+    'en': 'Soul', 'es': 'Soul', 'de': 'Soul', 'it': 'Soul', 'pt': 'Soul', 'nl': 'Soul', 'ar': 'سول', 'ru': 'Соул', 'zh': '灵魂乐', 'ja': 'ソウル', 'ko': '소울',
+  },
+  'EDM': {
+    'en': 'EDM', 'es': 'EDM', 'de': 'EDM', 'it': 'EDM', 'pt': 'EDM', 'nl': 'EDM', 'ar': 'الموسيقى الإلكترونية', 'ru': 'Электронная музыка', 'zh': '电子舞曲', 'ja': 'EDM', 'ko': 'EDM',
+  },
+  'Disney': {
+    'en': 'Disney', 'es': 'Disney', 'de': 'Disney', 'it': 'Disney', 'pt': 'Disney', 'nl': 'Disney', 'ar': 'ديزني', 'ru': 'Дисней', 'zh': '迪士尼', 'ja': 'ディズニー', 'ko': '디즈니',
+  },
+  'Marvel': {
+    'en': 'Marvel', 'es': 'Marvel', 'de': 'Marvel', 'it': 'Marvel', 'pt': 'Marvel', 'nl': 'Marvel', 'ar': 'مارفل', 'ru': 'Марвел', 'zh': '漫威', 'ja': 'マーベル', 'ko': '마블',
+  },
+  'DC Comics': {
+    'en': 'DC Comics', 'es': 'DC Comics', 'de': 'DC Comics', 'it': 'DC Comics', 'pt': 'DC Comics', 'nl': 'DC Comics', 'ar': 'دي سي كوميكس', 'ru': 'DC Comics', 'zh': 'DC漫画', 'ja': 'DCコミックス', 'ko': 'DC 코믹스',
+  },
+  'Harry Potter': {
+    'en': 'Harry Potter', 'es': 'Harry Potter', 'de': 'Harry Potter', 'it': 'Harry Potter', 'pt': 'Harry Potter', 'nl': 'Harry Potter', 'ar': 'هاري بوتر', 'ru': 'Гарри Поттер', 'zh': '哈利·波特', 'ja': 'ハリー・ポッター', 'ko': '해리 포터',
+  },
+  'Netflix': {
+    'en': 'Netflix', 'es': 'Netflix', 'de': 'Netflix', 'it': 'Netflix', 'pt': 'Netflix', 'nl': 'Netflix', 'ar': 'نتفليكس', 'ru': 'Нетфликс', 'zh': '网飞', 'ja': 'ネットフリックス', 'ko': '넷플릭스',
+  },
+  'Call of Duty': {
+    'en': 'Call of Duty', 'es': 'Call of Duty', 'de': 'Call of Duty', 'it': 'Call of Duty', 'pt': 'Call of Duty', 'nl': 'Call of Duty', 'ar': 'كول أوف ديوتي', 'ru': 'Call of Duty', 'zh': '使命召唤', 'ja': 'コール オブ デューティ', 'ko': '콜 오브 듀티',
+  },
+  'Fortnite': {
+    'en': 'Fortnite', 'es': 'Fortnite', 'de': 'Fortnite', 'it': 'Fortnite', 'pt': 'Fortnite', 'nl': 'Fortnite', 'ar': 'فورتنايت', 'ru': 'Фортнайт', 'zh': '堡垒之夜', 'ja': 'フォートナイト', 'ko': '포트나이트',
+  },
+  'Minecraft': {
+    'en': 'Minecraft', 'es': 'Minecraft', 'de': 'Minecraft', 'it': 'Minecraft', 'pt': 'Minecraft', 'nl': 'Minecraft', 'ar': 'ماينكرافت', 'ru': 'Майнкрафт', 'zh': '我的世界', 'ja': 'マインクラフト', 'ko': '마인크래프트',
+  },
+  'League of Legends': {
+    'en': 'League of Legends', 'es': 'League of Legends', 'de': 'League of Legends', 'it': 'League of Legends', 'pt': 'League of Legends', 'nl': 'League of Legends', 'ar': 'ليج أوف ليجيندز', 'ru': 'Лига легенд', 'zh': '英雄联盟', 'ja': 'リーグ・オブ・レジェンド', 'ko': '리그 오브 레전드',
+  },
+  'Genshin Impact': {
+    'en': 'Genshin Impact', 'es': 'Genshin Impact', 'de': 'Genshin Impact', 'it': 'Genshin Impact', 'pt': 'Genshin Impact', 'nl': 'Genshin Impact', 'ar': 'غينشين إمباكت', 'ru': 'Genshin Impact', 'zh': '原神', 'ja': '原神', 'ko': '원신',
+  },
+  'Mortal Kombat': {
+    'en': 'Mortal Kombat', 'es': 'Mortal Kombat', 'de': 'Mortal Kombat', 'it': 'Mortal Kombat', 'pt': 'Mortal Kombat', 'nl': 'Mortal Kombat', 'ar': 'مورتال كومبات', 'ru': 'Мортал Комбат', 'zh': '真人快打', 'ja': 'モータルコンバット', 'ko': '모탈 컴뱃',
+  },
+  'Roblox': {
+    'en': 'Roblox', 'es': 'Roblox', 'de': 'Roblox', 'it': 'Roblox', 'pt': 'Roblox', 'nl': 'Roblox', 'ar': 'روبلوكس', 'ru': 'Роблокс', 'zh': '罗布乐思', 'ja': 'ロブロックス', 'ko': '로블록스',
+  },
+  'Valorant': {
+    'en': 'Valorant', 'es': 'Valorant', 'de': 'Valorant', 'it': 'Valorant', 'pt': 'Valorant', 'nl': 'Valorant', 'ar': 'فالورانت', 'ru': 'Valorant', 'zh': '无畏契约', 'ja': 'ヴァロラント', 'ko': '발로란트',
+  },
 };
 
 /// Localised display text for an interest [key] (a French category/tag label
