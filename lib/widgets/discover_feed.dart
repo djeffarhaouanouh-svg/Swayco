@@ -1202,13 +1202,13 @@ class _ChipRow extends StatelessWidget {
   final List<String> labels;
 
   static const double _gap = 6;
-  static const double _padding = 10;
+  static const double _padding = 11;
 
   @override
   Widget build(BuildContext context) {
     const style = TextStyle(
       color: Colors.white,
-      fontSize: 11.5,
+      fontSize: 13,
       fontWeight: FontWeight.w700,
       height: 1.2,
     );
@@ -1241,7 +1241,7 @@ class _ChipRow extends StatelessWidget {
             for (final (i, label) in shown.indexed) ...[
               if (i > 0) const SizedBox(width: _gap),
               Container(
-                height: 24,
+                height: 28,
                 padding: const EdgeInsets.symmetric(horizontal: _padding),
                 decoration: BoxDecoration(
                   color: const Color(0x24FFFFFF),
