@@ -49,7 +49,11 @@ class GlassSwitch extends StatelessWidget {
       child: cnp.CNSwitch(
         value: value,
         enabled: onChanged != null,
-        onChanged: (v) => onChanged?.call(v),
+        // The native switch also reports a value that Dart has just set: only
+        // pass on a real change, or a toggle undoes or repeats itself.
+        onChanged: (v) {
+          if (v != value) onChanged?.call(v);
+        },
         color: activeTrackColor ?? SC.accent,
         height: 31,
       ),

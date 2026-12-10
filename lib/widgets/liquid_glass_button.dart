@@ -82,12 +82,14 @@ class _LiquidGlassButtonState extends State<LiquidGlassButton> {
                 color: iconColor,
               ),
               onPressed: widget.onTap,
-              tint: widget.tint,
-              theme: cnp.CNButtonTheme(iconColor: iconColor),
+              // NOT `tint:` — on iOS 26 the plugin paints the ICON with it and
+              // leaves the glass clear. The glass takes `backgroundColor`.
+              theme: cnp.CNButtonTheme(
+                iconColor: iconColor,
+                backgroundColor: widget.tint,
+              ),
               config: cnp.CNButtonConfig(
-                style: widget.tint == null
-                    ? cnp.CNButtonStyle.glass
-                    : cnp.CNButtonStyle.prominentGlass,
+                style: cnp.CNButtonStyle.glass,
                 width: s,
                 minHeight: s,
                 glassEffectInteractive: true,

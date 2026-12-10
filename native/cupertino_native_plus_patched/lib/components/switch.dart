@@ -156,8 +156,8 @@ class _CNSwitchState extends State<CNSwitch> {
     // width based on the native switch aspect ratio to avoid layout
     // assertions in such cases.
     double estimatedWidthFor(double height) {
-      // Approximate iOS UISwitch size is 51x31pt => ~1.645 aspect ratio.
-      const ratio = 51.0 / 31.0;
+      // Patched: the iOS 26 switch is about 64pt wide (it was 51 before).
+      const ratio = 64.0 / 31.0;
       return height * ratio;
     }
 
@@ -182,9 +182,8 @@ class _CNSwitchState extends State<CNSwitch> {
         Factory<TapGestureRecognizer>(() => TapGestureRecognizer()),
       },
     );
-    return ClipRect(
-      child: SizedBox(height: widget.height, width: width, child: platformView),
-    );
+    // Patched: no ClipRect, the glass thumb grows past the track when pressed.
+    return SizedBox(height: widget.height, width: width, child: platformView);
   }
 
   void _onPlatformViewCreated(int id) {

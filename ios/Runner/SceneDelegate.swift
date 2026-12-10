@@ -120,7 +120,9 @@ enum SwayNativeDialogs {
       alert.addAction(UIAlertAction(title: cancel, style: .cancel) { _ in result(nil) })
     }
     // An action sheet without an anchor crashes on iPad.
-    if style == .actionSheet, let popover = alert.popoverPresentationController {
+    // Not on iPhone: an anchored sheet loses its Cancel button on iOS 26.
+    if style == .actionSheet, UIDevice.current.userInterfaceIdiom == .pad,
+       let popover = alert.popoverPresentationController {
       popover.sourceView = top.view
       popover.sourceRect = CGRect(
         x: top.view.bounds.midX, y: top.view.bounds.maxY - 40, width: 1, height: 1)
