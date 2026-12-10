@@ -73,19 +73,46 @@ void main() {
     addTearDown(() => AppStrings.currentBcp47.value = lang);
     debugSeedProfileText(
         text: 'Salut à tous', profileId: 'p0', field: 'bio',
-        translated: 'Hi everyone');
+        translated: 'Hi all');
     await pump(tester, person(bio: 'Salut à tous'));
-    expect(find.text('Hi everyone'), findsOneWidget);
-    expect(find.text('Salut à tous'), findsNothing);
+    expect(find.textContaining('Hi all'), findsOneWidget);
+    expect(find.textContaining('Salut à tous'), findsNothing);
+    // Le lien : sur la même ligne, quelques pixels après le dernier mot.
+    final phrase = tester.getRect(find.textContaining('Hi all'));
+    final link = tester.getRect(find.text('see original'));
+    expect(link.center.dy, closeTo(phrase.center.dy, 6));
+    expect(link.right, closeTo(phrase.right, 1));
 
     await tester.tap(find.text('see original'));
     await tester.pump();
-    expect(find.text('Salut à tous'), findsOneWidget);
+    expect(find.textContaining('Salut à tous'), findsOneWidget);
 
     await tester.tap(find.text('see translation'));
     await tester.pump();
-    expect(find.text('Hi everyone'), findsOneWidget);
+    expect(find.textContaining('Hi all'), findsOneWidget);
     expect(opened, isEmpty);
+    // Toucher la phrase ouvre toujours le profil.
+    await tester.tapAt(
+        tester.getRect(find.textContaining('Hi all')).centerLeft +
+            const Offset(20, 0));
+    await tester.pump();
+    expect(opened, ['p0']);
+  });
+
+  testWidgets('bio longue traduite : coupée, le lien reste visible',
+      (tester) async {
+    final lang = AppStrings.currentBcp47.value;
+    AppStrings.currentBcp47.value = 'en';
+    addTearDown(() => AppStrings.currentBcp47.value = lang);
+    debugSeedProfileText(
+        text: 'Bonjour', profileId: 'p0', field: 'bio',
+        translated: 'I love football and cooking. ' * 8);
+    await pump(tester, person(bio: 'Bonjour'));
+    expect(find.textContaining('…'), findsOneWidget);
+    final phrase = tester.getRect(find.textContaining('…'));
+    final link = tester.getRect(find.text('see original'));
+    expect(link.bottom, closeTo(phrase.bottom, 6));
+    expect(link.right, lessThanOrEqualTo(phrase.right + 1));
   });
 
   testWidgets('Boost actif : la pastille, loin du nom', (tester) async {

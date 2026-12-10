@@ -35,8 +35,8 @@ class TranslatedProfileText extends StatefulWidget {
   final bool showNote;
 
   /// Comme sur les réseaux sociaux : la traduction directement (jamais
-  /// l'original en attendant), et « voir l'original » à droite, au bout de la
-  /// phrase. Seul ce lien prend le toucher.
+  /// l'original en attendant), et « voir l'original » juste après la phrase.
+  /// Seul ce lien prend le toucher.
   final bool toggle;
 
   @override
@@ -92,6 +92,131 @@ class _TranslatedProfileTextState extends State<TranslatedProfileText> {
     });
   }
 
+  /// Le texte puis, quelques pixels plus loin, le lien. Un texte trop long est
+  /// coupé par « … » pour que le lien tienne dans les [maxLines] lignes. La
+  /// place du lien est réservée dans le paragraphe et le lien posé par-dessus :
+  /// le paragraphe laisse ainsi passer le toucher à la carte.
+  Widget _withLink(BuildContext context, double maxWidth, Color base) {
+    const gap = 7.0;
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final defaults = DefaultTextStyle.of(context).style;
+    final style = defaults.merge(widget.style);
+    final label =
+        AppStrings.t(_original ? 'msg_see_translation' : 'msg_see_original');
+    final linkStyle = defaults.merge(TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w800,
+      color: base.withValues(alpha: 0.72),
+      shadows: widget.style?.shadows,
+    ));
+
+    final linkPainter = TextPainter(
+      text: TextSpan(text: label, style: linkStyle),
+      textDirection: direction,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout(maxWidth: maxWidth);
+    final hole = Size(
+      (linkPainter.width + gap).clamp(0, maxWidth).toDouble(),
+      linkPainter.height,
+    );
+    linkPainter.dispose();
+
+    // Le paragraphe agrandit lui-même la place réservée avec le texte.
+    final fontSize = style.fontSize ?? 14;
+    final factor = scaler.scale(fontSize) / fontSize;
+    final spot = SizedBox(width: hole.width / factor, height: hole.height / factor);
+
+    final full = (_original ? widget.text : _shown).characters;
+    InlineSpan span(String t) => TextSpan(
+          style: style,
+          children: [
+            TextSpan(text: t),
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: spot,
+            ),
+          ],
+        );
+    final painter = TextPainter(
+      textDirection: direction,
+      textScaler: scaler,
+      maxLines: widget.maxLines,
+    );
+    bool fits(String t) {
+      painter
+        ..text = span(t)
+        ..setPlaceholderDimensions([
+          PlaceholderDimensions(
+            size: hole,
+            alignment: PlaceholderAlignment.middle,
+          ),
+        ])
+        ..layout(maxWidth: maxWidth);
+      return !painter.didExceedMaxLines;
+    }
+
+    var shown = full.toString();
+    if (!fits(shown)) {
+      var low = 0;
+      var high = full.length;
+      while (low < high) {
+        final mid = (low + high + 1) ~/ 2;
+        if (fits('${full.take(mid).toString().trimRight()}…')) {
+          low = mid;
+        } else {
+          high = mid - 1;
+        }
+      }
+      shown = '${full.take(low).toString().trimRight()}…';
+      fits(shown);
+    }
+    final at = painter.inlinePlaceholderBoxes!.first;
+    painter.dispose();
+    final rtl = direction == TextDirection.rtl;
+
+    return SizedBox(
+      width: maxWidth,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          IgnorePointer(
+            child: Text.rich(
+              span(shown),
+              textAlign: widget.textAlign,
+              maxLines: widget.maxLines,
+              overflow: widget.overflow,
+            ),
+          ),
+          Positioned(
+            left: at.left,
+            top: at.top - 4,
+            width: hole.width,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _original = !_original),
+              child: Padding(
+                padding: EdgeInsets.only(
+                  top: 4,
+                  bottom: 4,
+                  left: rtl ? 0 : gap,
+                  right: rtl ? gap : 0,
+                ),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: linkStyle,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final text = Text(
@@ -108,30 +233,9 @@ class _TranslatedProfileTextState extends State<TranslatedProfileText> {
         child: Opacity(opacity: _pending ? 0 : 1, child: text),
       );
       if (_shown == widget.text) return body;
-      // Le lien à droite, sur la dernière ligne de la phrase.
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(child: body),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _original = !_original),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 0, 1),
-              child: Text(
-                AppStrings.t(
-                  _original ? 'msg_see_translation' : 'msg_see_original',
-                ),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: base.withValues(alpha: 0.72),
-                  shadows: widget.style?.shadows,
-                ),
-              ),
-            ),
-          ),
-        ],
+      // Le lien collé après le dernier mot, comme « Lire la suite ».
+      return LayoutBuilder(
+        builder: (context, box) => _withLink(context, box.maxWidth, base),
       );
     }
     if (!widget.showNote || _shown == widget.text) return text;
