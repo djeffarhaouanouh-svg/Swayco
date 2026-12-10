@@ -186,9 +186,9 @@ class _MessageStampViewState extends State<MessageStampView>
               final size = box.biggest;
               final centre = Offset(size.width / 2, size.height * 0.33);
               // L'onglet Messages : le premier des quatre de la barre.
-              final slot = (size.width - 2 * GlassNavBar.floatSide) / 4;
+              final slot = (size.width - 2 * GlassNavBar.side) / 4;
               final tab = Offset(
-                GlassNavBar.floatSide + slot / 2,
+                GlassNavBar.side + slot / 2,
                 size.height -
                     MediaQuery.paddingOf(context).bottom -
                     GlassNavBar.floatBottom -

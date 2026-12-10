@@ -95,6 +95,10 @@ class GlassNavBar extends StatefulWidget {
   /// tabs have room, without kissing the screen edge.
   static const double floatSide = 20.0;
 
+  /// La marge réellement posée de chaque côté. La barre native d'iOS 26 a déjà
+  /// sa propre marge intérieure : avec les 20 en plus elle paraissait étroite.
+  static double get side => useNativeGlass ? 8.0 : floatSide;
+
   /// Total vertical space to reserve below content (height + float gap).
   static const double totalReservedHeight = height + floatBottom;
 

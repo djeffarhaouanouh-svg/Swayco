@@ -72,8 +72,8 @@ class OnbBackdrop extends StatelessWidget {
                   children: [
                     const DiscoverScreen(backdrop: true),
                     Positioned(
-                      left: GlassNavBar.floatSide,
-                      right: GlassNavBar.floatSide,
+                      left: GlassNavBar.side,
+                      right: GlassNavBar.side,
                       bottom: media.padding.bottom + GlassNavBar.floatBottom,
                       child: GlassNavBar(
                         selected: NavTab.discover,

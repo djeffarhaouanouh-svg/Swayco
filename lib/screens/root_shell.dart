@@ -1030,8 +1030,8 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
                 ),
               ),
               Positioned(
-                left: GlassNavBar.floatSide,
-                right: GlassNavBar.floatSide,
+                left: GlassNavBar.side,
+                right: GlassNavBar.side,
                 bottom: MediaQuery.paddingOf(context).bottom +
                     GlassNavBar.floatBottom,
                 // A page can ask for the bottom of the screen (the Discover
