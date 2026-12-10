@@ -528,7 +528,7 @@ class _NoRequestsEmpty extends StatelessWidget {
     final (titleKey, bodyKey) = switch (kind) {
       LikesEmptyKind.never => ('demandes_empty_title', 'demandes_never_body'),
       LikesEmptyKind.caughtUp => ('demandes_caught_title', 'demandes_caught_body'),
-      LikesEmptyKind.quietToday => ('demandes_quiet_title', 'demandes_quiet_body'),
+      LikesEmptyKind.quietToday => ('demandes_quiet_title', null),
     };
     return Center(
       child: Padding(
@@ -554,19 +554,21 @@ class _NoRequestsEmpty extends StatelessWidget {
                 letterSpacing: -0.4,
               ),
             ),
-            const SizedBox(height: 10),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 300),
-              child: Text(
-                AppStrings.t(bodyKey),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: SC.textMuted,
-                  fontSize: 14,
-                  height: 1.5,
+            if (bodyKey != null) ...[
+              const SizedBox(height: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 300),
+                child: Text(
+                  AppStrings.t(bodyKey),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: SC.textMuted,
+                    fontSize: 14,
+                    height: 1.5,
+                  ),
                 ),
               ),
-            ),
+            ],
             if (kind == LikesEmptyKind.never) ...[
               const SizedBox(height: 24),
               _EmptyCta(

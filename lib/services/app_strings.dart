@@ -253,8 +253,6 @@ abstract final class AppStrings {
     'demandes_caught_body': 'Tu as répondu à tous tes cœurs. Les prochains apparaîtront ici.',
     'demandes_caught_cta': 'Aller sur Discover',
     'demandes_quiet_title': 'Pas encore de cœur aujourd\'hui',
-    'demandes_quiet_body': 'Un boost met ton profil en avant et t\'apporte plus de cœurs.',
-    'demandes_quiet_perk': 'Jusqu\'à 80 % de visibilité en +',
     'demandes_never_body': 'Poste ta photo pour que le monde te découvre et t\'envoie des cœurs.',
     'demandes_never_cta': 'Poster ma photo',
     'demandes_empty_body':
@@ -1310,7 +1308,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': 'Écouter la présentation de {name}',
     'chat_row_reacted': '{name} a réagi {emoji}',
     'login_err_generic': 'Une erreur est survenue. Réessaie dans un instant.',
-    'friend_limit_week': 'Tu as atteint ta limite de nouvelles personnes pour cette semaine. Passe à Pro pour en ajouter sans limite.',
     'login_check_inbox':
         'Vérifie ta boîte mail : on t\'a envoyé un lien de confirmation.',
     'login_resend_confirm': 'Renvoyer le mail de confirmation',
@@ -1621,8 +1618,6 @@ abstract final class AppStrings {
     'demandes_caught_body': 'You’ve answered all your hearts. New ones will show up here.',
     'demandes_caught_cta': 'Go to Discover',
     'demandes_quiet_title': 'No hearts yet today',
-    'demandes_quiet_body': 'A boost puts your profile forward and brings you more hearts.',
-    'demandes_quiet_perk': 'Up to 80% more visibility',
     'demandes_never_body': 'Post your photo so the world can discover you and send you hearts.',
     'demandes_never_cta': 'Post my photo',
     'demandes_empty_body':
@@ -2663,7 +2658,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': 'Listen to {name}’s intro',
     'chat_row_reacted': '{name} reacted {emoji}',
     'login_err_generic': 'Something went wrong. Please try again in a moment.',
-    'friend_limit_week': 'You\'ve reached this week\'s limit for new connections. Go Pro to add more without limits.',
     'login_check_inbox': 'Check your inbox — we sent you a confirmation link.',
     'login_resend_confirm': 'Resend confirmation email',
     'login_resend_sent':
@@ -2972,8 +2966,6 @@ abstract final class AppStrings {
     'demandes_caught_body': 'Has respondido a todos tus corazones. Los próximos aparecerán aquí.',
     'demandes_caught_cta': 'Ir a Discover',
     'demandes_quiet_title': 'Hoy aún no tienes corazones',
-    'demandes_quiet_body': 'Un boost destaca tu perfil y te trae más corazones.',
-    'demandes_quiet_perk': 'Hasta un 80 % más de visibilidad',
     'demandes_never_body': 'Publica tu foto para que el mundo te descubra y te envíe corazones.',
     'demandes_never_cta': 'Publicar mi foto',
     'demandes_empty_body':
@@ -4067,7 +4059,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': 'Escuchar la presentación de {name}',
     'chat_row_reacted': '{name} reaccionó {emoji}',
     'login_err_generic': 'Algo salió mal. Inténtalo de nuevo en un momento.',
-    'friend_limit_week': 'Has alcanzado el límite de nuevas conexiones de esta semana. Pásate a Pro para añadir más sin límite.',
     'login_check_inbox':
         'Revisa tu bandeja de entrada — te enviamos un enlace de confirmación.',
     'login_resend_confirm': 'Reenviar correo de confirmación',
@@ -4323,8 +4314,6 @@ abstract final class AppStrings {
     'demandes_caught_body': 'Du hast auf alle Herzen geantwortet. Neue erscheinen hier.',
     'demandes_caught_cta': 'Zu Discover',
     'demandes_quiet_title': 'Heute noch keine Herzen',
-    'demandes_quiet_body': 'Ein Boost hebt dein Profil hervor und bringt dir mehr Herzen.',
-    'demandes_quiet_perk': 'Bis zu 80 % mehr Sichtbarkeit',
     'demandes_never_body': 'Poste dein Foto, damit die Welt dich entdeckt und dir Herzen schickt.',
     'demandes_never_cta': 'Mein Foto posten',
     'demandes_empty_body':
@@ -5411,7 +5400,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': 'Vorstellung von {name} anhören',
     'chat_row_reacted': '{name} hat reagiert {emoji}',
     'login_err_generic': 'Etwas ist schiefgelaufen. Versuche es gleich noch einmal.',
-    'friend_limit_week': 'Du hast das Limit für neue Kontakte in dieser Woche erreicht. Mit Pro kannst du unbegrenzt weitere hinzufügen.',
     'login_check_inbox':
         'Sieh in deinem Posteingang nach — wir haben dir einen Bestätigungslink gesendet.',
     'login_resend_confirm': 'Bestätigungs-E-Mail erneut senden',
@@ -5678,8 +5666,6 @@ abstract final class AppStrings {
     'demandes_caught_body': 'Hai risposto a tutti i tuoi cuori. I prossimi appariranno qui.',
     'demandes_caught_cta': 'Vai a Discover',
     'demandes_quiet_title': 'Ancora nessun cuore oggi',
-    'demandes_quiet_body': 'Un boost mette in evidenza il tuo profilo e ti porta più cuori.',
-    'demandes_quiet_perk': 'Fino all\'80 % di visibilità in più',
     'demandes_never_body': 'Pubblica la tua foto così il mondo ti scopre e ti manda cuori.',
     'demandes_never_cta': 'Pubblica la mia foto',
     'demandes_empty_body':
@@ -6760,7 +6746,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': 'Ascolta la presentazione di {name}',
     'chat_row_reacted': '{name} ha reagito {emoji}',
     'login_err_generic': 'Qualcosa è andato storto. Riprova tra un attimo.',
-    'friend_limit_week': 'Hai raggiunto il limite di nuove connessioni di questa settimana. Passa a Pro per aggiungerne senza limiti.',
     'login_check_inbox':
         'Controlla la tua casella di posta — ti abbiamo inviato un link di conferma.',
     'login_resend_confirm': 'Invia di nuovo l\'email di conferma',
@@ -7026,8 +7011,6 @@ abstract final class AppStrings {
     'demandes_caught_body': 'Respondeste a todos os teus corações. Os próximos aparecem aqui.',
     'demandes_caught_cta': 'Ir para o Discover',
     'demandes_quiet_title': 'Hoje ainda não há corações',
-    'demandes_quiet_body': 'Um boost destaca o teu perfil e traz-te mais corações.',
-    'demandes_quiet_perk': 'Até 80 % mais de visibilidade',
     'demandes_never_body': 'Publica a tua foto para o mundo te descobrir e te enviar corações.',
     'demandes_never_cta': 'Publicar a minha foto',
     'demandes_empty_body':
@@ -8109,7 +8092,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': 'Ouvir a apresentação de {name}',
     'chat_row_reacted': '{name} reagiu {emoji}',
     'login_err_generic': 'Ocorreu um erro. Tenta de novo daqui a pouco.',
-    'friend_limit_week': 'Atingiste o limite de novas ligações desta semana. Passa ao Pro para adicionar sem limites.',
     'login_check_inbox':
         'Verifique a sua caixa de entrada — enviámos-lhe um link de confirmação.',
     'login_resend_confirm': 'Reenviar e-mail de confirmação',
@@ -8365,8 +8347,6 @@ abstract final class AppStrings {
     'demandes_caught_body': 'Você respondeu a todos os seus corações. Os próximos aparecem aqui.',
     'demandes_caught_cta': 'Ir para o Discover',
     'demandes_quiet_title': 'Hoje ainda não há corações',
-    'demandes_quiet_body': 'Um boost destaca seu perfil e traz mais corações.',
-    'demandes_quiet_perk': 'Até 80 % mais de visibilidade',
     'demandes_never_body': 'Poste sua foto para o mundo te descobrir e enviar corações.',
     'demandes_never_cta': 'Postar minha foto',
     'demandes_empty_body': 'Quando alguém adicionar você pelo Discover ou pela busca, o pedido aparecerá aqui.',
@@ -9418,7 +9398,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': 'Ouvir a apresentação de {name}',
     'chat_row_reacted': '{name} reagiu {emoji}',
     'login_err_generic': 'Algo deu errado. Tente de novo em instantes.',
-    'friend_limit_week': 'Você atingiu o limite de novas conexões desta semana. Assine o Pro para adicionar sem limites.',
     'login_check_inbox': 'Verifique sua caixa de entrada — enviamos um link de confirmação para você.',
     'login_resend_confirm': 'Reenviar e-mail de confirmação',
     'login_resend_sent': 'E-mail de confirmação reenviado. Verifique sua caixa de entrada (e a pasta de spam).',
@@ -9678,8 +9657,6 @@ abstract final class AppStrings {
     'demandes_caught_body': 'Je hebt op al je hartjes gereageerd. Nieuwe verschijnen hier.',
     'demandes_caught_cta': 'Naar Discover',
     'demandes_quiet_title': 'Vandaag nog geen hartjes',
-    'demandes_quiet_body': 'Een boost zet je profiel in de kijker en levert je meer hartjes op.',
-    'demandes_quiet_perk': 'Tot 80% meer zichtbaarheid',
     'demandes_never_body': 'Plaats je foto zodat de wereld je ontdekt en je hartjes stuurt.',
     'demandes_never_cta': 'Mijn foto plaatsen',
     'demandes_empty_body':
@@ -10761,7 +10738,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': 'Luister naar de intro van {name}',
     'chat_row_reacted': '{name} reageerde {emoji}',
     'login_err_generic': 'Er ging iets mis. Probeer het zo meteen opnieuw.',
-    'friend_limit_week': 'Je hebt de limiet voor nieuwe contacten van deze week bereikt. Ga naar Pro om onbeperkt toe te voegen.',
     'login_check_inbox':
         'Controleer je inbox — we hebben je een bevestigingslink gestuurd.',
     'login_resend_confirm': 'Bevestigingsmail opnieuw sturen',
@@ -11020,8 +10996,6 @@ abstract final class AppStrings {
     'demandes_caught_body': 'لقد رددت على كل القلوب. ستظهر القلوب الجديدة هنا.',
     'demandes_caught_cta': 'الذهاب إلى Discover',
     'demandes_quiet_title': 'لا قلوب اليوم بعد',
-    'demandes_quiet_body': 'يبرز التعزيز ملفك ويجلب لك المزيد من القلوب.',
-    'demandes_quiet_perk': 'ظهور أكثر بنسبة تصل إلى 80٪',
     'demandes_never_body': 'انشر صورتك ليكتشفك العالم ويرسل لك القلوب.',
     'demandes_never_cta': 'انشر صورتي',
     'demandes_empty_body':
@@ -12095,7 +12069,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': 'استمع إلى تعريف {name}',
     'chat_row_reacted': 'تفاعل {name} {emoji}',
     'login_err_generic': 'حدث خطأ ما. حاول مجددًا بعد قليل.',
-    'friend_limit_week': 'وصلت إلى حد الأصدقاء الجدد لهذا الأسبوع. اشترك في Pro للإضافة دون حدود.',
     'login_check_inbox': 'تحقق من صندوق الوارد — أرسلنا لك رابط تأكيد.',
     'login_resend_confirm': 'إعادة إرسال بريد التأكيد',
     'login_resend_sent':
@@ -12359,8 +12332,6 @@ abstract final class AppStrings {
     'demandes_caught_body': 'Ты ответил(а) на все сердечки. Новые появятся здесь.',
     'demandes_caught_cta': 'Перейти в Discover',
     'demandes_quiet_title': 'Сегодня пока нет сердечек',
-    'demandes_quiet_body': 'Буст выделяет твой профиль и приносит больше сердечек.',
-    'demandes_quiet_perk': 'До 80 % больше показов',
     'demandes_never_body': 'Добавь фото, чтобы мир тебя увидел и присылал сердечки.',
     'demandes_never_cta': 'Добавить моё фото',
     'demandes_empty_body':
@@ -13441,7 +13412,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': 'Послушать представление: {name}',
     'chat_row_reacted': '{name}: реакция {emoji}',
     'login_err_generic': 'Что-то пошло не так. Попробуй ещё раз чуть позже.',
-    'friend_limit_week': 'Ты достиг недельного лимита новых знакомств. Оформи Pro, чтобы добавлять без ограничений.',
     'login_check_inbox':
         'Проверьте почту — мы отправили вам ссылку для подтверждения.',
     'login_resend_confirm': 'Отправить письмо повторно',
@@ -13697,8 +13667,6 @@ abstract final class AppStrings {
     'demandes_caught_body': '你已回应所有爱心。新的爱心会显示在这里。',
     'demandes_caught_cta': '前往 Discover',
     'demandes_quiet_title': '今天还没有爱心',
-    'demandes_quiet_body': '加速能让你的资料更显眼，收到更多爱心。',
-    'demandes_quiet_perk': '曝光最多提升 80%',
     'demandes_never_body': '发布你的照片，让世界发现你并给你发爱心。',
     'demandes_never_cta': '发布我的照片',
     'demandes_empty_body': '当有人从发现或搜索中添加您时，他们的请求将显示在这里。',
@@ -14741,7 +14709,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': '听 {name} 的自我介绍',
     'chat_row_reacted': '{name} 回应了 {emoji}',
     'login_err_generic': '出了点问题，请稍后再试。',
-    'friend_limit_week': '你已达到本周新增好友的上限。升级 Pro 即可不限数量添加。',
     'login_check_inbox': '请查收邮箱 — 我们已向你发送了一个确认链接。',
     'login_resend_confirm': '重新发送确认邮件',
     'login_resend_sent': '确认邮件已重新发送。请查收邮箱（以及垃圾邮件文件夹）。',
@@ -15034,8 +15001,6 @@ abstract final class AppStrings {
     'demandes_caught_body': 'すべてのハートに返信しました。新しいハートはここに表示されます。',
     'demandes_caught_cta': 'Discover へ',
     'demandes_quiet_title': '今日はまだハートがありません',
-    'demandes_quiet_body': 'ブーストでプロフィールが目立ち、より多くのハートが届きます。',
-    'demandes_quiet_perk': '表示が最大80%アップ',
     'demandes_never_body': '写真を投稿して、世界に見つけてもらいハートを受け取ろう。',
     'demandes_never_cta': '写真を投稿する',
     'demandes_empty_body': '誰かが Discover や検索からあなたを追加すると、リクエストがここに表示されます。',
@@ -16044,7 +16009,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': '{name}さんの自己紹介を聞く',
     'chat_row_reacted': '{name}さんがリアクション {emoji}',
     'login_err_generic': '問題が発生しました。しばらくしてからもう一度お試しください。',
-    'friend_limit_week': '今週の新しいつながりの上限に達しました。Proにすると無制限に追加できます。',
     'login_check_inbox': '受信トレイを確認してください — 確認リンクを送信しました。',
     'login_resend_confirm': '確認メールを再送信',
     'login_resend_sent': '確認メールを再送信しました。受信トレイ（と迷惑メールフォルダ）を確認してください。',
@@ -16292,8 +16256,6 @@ abstract final class AppStrings {
     'demandes_caught_body': '모든 하트에 답했어요. 새 하트는 여기에 나타나요.',
     'demandes_caught_cta': 'Discover로 이동',
     'demandes_quiet_title': '오늘은 아직 하트가 없어요',
-    'demandes_quiet_body': '부스트하면 프로필이 더 눈에 띄고 하트를 더 많이 받아요.',
-    'demandes_quiet_perk': '노출이 최대 80% 증가',
     'demandes_never_body': '사진을 올려 세상에 알리고 하트를 받아 보세요.',
     'demandes_never_cta': '내 사진 올리기',
     'demandes_empty_body': '누군가가 Discover나 검색에서 회원님을 추가하면 요청이 여기에 표시됩니다.',
@@ -17341,7 +17303,6 @@ abstract final class AppStrings {
     'voice_intro_listen_to': '{name}님의 소개 듣기',
     'chat_row_reacted': '{name}님이 반응했어요 {emoji}',
     'login_err_generic': '문제가 생겼어요. 잠시 후 다시 시도해 주세요.',
-    'friend_limit_week': '이번 주 새 인연 추가 한도에 도달했어요. Pro로 업그레이드하면 제한 없이 추가할 수 있어요.',
     'login_check_inbox': '받은편지함을 확인하세요 — 확인 링크를 보내드렸어요.',
     'login_resend_confirm': '확인 이메일 재전송',
     'login_resend_sent': '확인 이메일을 다시 보냈어요. 받은편지함(과 스팸함)을 확인하세요.',
