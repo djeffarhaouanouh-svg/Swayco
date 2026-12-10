@@ -20,6 +20,7 @@ import '../services/ios_callkit.dart';
 import '../services/local_notifications.dart';
 import '../services/locations.dart';
 import '../services/message_banner.dart';
+import '../services/notif_enable_flow.dart';
 import '../services/open_thread.dart';
 import '../services/swayco_sounds.dart';
 import '../widgets/message_stamp.dart';
@@ -102,6 +103,28 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   String _friendsMyId = '';
 
   bool _wasAway = false;
+
+  Timer? _notifAskTimer;
+
+  /// Quelqu'un a écrit ou demandé en ami : un moment plus tard (le temps de
+  /// voir qui), on propose les notifications, une seule fois.
+  void _maybeAskNotifs() {
+    if (kIsWeb || (_notifAskTimer?.isActive ?? false)) return;
+    if (ChatUnread.fromPeople <= 0 && FriendRequestUnread.count.value <= 0) {
+      return;
+    }
+    _notifAskTimer = Timer(const Duration(seconds: 6), () {
+      if (!mounted ||
+          !AppBoot.splashGone.value ||
+          SwaycoSounds.callActive ||
+          _ringingDialogOpen ||
+          _joiningRoom != null ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      unawaited(NotifEnableFlow.askOnFirstIncoming(context));
+    });
+  }
 
   /// Le tampon du pays d'un message reçu pendant l'absence.
   Future<void> _maybeShowStamp() async {
@@ -221,6 +244,9 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     // Route taps on push notifications (live-call invite, message, …).
     NotificationRouter.pending.addListener(_onNotificationIntent);
     ChatUnread.stamp.addListener(_maybeShowStamp);
+    ChatUnread.count.addListener(_maybeAskNotifs);
+    FriendRequestUnread.count.addListener(_maybeAskNotifs);
+    NavTab.index.addListener(_maybeAskNotifs);
     AppBoot.splashGone.addListener(_maybeShowStamp);
     // Show the first-visit hint when the user opens their Profile tab.
     NavTab.index.addListener(_onNavTabChanged);
@@ -849,6 +875,10 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     _pageController.dispose();
     NotificationRouter.pending.removeListener(_onNotificationIntent);
     ChatUnread.stamp.removeListener(_maybeShowStamp);
+    ChatUnread.count.removeListener(_maybeAskNotifs);
+    FriendRequestUnread.count.removeListener(_maybeAskNotifs);
+    NavTab.index.removeListener(_maybeAskNotifs);
+    _notifAskTimer?.cancel();
     AppBoot.splashGone.removeListener(_maybeShowStamp);
     MessageStamp.dismiss();
     NavTab.index.removeListener(_onNavTabChanged);

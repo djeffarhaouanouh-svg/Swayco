@@ -1070,7 +1070,7 @@ class _LiveKitTranslateAppState extends State<LiveKitTranslateApp>
                 }
                 final ctx = rootNavigatorKey.currentContext;
                 if (ctx == null || !ctx.mounted) return;
-                await NotifEnableFlow.run(ctx);
+                await NotifEnableFlow.run(ctx, moment: 'onboarding');
               } catch (e) {
                 debugPrint('post-onboarding notif prompt failed: $e');
               }

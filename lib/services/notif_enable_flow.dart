@@ -19,6 +19,21 @@ import 'permission_priming.dart';
 abstract final class NotifEnableFlow {
   static const _afterLikeKey = 'notif_after_like_done';
   static const _afterMessageKey = 'notif_after_message_done';
+  static const _incomingKey = 'notif_incoming_done';
+
+  /// Une seule fenêtre à la fois, quel que soit le chemin qui la demande.
+  static bool _showing = false;
+
+  /// La première fois que quelqu'un lui écrit ou la demande en ami : on
+  /// repropose, même à qui a dit « plus tard » (74 % le disaient, et on ne
+  /// redemandait jamais). « Plus tard » ne consomme pas la demande du système.
+  static Future<void> askOnFirstIncoming(BuildContext context) => _askOnce(
+        context,
+        moment: 'first_incoming',
+        doneKey: _incomingKey,
+        titleKey: 'notif_incoming_title',
+        bodyKey: 'notif_incoming_body',
+      );
 
   /// Juste après le PREMIER like : « Demande envoyée, on te prévient ? ». C'est
   /// le moment où l'autorisation a un sens (on attend une réponse), au lieu d'un
@@ -54,6 +69,8 @@ abstract final class NotifEnableFlow {
     required String titleKey,
     required String bodyKey,
   }) async {
+    if (_showing) return;
+    _showing = true;
     try {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool(doneKey) ?? false) return;
@@ -93,6 +110,8 @@ abstract final class NotifEnableFlow {
       _track(moment, enabled ? 'granted' : 'refused');
     } catch (e) {
       debugPrint('NotifEnableFlow.$moment failed: $e');
+    } finally {
+      _showing = false;
     }
   }
 
@@ -101,7 +120,18 @@ abstract final class NotifEnableFlow {
         props: {'moment': moment, 'result': result},
       );
 
-  static Future<bool> run(BuildContext context) async {
+  /// [moment] : quand il est donné, l'issue de la demande est enregistrée.
+  static Future<bool> run(BuildContext context, {String? moment}) async {
+    if (_showing) return false;
+    _showing = true;
+    try {
+      return await _run(context, moment);
+    } finally {
+      _showing = false;
+    }
+  }
+
+  static Future<bool> _run(BuildContext context, String? moment) async {
     final status = await NotificationClient.notifStatus();
     if (!context.mounted) return false;
     if (status == 'enabled') return true;
@@ -126,8 +156,13 @@ abstract final class NotifEnableFlow {
       body: AppStrings.t('notif_prime_body'),
       confirmLabel: AppStrings.t('notif_prime_enable'),
     );
-    if (!ok) return false;
+    if (!ok) {
+      if (moment != null) _track(moment, 'later');
+      return false;
+    }
     final uid = await DeviceId.getOrCreate();
-    return NotificationClient.register(uid);
+    final enabled = await NotificationClient.register(uid);
+    if (moment != null) _track(moment, enabled ? 'granted' : 'refused');
+    return enabled;
   }
 }

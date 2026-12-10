@@ -546,6 +546,9 @@ abstract final class ChatUnread {
   /// ils s'ajoutent à la pastille de la barre de navigation.
   static int _officialUnread = 0;
 
+  /// Les non-lus venant de personnes : sans le compte officiel Swayco.
+  static int get fromPeople => count.value - _officialUnread;
+
   static void setOfficialUnread(int n) {
     if (_officialUnread == n) return;
     _officialUnread = n;
