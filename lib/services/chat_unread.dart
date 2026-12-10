@@ -140,13 +140,31 @@ abstract final class ChatUnread {
     unawaited(catchUp());
   }
 
-  // ── Repli : la pastille ne dépend plus du seul flux temps réel ────────────
+  // ── Le compteur ne dépend plus du seul flux temps réel ─────────────────────
   //
-  // Sur un iPhone de test, le flux `messages.stream` n'a rien livré : le
-  // compteur de la barre restait à 0 alors que la liste Messages (qui lit la
-  // base directement) affichait « 2 non lus ». Tant que le flux n'a rien
-  // livré, on relit donc la base toutes les 15 s, comme la liste. Dès que le
-  // flux a livré, ce repli ne fait plus rien.
+  // Mesuré sur un iPhone (rapports `nav_debug`) : la barre restait à 0 alors
+  // que la liste Messages affichait « 2 non lus ». `messages.stream` ne rend
+  // jamais plus de 1000 lignes (`rows: 1000` dans tous les rapports), et pas
+  // les plus récentes : sur un compte qui a beaucoup reçu, les messages neufs
+  // n'y sont pas, et le flux écrasait le bon compte par 0 dès qu'il livrait.
+  //
+  // Deux sources, réunies par id : le flux (messages complets, temps réel) et
+  // une lecture directe des 200 plus récents (colonnes utiles au compte
+  // seulement), relue toutes les 20 s, au démarrage et au retour dans l'app.
+  // Le flux prime quand les deux ont la même ligne.
+  static List<Map<String, dynamic>> _streamRows = const [];
+  static List<Map<String, dynamic>> _seeded = const [];
+
+  static List<Map<String, dynamic>> _union() {
+    final byId = <String, Map<String, dynamic>>{
+      for (final r in _seeded) r['id']?.toString() ?? '': r,
+    };
+    for (final r in _streamRows) {
+      byId[r['id']?.toString() ?? ''] = r;
+    }
+    return byId.values.toList();
+  }
+
   static Timer? _fallbackTimer;
   static int _dbgSent = 0;
 
@@ -160,9 +178,9 @@ abstract final class ChatUnread {
 
   static void _startFallback() {
     _fallbackTimer?.cancel();
-    unawaited(_seedFromQuery('start'));
-    _fallbackTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (!_primed) unawaited(_seedFromQuery('poll'));
+    // La première lecture part avec [catchUp], appelé juste après [start].
+    _fallbackTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      unawaited(_seedFromQuery('poll'));
     });
     // Un seul état des lieux, après que le flux a eu le temps de répondre.
     Timer(const Duration(seconds: 10), () {
@@ -180,22 +198,26 @@ abstract final class ChatUnread {
     final me = _meId;
     if (me.isEmpty || !isSupabaseReady) return;
     try {
+      // Seulement ce que le compte lit : pas le texte des messages.
       final rows = await Supabase.instance.client
           .from('messages')
-          .select()
+          .select('id, conversation_id, created_at, sender, recipient')
           .eq('recipient', me)
           .order('created_at', ascending: false)
           .limit(200);
-      // Le flux a pris le relais, ou on a changé de compte : rien à faire.
-      if (me != _meId || _primed) return;
-      _lastRows = List<Map<String, dynamic>>.from(rows);
+      if (me != _meId) return; // on a changé de compte
+      _seeded = List<Map<String, dynamic>>.from(rows);
+      _lastRows = _union();
       _recount();
-      _dbg({
-        'step': 'unread_seeded',
-        'why': why,
-        'rows': _lastRows.length,
-        'count': count.value,
-      });
+      if (why != 'poll') {
+        _dbg({
+          'step': 'unread_seeded',
+          'why': why,
+          'seeded': _seeded.length,
+          'stream': _streamRows.length,
+          'count': count.value,
+        });
+      }
     } catch (e) {
       _dbg({'step': 'unread_seed_failed', 'err': '$e'.split('\n').first});
     }
@@ -253,6 +275,8 @@ abstract final class ChatUnread {
     final me = _meId;
     if (me.isEmpty || !isSupabaseReady) return;
     _catchingUp = true;
+    // Le compte de la barre : démarrage et retour dans l'app.
+    unawaited(_seedFromQuery('catchup'));
     try {
       // Les trois lectures partent ENSEMBLE : elles s'attendaient l'une
       // l'autre (mes lectures, puis les messages, puis les blocages — eux-mêmes
@@ -338,7 +362,8 @@ abstract final class ChatUnread {
     final previousIds = {for (final r in _lastRows) r['id']?.toString() ?? ''};
     final skipBanners = !_primed;
     _primed = true;
-    _lastRows = rows;
+    _streamRows = rows;
+    _lastRows = _union();
     _recount();
     if (!skipBanners) {
       var fresh = false;
@@ -554,6 +579,8 @@ abstract final class ChatUnread {
   static Future<void> stop() async {
     _fallbackTimer?.cancel();
     _fallbackTimer = null;
+    _streamRows = const [];
+    _seeded = const [];
     await _sub?.cancel();
     _sub = null;
     await _reactionSub?.cancel();
