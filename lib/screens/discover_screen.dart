@@ -300,6 +300,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   /// result reloads the feed filtered to those countries (the peer's actual
   /// `profiles.country`, not what they speak).
   Future<void> _openGlobe() async {
+    // La barre native, dessinée sous le globe, cassait le flou de son panneau
+    // du bas (bande grise) : rangée le temps du globe.
+    NavChrome.hide();
     final res = await showGeneralDialog<GlobeResult>(
       context: context,
       barrierDismissible: true,
@@ -323,6 +326,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         ),
       ),
     );
+    NavChrome.show();
     if (!mounted || res == null || res.countries.isEmpty) return;
     final keys = res.countries;
     setState(() {

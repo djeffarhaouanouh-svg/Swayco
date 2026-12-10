@@ -9,7 +9,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter/services.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 
-import '../services/analytics.dart';
 import '../services/app_strings.dart';
 import '../services/platform_glass.dart';
 import '../theme/swayco_theme.dart';
@@ -216,16 +215,6 @@ class _GlassNavBarState extends State<GlassNavBar>
   String? _nativeItemsKey; // ce que `_nativeItems` représente
   String? _nativeItemsPending; // rendu en cours
 
-  // Diagnostic de la barre native : quelques événements `nav_debug` dans
-  // analytics_events (jamais de contenu : des étapes et des compteurs), pour
-  // LIRE ce qui se passe sur un iPhone au lieu de le deviner. Bornés à 30.
-  static int _navDbgSent = 0;
-  static void _navDbg(Map<String, dynamic> props) {
-    if (_navDbgSent >= 30) return;
-    _navDbgSent++;
-    Analytics.track('nav_debug', props: props);
-  }
-
   Future<void> _renderNativeItems(String key) async {
     _nativeItemsPending = key;
     // Tout est lu AVANT le premier await : le thème et les compteurs peuvent
@@ -257,21 +246,12 @@ class _GlassNavBarState extends State<GlassNavBar>
       }
 
       final items = [for (var i = 0; i < 4; i++) await item(i)];
-      _navDbg({
-        'step': 'rendered',
-        'key': key,
-        'chat': counts[0],
-        'requests': counts[2],
-        'items': items.length,
-        'mounted': mounted,
-      });
       if (!mounted || _nativeItemsPending != key) return;
       setState(() {
         _nativeItems = items;
         _nativeItemsKey = key;
       });
-    } catch (e) {
-      _navDbg({'step': 'render_failed', 'err': e.toString().split('\n').first});
+    } catch (_) {
       // Rendu impossible : une barre utilisable, sans pastille, plutôt que rien.
       if (!mounted || _nativeItemsPending != key) return;
       setState(() {
@@ -296,33 +276,19 @@ class _GlassNavBarState extends State<GlassNavBar>
     // Le plugin lit la luminosité du thème Cupertino, pas SC.light : on la lui
     // impose, sinon une app en sombre sur un iPhone en clair aurait des
     // icônes inactives sombres sur fond sombre.
-    // La barre native reste composée même sous un écran posé par-dessus (globe,
-    // feuille, fenêtre) : le flou Flutter de cet écran se cassait à sa hauteur
-    // (bande grise dans le panneau du globe). Dès qu'on n'est plus au premier
-    // plan, on ne la dessine plus ; sa place et son état sont gardés.
-    final onTop = ModalRoute.of(context)?.isCurrent ?? true;
-    return Visibility(
-      visible: onTop,
-      maintainState: true,
-      maintainAnimation: true,
-      maintainSize: true,
-      child: CupertinoTheme(
+    return CupertinoTheme(
       data: CupertinoThemeData(
         brightness: SC.light ? Brightness.light : Brightness.dark,
       ),
       child: cnp.CNTabBar(
         items: items,
         currentIndex: widget.selected,
-        onTap: (i) {
-          _navDbg({'step': 'tap', 'index': i, 'selected': widget.selected});
-          widget.onSelect(i);
-        },
+        onTap: widget.onSelect,
         tint: _navActiveColor(),
         // Pleine largeur de l'emplacement (comme la barre Flutter) : les
         // quatre onglets restent aux mêmes endroits, le tampon de message
         // (message_stamp.dart) retombe donc toujours sur Messages.
         shrinkCentered: false,
-      ),
       ),
     );
   }

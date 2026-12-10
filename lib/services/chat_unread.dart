@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'analytics.dart';
 import 'app_strings.dart';
 import 'block_api.dart';
 import 'chat_api.dart';
@@ -126,7 +125,6 @@ abstract final class ChatUnread {
           _onRows,
           onError: (e) {
             debugPrint('ChatUnread stream error: $e');
-            _dbg({'step': 'unread_stream_error', 'err': '$e'.split('\n').first});
           },
         );
     _startFallback();
@@ -165,31 +163,12 @@ abstract final class ChatUnread {
   }
 
   static Timer? _fallbackTimer;
-  static int _dbgSent = 0;
-
-  /// Rapports bornés (10) vers `analytics_events` : des étapes et des
-  /// compteurs, jamais un contenu.
-  static void _dbg(Map<String, dynamic> props) {
-    if (_dbgSent >= 10) return;
-    _dbgSent++;
-    Analytics.track('nav_debug', props: props);
-  }
 
   static void _startFallback() {
     _fallbackTimer?.cancel();
     // La première lecture part avec [catchUp], appelé juste après [start].
     _fallbackTimer = Timer.periodic(const Duration(seconds: 20), (_) {
       unawaited(_seedFromQuery('poll'));
-    });
-    // Un seul état des lieux, après que le flux a eu le temps de répondre.
-    Timer(const Duration(seconds: 10), () {
-      _dbg({
-        'step': 'unread_state',
-        'primed': _primed,
-        'rows': _lastRows.length,
-        'count': count.value,
-        'sub': _sub != null,
-      });
     });
   }
 
@@ -208,17 +187,8 @@ abstract final class ChatUnread {
       _seeded = List<Map<String, dynamic>>.from(rows);
       _lastRows = _union();
       _recount();
-      if (why != 'poll') {
-        _dbg({
-          'step': 'unread_seeded',
-          'why': why,
-          'seeded': _seeded.length,
-          'stream': _streamRows.length,
-          'count': count.value,
-        });
-      }
     } catch (e) {
-      _dbg({'step': 'unread_seed_failed', 'err': '$e'.split('\n').first});
+      debugPrint('ChatUnread seed failed: $e');
     }
   }
 
