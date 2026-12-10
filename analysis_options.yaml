@@ -13,6 +13,9 @@ analyzer:
     - android/**
     - ios/**
     - web/**
+    # Copies vendorées de plugins (native/cupertino_native_plus_patched…) :
+    # leur code n'est pas le nôtre, ses lints ne sont pas à corriger ici.
+    - native/**
     - windows/**
     - macos/**
     - linux/**

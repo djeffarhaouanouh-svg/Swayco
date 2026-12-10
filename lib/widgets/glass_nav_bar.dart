@@ -1,5 +1,7 @@
 import 'dart:ui';
 
+import 'package:cupertino_native_plus/cupertino_native_plus.dart' as cnp;
+import 'package:flutter/cupertino.dart' show CupertinoTheme, CupertinoThemeData;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -182,8 +184,75 @@ class _GlassNavBarState extends State<GlassNavBar>
     _settle.forward(from: 0);
   }
 
+  // ── Barre NATIVE (iOS 26+) : le vrai UITabBar d'Apple, en Liquid Glass.
+  //
+  // La liste d'items est gardée : `CNTabBar` recrée sa vue native dès que la
+  // liste change d'IDENTITÉ (List == compare les références). Reconstruite à
+  // chaque image du PageController, elle relançait la barre en boucle. Elle ne
+  // change donc que quand un compteur de badge change — et là `CNTabBar` prend
+  // son chemin rapide `setBadges`, sans recréer la vue.
+  List<cnp.CNTabBarItem>? _nativeItems;
+  String? _nativeItemsKey;
+
+  List<cnp.CNTabBarItem> _nativeTabItems(int unreadChat, int unreadRequests) {
+    final key = '$unreadChat|$unreadRequests';
+    final cached = _nativeItems;
+    if (cached != null && _nativeItemsKey == key) return cached;
+    // Pastille : rien à 0, un point à 1, « +N » ensuite — même règle que la
+    // barre Flutter (navBarUnreadLabel). Jaune de l'app, jamais rouge.
+    String? badge(int n) =>
+        n <= 0 ? null : (navBarUnreadLabel(n) ?? cnp.CNTabBarItem.badgeDot);
+    // Pas de nom sous l'icône : décision déjà prise sur la barre Flutter.
+    final items = <cnp.CNTabBarItem>[
+      cnp.CNTabBarItem(
+        icon: const cnp.CNIcon.symbol('bubble.left'),
+        activeIcon: const cnp.CNIcon.symbol('bubble.left.fill'),
+        badge: badge(unreadChat),
+        badgeColor: SC.accent,
+      ),
+      const cnp.CNTabBarItem(
+        icon: cnp.CNIcon.symbol('rectangle.stack'),
+        activeIcon: cnp.CNIcon.symbol('rectangle.stack.fill'),
+      ),
+      cnp.CNTabBarItem(
+        icon: const cnp.CNIcon.symbol('heart'),
+        activeIcon: const cnp.CNIcon.symbol('heart.fill'),
+        badge: badge(unreadRequests),
+        badgeColor: SC.accent,
+      ),
+      const cnp.CNTabBarItem(
+        icon: cnp.CNIcon.symbol('person'),
+        activeIcon: cnp.CNIcon.symbol('person.fill'),
+      ),
+    ];
+    _nativeItemsKey = key;
+    return _nativeItems = items;
+  }
+
+  Widget _buildNative(BuildContext context) {
+    // Le plugin lit la luminosité du thème Cupertino, pas SC.light : on la lui
+    // impose, sinon une app en sombre sur un iPhone en clair aurait des
+    // icônes inactives sombres sur fond sombre.
+    return CupertinoTheme(
+      data: CupertinoThemeData(
+        brightness: SC.light ? Brightness.light : Brightness.dark,
+      ),
+      child: cnp.CNTabBar(
+        items: _nativeTabItems(widget.unreadChat, widget.unreadRequests),
+        currentIndex: widget.selected,
+        onTap: widget.onSelect,
+        tint: _navActiveColor(),
+        // Pleine largeur de l'emplacement (comme la barre Flutter) : les
+        // quatre onglets restent aux mêmes endroits, le tampon de message
+        // (message_stamp.dart) retombe donc toujours sur Messages.
+        shrinkCentered: false,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (useNativeGlass) return _buildNative(context);
     final selected = widget.selected;
     final selectedFraction = widget.selectedFraction;
     final unreadChat = widget.unreadChat;

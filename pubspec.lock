@@ -260,10 +260,9 @@ packages:
   cupertino_native_plus:
     dependency: "direct main"
     description:
-      name: cupertino_native_plus
-      sha256: eed207fc3c364291db4eaa21398fc725397cb1275a5e60d16c048e1b84e24ec0
-      url: "https://pub.dev"
-    source: hosted
+      path: "native/cupertino_native_plus_patched"
+      relative: true
+    source: path
     version: "0.0.11"
   dart_jsonwebtoken:
     dependency: transitive

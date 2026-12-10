@@ -153,6 +153,10 @@ dependencies:
 # The native binaries are git-ignored; regenerate them with each override's
 # setup.sh / build_ios.sh. Android still uses the stock plugin (no ja voice yet).
 dependency_overrides:
+  # Copie de cupertino_native_plus 0.0.11 : un seul changement (Swift, pastille
+  # de CNTabBar) — le chiffre y était blanc en dur, illisible sur notre jaune.
+  cupertino_native_plus:
+    path: native/cupertino_native_plus_patched
   sherpa_onnx_macos:
     path: native/sherpa_onnx_macos_patched
   sherpa_onnx_ios:
