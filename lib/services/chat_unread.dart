@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleState, WidgetsBinding;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'analytics.dart';
 import 'app_strings.dart';
 import 'block_api.dart';
 import 'chat_api.dart';
@@ -124,9 +125,12 @@ abstract final class ChatUnread {
         .eq('recipient', meId)
         .listen(
           _onRows,
-          onError: (e) =>
-              debugPrint('ChatUnread stream error: $e'),
+          onError: (e) {
+            debugPrint('ChatUnread stream error: $e');
+            _dbg({'step': 'unread_stream_error', 'err': '$e'.split('\n').first});
+          },
         );
+    _startFallback();
     // Reactions on MY messages — same in-app banner path as a new chat
     // line, so a 👍 isn't silent just because it isn't a row in `messages`.
     _reactionSub = MessageReactions.subscribeForAuthor(meId).listen(
@@ -134,6 +138,67 @@ abstract final class ChatUnread {
       onError: (e) => debugPrint('ChatUnread reaction stream error: $e'),
     );
     unawaited(catchUp());
+  }
+
+  // ── Repli : la pastille ne dépend plus du seul flux temps réel ────────────
+  //
+  // Sur un iPhone de test, le flux `messages.stream` n'a rien livré : le
+  // compteur de la barre restait à 0 alors que la liste Messages (qui lit la
+  // base directement) affichait « 2 non lus ». Tant que le flux n'a rien
+  // livré, on relit donc la base toutes les 15 s, comme la liste. Dès que le
+  // flux a livré, ce repli ne fait plus rien.
+  static Timer? _fallbackTimer;
+  static int _dbgSent = 0;
+
+  /// Rapports bornés (10) vers `analytics_events` : des étapes et des
+  /// compteurs, jamais un contenu.
+  static void _dbg(Map<String, dynamic> props) {
+    if (_dbgSent >= 10) return;
+    _dbgSent++;
+    Analytics.track('nav_debug', props: props);
+  }
+
+  static void _startFallback() {
+    _fallbackTimer?.cancel();
+    unawaited(_seedFromQuery('start'));
+    _fallbackTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!_primed) unawaited(_seedFromQuery('poll'));
+    });
+    // Un seul état des lieux, après que le flux a eu le temps de répondre.
+    Timer(const Duration(seconds: 10), () {
+      _dbg({
+        'step': 'unread_state',
+        'primed': _primed,
+        'rows': _lastRows.length,
+        'count': count.value,
+        'sub': _sub != null,
+      });
+    });
+  }
+
+  static Future<void> _seedFromQuery(String why) async {
+    final me = _meId;
+    if (me.isEmpty || !isSupabaseReady) return;
+    try {
+      final rows = await Supabase.instance.client
+          .from('messages')
+          .select()
+          .eq('recipient', me)
+          .order('created_at', ascending: false)
+          .limit(200);
+      // Le flux a pris le relais, ou on a changé de compte : rien à faire.
+      if (me != _meId || _primed) return;
+      _lastRows = List<Map<String, dynamic>>.from(rows);
+      _recount();
+      _dbg({
+        'step': 'unread_seeded',
+        'why': why,
+        'rows': _lastRows.length,
+        'count': count.value,
+      });
+    } catch (e) {
+      _dbg({'step': 'unread_seed_failed', 'err': '$e'.split('\n').first});
+    }
   }
 
   // ── Le tampon du pays : ce qui est arrivé pendant mon absence ─────────────
@@ -487,6 +552,8 @@ abstract final class ChatUnread {
   }
 
   static Future<void> stop() async {
+    _fallbackTimer?.cancel();
+    _fallbackTimer = null;
     await _sub?.cancel();
     _sub = null;
     await _reactionSub?.cancel();
