@@ -1067,17 +1067,21 @@ class _ProfileScreenState extends State<ProfileScreen>
       // Bloquée, elle ne peut déjà plus appeler.
       if (!_peerBlocked)
         (
-          NativeAction(AppStrings.t(
-            MutedCalls.isMuted(_targetId) ? 'calls_unmute' : 'calls_mute',
-          )),
+          NativeAction(
+            AppStrings.t(
+              MutedCalls.isMuted(_targetId) ? 'calls_unmute' : 'calls_mute',
+            ),
+            icon: MutedCalls.isMuted(_targetId) ? 'bell' : 'bell.slash',
+          ),
           _toggleCallMute,
         ),
-      if (_matched) (NativeAction(AppStrings.t('unmatch')), _unmatchPeer),
-      (NativeAction(AppStrings.t('report'), destructive: true), _reportPeer),
+      if (_matched) (NativeAction(AppStrings.t('unmatch'), icon: 'heart.slash'), _unmatchPeer),
+      (NativeAction(AppStrings.t('report'), destructive: true, icon: 'flag'), _reportPeer),
       (
         NativeAction(
           AppStrings.t(_peerBlocked ? 'unblock' : 'block'),
           destructive: true,
+          icon: _peerBlocked ? 'lock.open' : 'nosign',
         ),
         _toggleBlock,
       ),
@@ -2827,8 +2831,10 @@ class _InterestAddChip extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: _DashedBox(
-        color: SC.accent.withValues(alpha: 0.6),
-        fill: SC.accent.withValues(alpha: 0.12),
+        color: SC.light
+            ? SC.brandBlueDeep.withValues(alpha: 0.85)
+            : SC.accent.withValues(alpha: 0.6),
+        fill: (SC.light ? SC.brandBlueDeep : SC.accent).withValues(alpha: 0.12),
         radius: 999,
         strokeWidth: 1.2,
         padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
@@ -3365,25 +3371,24 @@ class _AddDiscoverPhotoCta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Bord pointillé jaune, fond jaune 7 %, rond jaune au centre.
+    // Bord pointillé jaune, fond jaune 7 %, rond jaune au centre. En clair, le
+    // jaune sur blanc ne se voyait pas : tout passe au bleu de marque.
+    final tone = SC.light ? SC.brandBlueDeep : SC.accent;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: _DashedBox(
-        color: SC.accent.withValues(alpha: 0.6),
-        fill: SC.accent.withValues(alpha: 0.07),
+        color: tone.withValues(alpha: SC.light ? 0.85 : 0.6),
+        fill: tone.withValues(alpha: 0.07),
         radius: 20,
         child: Center(
           child: Container(
             width: 42,
             height: 42,
-            decoration: const BoxDecoration(
-              color: SC.accent,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
+            decoration: BoxDecoration(color: tone, shape: BoxShape.circle),
+            child: Icon(
               Icons.add_rounded,
-              color: SC.onAccent,
+              color: SC.light ? Colors.white : SC.onAccent,
               size: 25,
             ),
           ),

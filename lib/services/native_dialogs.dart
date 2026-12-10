@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/swayco_theme.dart';
@@ -7,10 +8,13 @@ import 'platform_glass.dart';
 
 /// Une ligne d'alerte ou de menu natif.
 class NativeAction {
-  const NativeAction(this.label, {this.destructive = false});
+  const NativeAction(this.label, {this.destructive = false, this.icon});
 
   final String label;
   final bool destructive;
+
+  /// Nom du symbole Apple (SF Symbols) dans les menus.
+  final String? icon;
 }
 
 /// Les alertes, menus du bas et saisies d'Apple (`UIAlertController`) : sur
@@ -33,7 +37,18 @@ abstract final class NativeDialogs {
     String? cancelLabel,
   }) => _show('alert', title, message, actions, cancelLabel);
 
-  /// Menu qui monte du bas. Null = annulé.
+  /// Dernier endroit touché : le menu s'ouvre là, comme chez Apple.
+  static Offset? _lastTouch;
+
+  /// À appeler une fois au démarrage.
+  static void trackTouches() {
+    if (!available) return;
+    GestureBinding.instance.pointerRouter.addGlobalRoute((e) {
+      if (e is PointerDownEvent) _lastTouch = e.position;
+    });
+  }
+
+  /// Le panneau de menu en verre, avec ses icônes. Null = fermé sans choisir.
   static Future<int?> sheet({
     String? title,
     String? message,
@@ -65,9 +80,11 @@ abstract final class NativeDialogs {
     'message': message,
     'actions': [
       for (final a in actions)
-        {'label': a.label, 'destructive': a.destructive},
+        {'label': a.label, 'destructive': a.destructive, 'icon': a.icon},
     ],
     'cancel': cancelLabel,
     'dark': !SC.light,
+    'x': _lastTouch?.dx,
+    'y': _lastTouch?.dy,
   });
 }

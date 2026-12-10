@@ -1011,13 +1011,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     String? choice;
     if (NativeDialogs.available) {
       final entries = <(String, NativeAction)>[
-        ('profile', NativeAction(AppStrings.t('group_view_profile'))),
-        ('dm', NativeAction(AppStrings.t('group_send_message'))),
+        ('profile', NativeAction(AppStrings.t('group_view_profile'), icon: 'person')),
+        ('dm', NativeAction(AppStrings.t('group_send_message'), icon: 'bubble.left')),
         if (!m.admin)
-          ('admin', NativeAction(AppStrings.t('group_make_admin'))),
+          ('admin', NativeAction(AppStrings.t('group_make_admin'), icon: 'crown')),
         (
           'remove',
-          NativeAction(AppStrings.t('group_remove'), destructive: true),
+          NativeAction(AppStrings.t('group_remove'), destructive: true, icon: 'person.badge.minus'),
         ),
       ];
       final i = await NativeDialogs.sheet(

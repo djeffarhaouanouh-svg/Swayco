@@ -1928,9 +1928,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       ];
       return NativeDialogs.sheet(
         actions: [
-          NativeAction(AppStrings.t('chat_photo_take')),
-          NativeAction(AppStrings.t('chat_photo_gallery')),
-          NativeAction(AppStrings.t('chat_video_take')),
+          NativeAction(AppStrings.t('chat_photo_take'), icon: 'camera'),
+          NativeAction(AppStrings.t('chat_photo_gallery'), icon: 'photo.on.rectangle'),
+          NativeAction(AppStrings.t('chat_video_take'), icon: 'video'),
         ],
       ).then((i) => i == null ? null : choices[i]);
     }

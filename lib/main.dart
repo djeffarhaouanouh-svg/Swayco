@@ -21,6 +21,7 @@ import 'screens/root_shell.dart';
 import 'services/app_theme.dart';
 import 'services/swayco_sounds.dart';
 import 'services/muted_calls.dart';
+import 'services/native_dialogs.dart';
 import 'services/analytics.dart';
 import 'services/error_reporter.dart';
 import 'services/app_settings.dart';
@@ -172,6 +173,8 @@ Future<void> main() async {
   // bisect proved the boot path is otherwise clean.
   await runZonedGuarded<Future<void>>(() async {
     WidgetsFlutterBinding.ensureInitialized();
+    // iOS 26 : les menus s'ouvrent là où on a touché.
+    NativeDialogs.trackTouches();
   // Apparence (clair / sombre / système) lue AVANT le premier build.
   await AppTheme.load();
   await SwaycoSounds.init();

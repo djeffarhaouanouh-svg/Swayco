@@ -1,4 +1,5 @@
 import Flutter
+import SwiftUI
 import UIKit
 import UserNotifications
 
@@ -74,7 +75,12 @@ enum SwayNativeDialogs {
       }
       switch call.method {
       case "alert": presentChoices(args, style: .alert, from: top, result: result)
-      case "sheet": presentChoices(args, style: .actionSheet, from: top, result: result)
+      case "sheet":
+        if #available(iOS 26.0, *) {
+          presentMenu(args, from: top, result: result)
+        } else {
+          presentChoices(args, style: .actionSheet, from: top, result: result)
+        }
       case "prompt": presentPrompt(args, from: top, result: result)
       default: result(FlutterMethodNotImplemented)
       }
@@ -131,6 +137,45 @@ enum SwayNativeDialogs {
     top.present(alert, animated: true)
   }
 
+  /// The Apple-style glass menu with icons, opened next to the touch. UIKit
+  /// only opens a real `UIMenu` from a native button, and these menus also come
+  /// from long presses on Flutter rows.
+  @available(iOS 26.0, *)
+  private static func presentMenu(
+    _ args: [String: Any],
+    from top: UIViewController,
+    result: @escaping FlutterResult
+  ) {
+    let items = (args["actions"] as? [[String: Any]] ?? []).enumerated().map { index, entry in
+      SwayMenuItem(
+        id: index,
+        label: entry["label"] as? String ?? "",
+        symbol: entry["icon"] as? String,
+        destructive: entry["destructive"] as? Bool ?? false)
+    }
+    let size = top.view.bounds.size
+    let anchor = CGPoint(
+      x: (args["x"] as? Double).map { CGFloat($0) } ?? size.width / 2,
+      y: (args["y"] as? Double).map { CGFloat($0) } ?? size.height - 80)
+    var answered = false
+    weak var host: UIViewController?
+    let view = SwayMenuView(
+      title: args["title"] as? String, items: items, anchor: anchor
+    ) { picked in
+      if answered { return }
+      answered = true
+      // Answer once the menu is gone, so a photo picker can open right after.
+      host?.dismiss(animated: false) { result(picked) }
+    }
+    let controller = UIHostingController(rootView: view)
+    controller.modalPresentationStyle = .overFullScreen
+    controller.view.backgroundColor = .clear
+    controller.overrideUserInterfaceStyle =
+      (args["dark"] as? Bool ?? true) ? .dark : .light
+    host = controller
+    top.present(controller, animated: false)
+  }
+
   private static func presentPrompt(
     _ args: [String: Any],
     from top: UIViewController,
@@ -155,5 +200,89 @@ enum SwayNativeDialogs {
     alert.addAction(save)
     alert.preferredAction = save
     top.present(alert, animated: true)
+  }
+}
+
+struct SwayMenuItem: Identifiable {
+  let id: Int
+  let label: String
+  let symbol: String?
+  let destructive: Bool
+}
+
+@available(iOS 26.0, *)
+struct SwayMenuView: View {
+  let title: String?
+  let items: [SwayMenuItem]
+  let anchor: CGPoint
+  let onPick: (Int?) -> Void
+
+  @State private var shown = false
+  private let width: CGFloat = 260
+
+  var body: some View {
+    GeometryReader { geo in
+      let size = geo.size
+      // Under the finger in the top half of the screen, above it otherwise.
+      let below = anchor.y < size.height / 2
+      let left = min(max(anchor.x - width / 2, 12), size.width - width - 12)
+      let touch = min(max(anchor.y, 60), size.height - 60)
+      ZStack(alignment: below ? .topLeading : .bottomLeading) {
+        Color.clear
+          .contentShape(Rectangle())
+          .onTapGesture { onPick(nil) }
+        panel
+          .scaleEffect(
+            shown ? 1 : 0.6,
+            anchor: UnitPoint(x: (anchor.x - left) / width, y: below ? 0 : 1))
+          .opacity(shown ? 1 : 0)
+          .padding(.leading, left)
+          .padding(
+            below ? .top : .bottom,
+            below ? touch + 12 : size.height - touch + 12)
+      }
+      .frame(width: size.width, height: size.height)
+    }
+    .ignoresSafeArea()
+    .onAppear {
+      withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { shown = true }
+    }
+  }
+
+  private var panel: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      if let title, !title.isEmpty {
+        Text(title)
+          .font(.footnote.weight(.semibold))
+          .foregroundStyle(.secondary)
+          .padding(.horizontal, 20)
+          .padding(.vertical, 8)
+      }
+      ForEach(items) { item in
+        Button {
+          onPick(item.id)
+        } label: {
+          HStack(spacing: 14) {
+            if let symbol = item.symbol {
+              Image(systemName: symbol).frame(width: 28)
+            }
+            Text(item.label)
+              .multilineTextAlignment(.leading)
+              .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+          }
+          .font(.body)
+          .foregroundStyle(item.destructive ? Color.red : Color.primary)
+          .padding(.horizontal, 20)
+          .padding(.vertical, 6)
+          .frame(minHeight: 48)
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+      }
+    }
+    .padding(.vertical, 10)
+    .frame(width: width)
+    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
   }
 }
