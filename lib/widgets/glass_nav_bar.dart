@@ -1,3 +1,4 @@
+import 'dart:async' show unawaited;
 import 'dart:ui';
 
 import 'package:cupertino_native_plus/cupertino_native_plus.dart' as cnp;
@@ -11,6 +12,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import '../services/app_strings.dart';
 import '../services/platform_glass.dart';
 import '../theme/swayco_theme.dart';
+import 'native_nav_icon_images.dart';
 import 'spring_press.dart';
 import 'swayco_animations.dart';
 import 'swayco_nav_icons.dart';
@@ -187,56 +189,83 @@ class _GlassNavBarState extends State<GlassNavBar>
   // ── Barre NATIVE (iOS 26+) : le vrai UITabBar d'Apple, en Liquid Glass.
   //
   // La liste d'items est gardée : `CNTabBar` recrée sa vue native dès que la
-  // liste change d'IDENTITÉ (List == compare les références). Reconstruite à
-  // chaque image du PageController, elle relançait la barre en boucle. Elle ne
-  // change donc que quand un compteur de badge change — et là `CNTabBar` prend
-  // son chemin rapide `setBadges`, sans recréer la vue.
+  // liste change d'IDENTITÉ (List == compare les références). Elle n'est donc
+  // refaite que quand un compteur de non-lus, ou le thème clair/sombre, change.
   // Pas de nom sous l'icône : décision déjà prise sur la barre Flutter.
   //
   // Les icônes sont les nôtres (SwaycoNavIcon), rendues en PNG blanc dans
-  // assets/nav/ : iOS ne garde que la forme et la teinte lui-même (couleur
-  // active / grise), la carte de derrière de Discover garde son 55 % d'opacité.
+  // assets/nav/ puis recolorées ET pastillées à l'exécution
+  // (NativeNavIconImages) : la barre native affiche nos images telles quelles,
+  // la pastille jaune est donc DANS l'image. Dessinée par-dessus (builds 261,
+  // 262) ou posée en badge système (263), elle ne s'affichait pas.
   // Si le dessin de swayco_nav_icons.dart change, ces PNG sont à régénérer.
-  //
-  // Les pastilles sont les pastilles SYSTÈME d'iOS, posées par la barre native
-  // elle-même (patch Swift : jaune #F4FF1F, chiffre sombre). Dessinées par-
-  // dessus en Flutter (build 262) comme en vues maison du plugin (261), elles
-  // ne s'affichaient pas.
-  static const Size _navIconSize = Size(28, 28);
+  static const Size _navImageSize =
+      Size(NativeNavIconImages.side, NativeNavIconImages.side);
+  static const List<String> _navIconFiles = [
+    'assets/nav/chat.png',
+    'assets/nav/discover.png',
+    'assets/nav/requests.png',
+    'assets/nav/profile.png',
+  ];
   List<cnp.CNTabBarItem>? _nativeItems;
-  String? _nativeItemsKey;
+  String? _nativeItemsKey; // ce que `_nativeItems` représente
+  String? _nativeItemsPending; // rendu en cours
 
-  List<cnp.CNTabBarItem> _nativeTabItems(int unreadChat, int unreadRequests) {
-    final key = '$unreadChat|$unreadRequests';
-    final cached = _nativeItems;
-    if (cached != null && _nativeItemsKey == key) return cached;
-    // Rien à 0, un point à 1, « +N » ensuite : même règle que la barre Flutter.
-    String? badge(int n) =>
-        n <= 0 ? null : (navBarUnreadLabel(n) ?? cnp.CNTabBarItem.badgeDot);
-    final items = <cnp.CNTabBarItem>[
-      cnp.CNTabBarItem(
-        icon: const cnp.CNIcon.asset('assets/nav/chat.png', size: _navIconSize),
-        badge: badge(unreadChat),
-        badgeColor: SC.accent,
-      ),
-      const cnp.CNTabBarItem(
-        icon: cnp.CNIcon.asset('assets/nav/discover.png', size: _navIconSize),
-      ),
-      cnp.CNTabBarItem(
-        icon: const cnp.CNIcon.asset('assets/nav/requests.png',
-            size: _navIconSize),
-        badge: badge(unreadRequests),
-        badgeColor: SC.accent,
-      ),
-      const cnp.CNTabBarItem(
-        icon: cnp.CNIcon.asset('assets/nav/profile.png', size: _navIconSize),
-      ),
-    ];
-    _nativeItemsKey = key;
-    return _nativeItems = items;
+  Future<void> _renderNativeItems(String key) async {
+    _nativeItemsPending = key;
+    // Tout est lu AVANT le premier await : le thème et les compteurs peuvent
+    // changer pendant le rendu, `key` dit ce que ces images représentent.
+    final active = _navActiveColor();
+    final inactive = _navInactiveColor();
+    final counts = [widget.unreadChat, 0, widget.unreadRequests, 0];
+    try {
+      Future<cnp.CNTabBarItem> item(int i) async {
+        final n = counts[i];
+        // Rien à 0, un point à 1, « +N » ensuite : même règle que la barre Flutter.
+        Future<Uint8List> png(Color c) => NativeNavIconImages.render(
+              _navIconFiles[i],
+              color: c,
+              count: n,
+              label: navBarUnreadLabel(n),
+              badgeColor: SC.accent,
+              badgeTextColor: SC.onAccent,
+            );
+        final off = await png(inactive);
+        final on = await png(active);
+        return cnp.CNTabBarItem(
+          icon: cnp.CNIcon.png(off, size: _navImageSize),
+          activeIcon: cnp.CNIcon.png(on, size: _navImageSize),
+        );
+      }
+
+      final items = [for (var i = 0; i < 4; i++) await item(i)];
+      if (!mounted || _nativeItemsPending != key) return;
+      setState(() {
+        _nativeItems = items;
+        _nativeItemsKey = key;
+      });
+    } catch (_) {
+      // Rendu impossible : une barre utilisable, sans pastille, plutôt que rien.
+      if (!mounted || _nativeItemsPending != key) return;
+      setState(() {
+        _nativeItems = [
+          for (final f in _navIconFiles)
+            cnp.CNTabBarItem(
+              icon: cnp.CNIcon.asset(f, size: const Size(28, 28)),
+            ),
+        ];
+        _nativeItemsKey = key;
+      });
+    }
   }
-
   Widget _buildNative(BuildContext context) {
+    final key = '${SC.light}|${widget.unreadChat}|${widget.unreadRequests}';
+    if (key != _nativeItemsKey && key != _nativeItemsPending) {
+      unawaited(_renderNativeItems(key));
+    }
+    final items = _nativeItems;
+    // Le temps de dessiner les 4 images (quelques ms) : la place est gardée.
+    if (items == null) return const SizedBox(height: GlassNavBar.height);
     // Le plugin lit la luminosité du thème Cupertino, pas SC.light : on la lui
     // impose, sinon une app en sombre sur un iPhone en clair aurait des
     // icônes inactives sombres sur fond sombre.
@@ -245,7 +274,7 @@ class _GlassNavBarState extends State<GlassNavBar>
         brightness: SC.light ? Brightness.light : Brightness.dark,
       ),
       child: cnp.CNTabBar(
-        items: _nativeTabItems(widget.unreadChat, widget.unreadRequests),
+        items: items,
         currentIndex: widget.selected,
         onTap: widget.onSelect,
         tint: _navActiveColor(),
