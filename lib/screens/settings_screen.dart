@@ -748,7 +748,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
 
                 // Les profils mis de côté.
-                const SizedBox(height: 14),
+                _SectionHeader(label: AppStrings.t('settings_section_saved')),
                 _SettingsCard(
                   children: [
                     _SettingsRow(
