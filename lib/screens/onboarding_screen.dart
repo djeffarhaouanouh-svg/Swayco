@@ -6,9 +6,11 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../swayco/asr/asr_service.dart';
 import '../services/analytics.dart';
+import '../services/app_settings.dart';
 import '../services/app_strings.dart';
 import '../services/ui_variant.dart';
 import '../services/swayco_sounds.dart';
@@ -107,6 +109,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   /// The cropped photo picked on the (optional) last step, kept in memory
   /// until [_finish] uploads it. Null = no photo chosen.
   Uint8List? _photoBytes;
+
+  /// Case de l'étape photo, jamais cochée d'avance.
+  bool _hideFromCountry = false;
 
   /// Set in [_prefill] from [UserPrefs.isPhotoSet]. When true the photo page
   /// is omitted from the flow, mirroring [_genderAlreadySet].
@@ -516,6 +521,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       // The photo goes up last: it updates the `profiles` row the upsert
       // above just made sure exists.
       await _uploadOnboardingPhoto(deviceId);
+      // Écrit seulement si cochée : une case vide ne défait rien.
+      if (_hideFromCountry &&
+          await ProfileApi.updateHideFromCountry(userId: deviceId, hide: true)) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(AppSettings.kHideFromCountry, true);
+      }
     }
     // Start pulling the speech model the moment the language is committed, so it
     // is on disk before the first call instead of downloading during it. Fire
@@ -527,7 +538,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     // The "activated user" signal — the account is only really usable from
     // here, so this is what a paid campaign should optimise against.
     Attribution.logOnboardingCompleted();
-    if (!widget.editing) Analytics.track('onboarding_done');
+    if (!widget.editing) {
+      Analytics.track('onboarding_done');
+      // Pour compter combien cochent la case.
+      Analytics.track(
+        'onboarding_hide_country',
+        props: {'checked': _hideFromCountry},
+      );
+    }
     if (!mounted) return;
     widget.onCompleted();
   }
@@ -886,7 +904,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 ),
             ],
           ),
-          child: OnbPhoto(photo: _photoBytes, onPick: _pickPhoto),
+          child: OnbPhoto(
+            photo: _photoBytes,
+            onPick: _pickPhoto,
+            hideFromCountry: _hideFromCountry,
+            onHideFromCountry: (v) => setState(() => _hideFromCountry = v),
+          ),
         );
       case _Step.verification:
         card = OnbCard(

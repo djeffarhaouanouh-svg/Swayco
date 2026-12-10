@@ -952,10 +952,18 @@ class _PersonaChip extends StatelessWidget {
 // ════════════════════════════════════════════════════════════════════════════
 
 class OnbPhoto extends StatelessWidget {
-  const OnbPhoto({super.key, required this.photo, required this.onPick});
+  const OnbPhoto({
+    super.key,
+    required this.photo,
+    required this.onPick,
+    required this.hideFromCountry,
+    required this.onHideFromCountry,
+  });
 
   final Uint8List? photo;
   final VoidCallback onPick;
+  final bool hideFromCountry;
+  final ValueChanged<bool> onHideFromCountry;
 
   @override
   Widget build(BuildContext context) {
@@ -1004,32 +1012,45 @@ class OnbPhoto extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        // Pour qui hésite à montrer son visage : le réglage existe.
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: _kInk.withValues(alpha: 0.35),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _kYellow.withValues(alpha: 0.45)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: const BoxDecoration(
-                    color: _kYellow, shape: BoxShape.circle),
-                child: const Icon(Icons.visibility_off_rounded,
-                    size: 18, color: _kInk),
+        // Pour qui hésite à montrer son visage. Jamais cochée d'avance.
+        Semantics(
+          checked: hideFromCountry,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onHideFromCountry(!hideFromCountry),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: _kInk.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: _kYellow.withValues(alpha: 0.45)),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  AppStrings.t('onb_add_invisible'),
-                  style: _text(12.5, FontWeight.w700).copyWith(color: _kYellow),
-                ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: hideFromCountry ? _kYellow : Colors.transparent,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: _kYellow, width: 2),
+                    ),
+                    child: hideFromCountry
+                        ? const Icon(Icons.check_rounded,
+                            size: 18, color: _kInk)
+                        : null,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      AppStrings.t('onb_add_invisible'),
+                      style: _text(12.5, FontWeight.w700)
+                          .copyWith(color: _kYellow),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ],
