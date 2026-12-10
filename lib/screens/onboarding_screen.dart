@@ -28,7 +28,6 @@ import '../theme/swayco_theme.dart';
 import '../widgets/glass.dart';
 import '../widgets/location_picker_sheet.dart';
 import '../widgets/onb_popups.dart';
-import '../widgets/sway_onb_kit.dart';
 import 'discover_screen.dart' show discoverCardAspect;
 import 'photo_crop_screen.dart';
 import 'verification_flow.dart';
@@ -601,19 +600,6 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     }
   }
 
-  /// "Passer pour l'instant" with no photo: ask once more. Adding a photo
-  /// opens the picker; skipping anyway finishes; tapping outside does nothing.
-  Future<void> _skipPhoto() async {
-    final choice = await showSwayPhotoSkipDialog(context);
-    if (!mounted) return;
-    if (choice == true) {
-      await _pickPhoto();
-    } else if (choice == false) {
-      if (!widget.editing) Analytics.track('onboarding_photo_skipped');
-      _advance();
-    }
-  }
-
   /// Send the photo picked on the photo step to the account's gallery.
   ///
   /// [ProfileApi.addProfilePhoto] appends it to `profiles.photos` and, for a
@@ -881,28 +867,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         card = OnbCard(
           shape: OnbShape.tall,
           step: 4,
-          footer: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                width: double.infinity,
-                child: OnbButton(
-                  label: AppStrings.t(has ? 'onb_next' : 'onb_add_pick'),
-                  busy: _finishing,
-                  onTap: has ? _advance : _pickPhoto,
-                ),
-              ),
-              if (!has)
-                TextButton(
-                  onPressed: _skipPhoto,
-                  style: TextButton.styleFrom(foregroundColor: Colors.white),
-                  child: Text(
-                    AppStrings.t('onb_add_later'),
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                ),
-            ],
+          // Photo obligatoire (décidé le 2026-12-10) : pas de « passer ».
+          footer: SizedBox(
+            width: double.infinity,
+            child: OnbButton(
+              label: AppStrings.t(has ? 'onb_next' : 'onb_add_pick'),
+              busy: _finishing,
+              onTap: has ? _advance : _pickPhoto,
+            ),
           ),
           child: OnbPhoto(
             photo: _photoBytes,

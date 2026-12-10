@@ -84,7 +84,6 @@ import '../services/languages.dart';
 import '../services/locations.dart';
 import '../services/persona_categories.dart';
 import '../theme/swayco_theme.dart';
-import 'popup_kit.dart';
 
 /// Jetons de la direction 1e. Le cyan reste [SC.accent] du thème.
 abstract final class SwayOnb {
@@ -1928,92 +1927,6 @@ class _AcceptedPhoto extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Pop-up « Tu es sûr ? » quand on passe l'étape photo sans photo. Renvoie
-/// `true` pour « Ajouter une photo », `false` pour « Passer quand même », et
-/// `null` si on la ferme en touchant à côté (il ne se passe alors rien).
-///
-/// [showSwaycoConfirm] ne convient pas : il n'a pas d'emoji et son fond est la
-/// surface sombre des pop-ups ; ici, du verre posé sur le dégradé de
-/// l'onboarding. Mêmes jetons ([PopupTokens]) et même bouton ([PopupButton]).
-Future<bool?> showSwayPhotoSkipDialog(BuildContext context) {
-  return showDialog<bool>(
-    context: context,
-    barrierColor: PopupTokens.scrim,
-    builder: (ctx) => Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 44, vertical: 24),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.4),
-                width: 1.2,
-              ),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  '😢',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 38, height: 1),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  AppStrings.t('onb_photo_sure_title'),
-                  textAlign: TextAlign.center,
-                  style: SwayOnb.display(17),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  AppStrings.t('onb_photo_sure_body'),
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.plusJakartaSans(
-                    fontSize: 13,
-                    height: 1.35,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.white.withValues(alpha: 0.92),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                PopupButton(
-                  label: AppStrings.t('onb_photo_sure_add'),
-                  height: 44,
-                  onPressed: () => Navigator.of(ctx).pop(true),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(false),
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.white.withValues(alpha: 0.85),
-                    minimumSize: const Size(0, 40),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: Text(
-                    AppStrings.t('onb_photo_sure_skip'),
-                    textAlign: TextAlign.center,
-                    style: GoogleFonts.plusJakartaSans(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 class _StepFooter extends StatelessWidget {
