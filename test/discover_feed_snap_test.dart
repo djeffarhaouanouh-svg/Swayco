@@ -174,7 +174,7 @@ void main() {
     expect(c.offset, 0);
   });
 
-  testWidgets('toucher la photo ouvre le profil, le cœur aime, pas de bouton ami',
+  testWidgets('toucher la photo ouvre le profil, cœur et ami aiment',
       (tester) async {
     final (_, opened, liked) = await pump(tester);
     await tester.tapAt(const Offset(195, 200));
@@ -183,7 +183,9 @@ void main() {
     await tester.tap(find.byIcon(Icons.favorite_border_rounded).first);
     await tester.pump();
     expect(liked, ['p0']);
-    expect(find.byIcon(Icons.person_add_rounded), findsNothing);
+    await tester.tap(find.byIcon(Icons.person_add_rounded).first);
+    await tester.pump();
+    expect(liked, ['p0', 'p0']);
     expect(opened, ['p0']);
   });
 

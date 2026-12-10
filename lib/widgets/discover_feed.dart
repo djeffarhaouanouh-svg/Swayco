@@ -59,6 +59,8 @@ class DiscoverFeed extends StatefulWidget {
     required this.entries,
     required this.likedIds,
     required this.onToggleLike,
+    this.onAddFriend,
+    this.requestedIds = const {},
     required this.onOpenProfile,
     required this.canWrite,
     required this.onSend,
@@ -75,6 +77,11 @@ class DiscoverFeed extends StatefulWidget {
   final Set<String> likedIds;
   final ValueChanged<RemoteProfile> onToggleLike;
 
+  /// Le bouton ami ; sans lui, il fait comme le cœur.
+  final ValueChanged<RemoteProfile>? onAddFriend;
+
+  /// Demande d'ami envoyée (ou déjà amis).
+  final Set<String> requestedIds;
 
   /// Toucher la carte : la page profil (c'est là qu'on écrit).
   final ValueChanged<RemoteProfile> onOpenProfile;
@@ -412,6 +419,11 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
                                           onMessage: () =>
                                               _openComposer(entry, i),
                                           onLike: () => widget.onToggleLike(p),
+                                          requested: widget.requestedIds
+                                              .contains(p.id),
+                                          onFriend: () =>
+                                              (widget.onAddFriend ??
+                                                  widget.onToggleLike)(p),
                                         ),
                                       ),
                                     ],
@@ -1333,14 +1345,20 @@ class _Badge extends StatelessWidget {
   }
 }
 
-/// Message (dégradé bleu) et cœur (verre), à cheval sur le bas de la carte. La
-/// demande d'ami se fait depuis la page profil.
+/// Message (dégradé bleu), ami et cœur (verre), à cheval sur le bas de la
+/// carte.
 class _Actions extends StatelessWidget {
   const _Actions({
     required this.liked,
     required this.onMessage,
     required this.onLike,
+    required this.requested,
+    required this.onFriend,
   });
+
+  /// Demande d'ami envoyée (ou déjà amis) : le bouton ami.
+  final bool requested;
+  final VoidCallback onFriend;
 
   /// Like envoyé (ou déjà amis) : le cœur.
   final bool liked;
@@ -1353,7 +1371,18 @@ class _Actions extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Flexible(child: _MessageButton(onTap: onMessage)),
-        const SizedBox(width: 16),
+        const SizedBox(width: 10),
+        _GlassButton(
+          label: AppStrings.t('add_friend_short'),
+          selected: requested,
+          onTap: onFriend,
+          child: Icon(
+            requested ? Icons.how_to_reg_rounded : Icons.person_add_rounded,
+            size: 23,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(width: 10),
         _HeartButton(liked: liked, onTap: onLike),
       ],
     );
