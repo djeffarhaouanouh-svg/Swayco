@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../widgets/native_controls.dart';
 import '../services/app_strings.dart';
 import '../services/auth_service.dart';
 import '../services/friendly_error.dart';
@@ -965,7 +966,7 @@ class _SettingRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 14),
-          Switch(
+          GlassSwitch(
             value: value,
             onChanged: onChanged,
             activeThumbColor: kViewsInk,

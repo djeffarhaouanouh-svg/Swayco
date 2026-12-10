@@ -16,6 +16,9 @@ import '../services/ad_service.dart';
 import '../services/analytics.dart';
 import '../services/app_settings.dart';
 import '../services/app_strings.dart';
+import '../services/native_dialogs.dart';
+import '../services/platform_glass.dart';
+import '../widgets/liquid_glass_button.dart';
 import '../services/block_api.dart';
 import '../services/activity_signal.dart';
 import '../services/call_launcher.dart';
@@ -1079,7 +1082,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// « Bloquer ou signaler » : le choix, puis les écrans existants.
   Future<void> _blockOrReport(RemoteProfile peer) async {
-    final pick = await showModalBottomSheet<String>(
+    String? pick;
+    if (NativeDialogs.available) {
+      final i = await NativeDialogs.sheet(
+        actions: [
+          NativeAction(AppStrings.t('block'), destructive: true),
+          NativeAction(AppStrings.t('report')),
+        ],
+      );
+      pick = i == null ? null : const ['block', 'report'][i];
+    } else {
+      pick = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: SC.menu,
       shape: const RoundedRectangleBorder(
@@ -1105,6 +1118,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ),
       ),
     );
+    }
     if (!mounted || pick == null) return;
     if (pick == 'block') await _blockPeer(peer);
     if (pick == 'report') await _reportPeer(peer);
@@ -1350,6 +1364,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             const SizedBox(width: 6),
             // Le « + » jaune : nouveau groupe (à droite de la loupe).
             // La loupe — venue de Découvrir. Elle s'étire en champ au tap.
+            // iOS 26+ : le bouton en verre d'Apple.
+            if (useNativeGlass)
+              LiquidGlassButton(
+                icon: Icons.search_rounded,
+                sfSymbol: 'magnifyingglass',
+                size: 40,
+                iconSize: 19,
+                semanticLabel: AppStrings.t('search_friend_hint'),
+                onTap: _openSearch,
+              )
+            else
             Semantics(
               button: true,
               label: AppStrings.t('search_friend_hint'),
@@ -2073,6 +2098,26 @@ class _FriendChatRow extends StatelessWidget {
 
   /// Long-press menu: mute / unmatch / block / report / delete conversation.
   void _showRowActions(BuildContext context) {
+    if (NativeDialogs.available) {
+      final isMuted = MutedCalls.ids.value.contains(profile.id);
+      final entries = <(NativeAction, VoidCallback)>[
+        (
+          NativeAction(AppStrings.t(isMuted ? 'calls_unmute' : 'calls_mute')),
+          () => MutedCalls.setMuted(profile.id, !isMuted),
+        ),
+        if (isMatched) (NativeAction(AppStrings.t('unmatch')), onUnmatch),
+        (NativeAction(AppStrings.t('block'), destructive: true), onBlock),
+        (NativeAction(AppStrings.t('report')), onReport),
+        (
+          NativeAction(AppStrings.t('delete_conversation'), destructive: true),
+          onDeleteConversation,
+        ),
+      ];
+      NativeDialogs.sheet(actions: [for (final e in entries) e.$1]).then((i) {
+        if (i != null) entries[i].$2();
+      });
+      return;
+    }
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: SC.menu,

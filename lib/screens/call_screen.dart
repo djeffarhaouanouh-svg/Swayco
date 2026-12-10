@@ -5,6 +5,9 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart' hide ConnectionState;
+import '../services/platform_glass.dart';
+import '../widgets/liquid_glass_button.dart';
+import '../widgets/native_controls.dart';
 import '../widgets/tap_pad.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:country_flags/country_flags.dart';
@@ -3721,6 +3724,7 @@ class _CallScreenState extends State<CallScreen> {
                 icon: _audio.speakerOn
                     ? Icons.volume_up_rounded
                     : Icons.phone_in_talk_rounded,
+                sfSymbol: _audio.speakerOn ? 'speaker.wave.2.fill' : 'ear.fill',
                 active: _audio.speakerOn,
                 onTap: () {
                   _wakeDock();
@@ -3734,6 +3738,7 @@ class _CallScreenState extends State<CallScreen> {
                 icon: _camOn
                     ? Icons.videocam_rounded
                     : Icons.videocam_off_rounded,
+                sfSymbol: _camOn ? 'video.fill' : 'video.slash.fill',
                 active: !_camOn,
                 onTap: () {
                   _wakeDock();
@@ -3745,6 +3750,7 @@ class _CallScreenState extends State<CallScreen> {
                 diameter: d,
                 label: AppStrings.t(_micOn ? 'call_mic' : 'call_mute'),
                 icon: _micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+                sfSymbol: _micOn ? 'mic.fill' : 'mic.slash.fill',
                 active: !_micOn,
                 onTap: () {
                   _wakeDock();
@@ -3757,6 +3763,7 @@ class _CallScreenState extends State<CallScreen> {
                 diameter: d,
                 label: AppStrings.t('call_audio'),
                 icon: Icons.tune_rounded,
+                sfSymbol: 'slider.horizontal.3',
                 active: _audioSheetOpen,
                 onTap: _openAudioSheet,
               ),
@@ -3768,6 +3775,7 @@ class _CallScreenState extends State<CallScreen> {
                 diameter: d,
                 label: AppStrings.t('call_end'),
                 icon: Icons.call_end_rounded,
+                sfSymbol: 'phone.down.fill',
                 fill: const Color(0xFFE53935),
                 onTap: _hangUp,
               ),
@@ -3798,6 +3806,7 @@ class _CallScreenState extends State<CallScreen> {
             diameter: geo.d,
             label: _egressId == null ? 'REC' : 'STOP',
             icon: Icons.fiber_manual_record,
+            sfSymbol: 'record.circle',
             active: _egressId != null,
             // Pas de toucher « muet » : pendant le démarrage, on le DIT (sinon
             // on croit que rien ne s'est passé et on re-touche — ce qui
@@ -4407,12 +4416,14 @@ class _CallScreenState extends State<CallScreen> {
 }
 
 /// Une touche ronde du rail : 48, icône pleine de 24. Repos : blanc 10 %,
-/// bordure blanche 26 %, icône blanche. Actif : blanc plein, icône noire. PAS de
-/// flou, PAS de verre.
+/// bordure blanche 26 %, icône blanche. Actif : blanc plein, icône noire. Pas
+/// de flou Flutter par-dessus la vidéo ; sur iOS 26+ c'est le bouton en verre
+/// d'Apple, que le système compose lui-même.
 class _RailButton extends StatelessWidget {
   const _RailButton({
     required this.label,
     required this.icon,
+    required this.sfSymbol,
     required this.onTap,
     this.active = false,
     this.fill,
@@ -4421,6 +4432,7 @@ class _RailButton extends StatelessWidget {
 
   final String label;
   final IconData icon;
+  final String sfSymbol;
   final VoidCallback onTap;
   final bool active;
 
@@ -4432,6 +4444,19 @@ class _RailButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (useNativeGlass) {
+      return LiquidGlassButton(
+        icon: icon,
+        sfSymbol: sfSymbol,
+        size: diameter,
+        iconSize: 21,
+        iconColor: (fill != null || !active) ? Colors.white : Colors.black,
+        tint: fill ?? (active ? Colors.white : null),
+        dark: true,
+        semanticLabel: label,
+        onTap: onTap,
+      );
+    }
     final Color bg = fill ??
         (active ? Colors.white : Colors.white.withValues(alpha: 0.10));
     return Semantics(
@@ -6260,7 +6285,8 @@ class _AudioSettingsSheetState extends State<_AudioSettingsSheet> {
                     text: AppStrings.t('call_lang_translation'),
                   ),
                 ),
-                Switch(
+                GlassSwitch(
+                  dark: true,
                   value: _on,
                   activeThumbColor: Colors.black,
                   activeTrackColor: SC.accent,
@@ -6299,7 +6325,8 @@ class _AudioControls extends StatelessWidget {
               icon: Icons.mic_rounded,
               text: AppStrings.t('call_original_volume'),
             ),
-            Slider(
+            GlassSlider(
+              dark: true,
               value: controller.originalVolume.clamp(0.0, 1.0).toDouble(),
               onChanged: controller.setOriginalVolume,
               activeColor: SC.accent,
@@ -6310,7 +6337,8 @@ class _AudioControls extends StatelessWidget {
               icon: Icons.hearing_rounded,
               text: AppStrings.t('call_translation_volume'),
             ),
-            Slider(
+            GlassSlider(
+              dark: true,
               value: controller.translatedVolume.clamp(0.0, 1.0).toDouble(),
               onChanged: controller.setTranslatedVolume,
               activeColor: SC.accent,

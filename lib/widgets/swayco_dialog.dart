@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/app_strings.dart';
+import '../services/native_dialogs.dart';
 import 'popup_kit.dart';
 
 /// Confirmation oui / non partagée (direction 8c). Renvoie `true` si
@@ -15,6 +16,15 @@ Future<bool?> showSwaycoConfirm({
   bool destructive = true,
   IconData? icon,
 }) {
+  // iOS 26+ : l'alerte d'Apple, en verre.
+  if (NativeDialogs.available) {
+    return NativeDialogs.alert(
+      title: title,
+      message: body,
+      actions: [NativeAction(confirmLabel, destructive: destructive)],
+      cancelLabel: cancelLabel ?? AppStrings.t('cancel'),
+    ).then((i) => i == 0);
+  }
   return showDialog<bool>(
     context: context,
     barrierColor: PopupTokens.scrim,

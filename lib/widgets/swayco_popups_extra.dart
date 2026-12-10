@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/app_strings.dart';
+import '../services/native_dialogs.dart';
 import '../theme/swayco_theme.dart';
 import 'popup_kit.dart';
 import 'profile_avatar.dart';
@@ -18,6 +19,13 @@ Future<bool?> showSwaycoNotice({
   String? secondaryLabel,
   bool danger = false,
 }) {
+  if (NativeDialogs.available) {
+    return NativeDialogs.alert(
+      message: message,
+      actions: [NativeAction(buttonLabel)],
+      cancelLabel: secondaryLabel,
+    ).then((i) => i == 0);
+  }
   return showDialog<bool>(
     context: context,
     barrierColor: PopupTokens.scrim,
@@ -62,6 +70,34 @@ Future<bool?> showSwaycoNotice({
       ),
     ),
   );
+}
+
+/// La saisie d'une courte chaîne : celle d'Apple sur iOS 26+, sinon
+/// [SwaycoTextPromptDialog]. Rend le texte, ou null si annulé.
+Future<String?> showSwaycoTextPrompt({
+  required BuildContext context,
+  required String title,
+  required String initial,
+  required int maxLength,
+}) async {
+  if (NativeDialogs.available) {
+    return NativeDialogs.prompt(
+      title: title,
+      initial: initial,
+      maxLength: maxLength,
+    );
+  }
+  final controller = TextEditingController(text: initial);
+  final result = await showDialog<String>(
+    context: context,
+    builder: (_) => SwaycoTextPromptDialog(
+      title: title,
+      controller: controller,
+      maxLength: maxLength,
+    ),
+  );
+  controller.dispose();
+  return result;
 }
 
 /// Saisie d'une courte chaîne (prénom…). Remplace `_NamePromptDialog`

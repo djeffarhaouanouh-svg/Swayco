@@ -4,6 +4,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../services/analytics.dart';
 import '../services/app_strings.dart';
+import '../services/platform_glass.dart';
+import 'liquid_glass_button.dart';
 import '../services/chat_api.dart';
 import '../services/official_api.dart';
 import '../services/profile_api.dart';
@@ -53,6 +55,19 @@ class NewGroupButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // iOS 26+ : verre d'Apple teinté du même jaune.
+    if (useNativeGlass) {
+      return LiquidGlassButton(
+        icon: Icons.add_rounded,
+        sfSymbol: 'plus',
+        size: 40,
+        iconSize: 19,
+        tint: _kYellow,
+        iconColor: _kNavy,
+        semanticLabel: AppStrings.t('group_new_title'),
+        onTap: onTap,
+      );
+    }
     return Semantics(
       button: true,
       label: AppStrings.t('group_new_title'),

@@ -13,6 +13,7 @@ import 'package:image_picker/image_picker.dart';
 import '../services/analytics.dart';
 
 import '../services/app_strings.dart';
+import '../services/native_dialogs.dart';
 import '../services/muted_calls.dart';
 import '../services/profile_views_api.dart';
 import '../widgets/profile_views_card.dart';
@@ -970,17 +971,12 @@ class _ProfileScreenState extends State<ProfileScreen>
         return;
       }
     }
-    final ctrl = TextEditingController(text: current);
-    final result = await showDialog<String>(
+    final result = await showSwaycoTextPrompt(
       context: ctx,
-      barrierColor: PopupTokens.scrim,
-      builder: (dCtx) => SwaycoTextPromptDialog(
-        title: AppStrings.t('settings_first_name'),
-        controller: ctrl,
-        maxLength: profileNameMaxLength,
-      ),
+      title: AppStrings.t('settings_first_name'),
+      initial: current,
+      maxLength: profileNameMaxLength,
     );
-    ctrl.dispose();
     if (result == null || !mounted) return;
     await _saveName(result);
   }
@@ -1065,7 +1061,45 @@ class _ProfileScreenState extends State<ProfileScreen>
   }
 
   /// ⋮ : sourdine des appels, retirer des amis, signaler, bloquer.
+  /// Le même menu en feuille d'Apple (iOS 26+).
+  Future<void> _showNativeMoreMenu() async {
+    final entries = <(NativeAction, VoidCallback)>[
+      // Bloquée, elle ne peut déjà plus appeler.
+      if (!_peerBlocked)
+        (
+          NativeAction(AppStrings.t(
+            MutedCalls.isMuted(_targetId) ? 'calls_unmute' : 'calls_mute',
+          )),
+          _toggleCallMute,
+        ),
+      if (_matched) (NativeAction(AppStrings.t('unmatch')), _unmatchPeer),
+      (NativeAction(AppStrings.t('report'), destructive: true), _reportPeer),
+      (
+        NativeAction(
+          AppStrings.t(_peerBlocked ? 'unblock' : 'block'),
+          destructive: true,
+        ),
+        _toggleBlock,
+      ),
+    ];
+    final i = await NativeDialogs.sheet(
+      actions: [for (final e in entries) e.$1],
+    );
+    if (i != null && mounted) entries[i].$2();
+  }
+
   Widget _moreMenu() {
+    if (NativeDialogs.available) {
+      return Semantics(
+        button: true,
+        label: AppStrings.t('tooltip_more'),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _showNativeMoreMenu,
+          child: const _GlassCircle(icon: Icons.more_vert),
+        ),
+      );
+    }
     return PopupMenuButton<String>(
       tooltip: AppStrings.t('tooltip_more'),
       padding: EdgeInsets.zero,

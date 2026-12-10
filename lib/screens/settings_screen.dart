@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/native_controls.dart';
 import '../services/analytics.dart';
 import '../services/app_theme.dart';
 import '../services/app_settings.dart';
@@ -279,16 +280,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return;
       }
     }
-    final ctrl = TextEditingController(text: current);
-    final result = await showDialog<String>(
+    final result = await showSwaycoTextPrompt(
       context: context,
-      builder: (ctx) => SwaycoTextPromptDialog(
-        title: AppStrings.t('settings_first_name'),
-        controller: ctrl,
-        maxLength: profileNameMaxLength,
-      ),
+      title: AppStrings.t('settings_first_name'),
+      initial: current,
+      maxLength: profileNameMaxLength,
     );
-    ctrl.dispose();
     if (result == null || !mounted) return;
     final trimmed = result.trim();
     if (trimmed.isEmpty || trimmed == current) return;
@@ -1105,7 +1102,7 @@ class _SettingsToggleRow extends StatelessWidget {
                 ),
               ),
             ),
-            Switch(
+            GlassSwitch(
               value: value,
               onChanged: onChanged,
               activeThumbColor: Colors.white,

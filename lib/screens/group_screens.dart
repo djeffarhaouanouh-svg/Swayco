@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 
 import '../services/analytics.dart';
 import '../services/app_strings.dart';
+import '../services/native_dialogs.dart';
 import '../services/friendly_error.dart';
 import '../services/friendship_api.dart';
 import '../services/group_api.dart';
@@ -550,7 +551,13 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// Change le nom du groupe (n'importe quel membre, comme la photo).
   Future<void> _rename() async {
     final controller = TextEditingController(text: _group.name);
-    final name = await showDialog<String>(
+    final name = NativeDialogs.available
+        ? await NativeDialogs.prompt(
+            title: AppStrings.t('group_rename_title'),
+            initial: _group.name,
+            maxLength: 60,
+          )
+        : await showDialog<String>(
       context: context,
       barrierColor: const Color(0xB3040A1E),
       builder: (ctx) => Dialog(
@@ -707,6 +714,17 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
   /// (pastille logout rouge, texte avec le nom du groupe, « Rester dans le
   /// groupe » en jaune, « Quitter » en contour rouge). Rend vrai pour quitter.
   Future<bool> _confirmLeave() async {
+    if (NativeDialogs.available) {
+      final i = await NativeDialogs.alert(
+        title: AppStrings.t('group_leave_q'),
+        message: AppStrings.t('group_leave_body2', args: {'name': _group.name}),
+        actions: [
+          NativeAction(AppStrings.t('group_leave_btn'), destructive: true),
+        ],
+        cancelLabel: AppStrings.t('group_stay'),
+      );
+      return i == 0;
+    }
     final res = await showDialog<bool>(
       context: context,
       barrierColor: const Color(0xB3040A1E),
@@ -836,6 +854,15 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
     required String confirmLabel,
     RemoteProfile? face,
   }) async {
+    if (NativeDialogs.available) {
+      final i = await NativeDialogs.alert(
+        title: title,
+        message: body,
+        actions: [NativeAction(confirmLabel, destructive: true)],
+        cancelLabel: AppStrings.t('cancel'),
+      );
+      return i == 0;
+    }
     final res = await showDialog<bool>(
       context: context,
       barrierColor: const Color(0xB3040A1E),
@@ -981,7 +1008,26 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
       height: 1,
       color: Colors.white.withValues(alpha: 0.10),
     );
-    final choice = await showModalBottomSheet<String>(
+    String? choice;
+    if (NativeDialogs.available) {
+      final entries = <(String, NativeAction)>[
+        ('profile', NativeAction(AppStrings.t('group_view_profile'))),
+        ('dm', NativeAction(AppStrings.t('group_send_message'))),
+        if (!m.admin)
+          ('admin', NativeAction(AppStrings.t('group_make_admin'))),
+        (
+          'remove',
+          NativeAction(AppStrings.t('group_remove'), destructive: true),
+        ),
+      ];
+      final i = await NativeDialogs.sheet(
+        title: _first(p),
+        message: p.country.isEmpty ? null : _countryLine(p),
+        actions: [for (final e in entries) e.$2],
+      );
+      choice = i == null ? null : entries[i].$1;
+    } else {
+      choice = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
       barrierColor: const Color(0x99040A1E),
@@ -1039,6 +1085,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         ),
       ),
     );
+    }
     if (choice == null || !mounted) return;
     switch (choice) {
       case 'profile':

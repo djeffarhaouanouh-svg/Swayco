@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../services/analytics.dart';
 import '../services/app_strings.dart';
+import '../services/native_dialogs.dart';
 import '../services/notif_enable_flow.dart';
 import '../services/activity_signal.dart';
 import '../services/auth_service.dart';
@@ -1944,6 +1945,22 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   /// La petite feuille « Prendre une photo / Choisir dans la galerie ».
   /// Null = fermée sans choisir.
   Future<_MediaChoice?> _askPhotoSource() {
+    if (NativeDialogs.available) {
+      const choices = [
+        _MediaChoice.photoCamera,
+        _MediaChoice.photoGallery,
+        _MediaChoice.videoCamera,
+        _MediaChoice.gif,
+      ];
+      return NativeDialogs.sheet(
+        actions: [
+          NativeAction(AppStrings.t('chat_photo_take')),
+          NativeAction(AppStrings.t('chat_photo_gallery')),
+          NativeAction(AppStrings.t('chat_video_take')),
+          const NativeAction('GIF'),
+        ],
+      ).then((i) => i == null ? null : choices[i]);
+    }
     Widget row(IconData icon, String label, _MediaChoice choice) => ListTile(
           leading: Icon(icon, color: SC.accentFg),
           title: Text(

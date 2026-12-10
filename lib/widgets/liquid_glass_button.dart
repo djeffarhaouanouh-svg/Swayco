@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:cupertino_native_plus/cupertino_native_plus.dart' as cnp;
+import 'package:flutter/cupertino.dart' show CupertinoTheme, CupertinoThemeData;
 import 'package:flutter/material.dart';
 
 import '../services/platform_glass.dart';
@@ -26,6 +27,8 @@ class LiquidGlassButton extends StatefulWidget {
     this.iconSize = 26,
     this.iconColor,
     this.semanticLabel,
+    this.tint,
+    this.dark,
   });
 
   /// Material icon for the Flutter glass.
@@ -40,6 +43,12 @@ class LiquidGlassButton extends StatefulWidget {
   final Color? iconColor;
   final String? semanticLabel;
 
+  /// Teinte le verre natif (bouton plein : « + » jaune, raccrocher rouge).
+  final Color? tint;
+
+  /// Force le verre natif sombre (écran d'appel). Null = thème de l'app.
+  final bool? dark;
+
   @override
   State<LiquidGlassButton> createState() => _LiquidGlassButtonState();
 }
@@ -51,25 +60,38 @@ class _LiquidGlassButtonState extends State<LiquidGlassButton> {
   Widget build(BuildContext context) {
     final s = widget.size;
     if (useNativeGlass) {
+      final isDark = widget.dark ?? !SC.light;
+      final iconColor = widget.iconColor ?? SC.fg;
       return Semantics(
         button: true,
         label: widget.semanticLabel,
         child: SizedBox(
           width: s,
           height: s,
-          child: cnp.CNButton.icon(
-            icon: cnp.CNIcon.symbol(
-              widget.sfSymbol,
-              size: Size(widget.iconSize, widget.iconSize),
-              color: widget.iconColor ?? SC.fg,
+          child: CupertinoTheme(
+            data: CupertinoThemeData(
+              brightness: isDark ? Brightness.dark : Brightness.light,
             ),
-            onPressed: widget.onTap,
-            theme: cnp.CNButtonTheme(iconColor: widget.iconColor ?? SC.fg),
-            config: cnp.CNButtonConfig(
-              style: cnp.CNButtonStyle.glass,
-              width: s,
-              minHeight: s,
-              glassEffectInteractive: true,
+            child: cnp.CNButton.icon(
+              // A new view when the look changes (mic on/off…): simpler and
+              // surer than asking the native button to restyle itself.
+              key: ValueKey((widget.sfSymbol, iconColor, widget.tint, isDark)),
+              icon: cnp.CNIcon.symbol(
+                widget.sfSymbol,
+                size: Size(widget.iconSize, widget.iconSize),
+                color: iconColor,
+              ),
+              onPressed: widget.onTap,
+              tint: widget.tint,
+              theme: cnp.CNButtonTheme(iconColor: iconColor),
+              config: cnp.CNButtonConfig(
+                style: widget.tint == null
+                    ? cnp.CNButtonStyle.glass
+                    : cnp.CNButtonStyle.prominentGlass,
+                width: s,
+                minHeight: s,
+                glassEffectInteractive: true,
+              ),
             ),
           ),
         ),
