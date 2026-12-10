@@ -550,3 +550,21 @@ test('processCallsToAi is a no-op when AI_CALL_DECLINE=0', async () => {
     delete process.env.AI_CALL_DECLINE;
   }
 });
+test('welcome: without a photo, only a brand new account may still receive it', () => {
+  const now = Date.parse('2026-12-10T12:00:00Z');
+  const at = (h) => new Date(now - h * 3600 * 1000).toISOString();
+  assert.equal(t.welcomeAllowed({ created_at: at(1) }, now), true);
+  assert.equal(t.welcomeAllowed({ created_at: at(72) }, now), false);
+  assert.equal(t.welcomeAllowed({ created_at: at(72), avatar_url: 'x.png' }, now), true);
+});
+
+test('discovery: another country is a topic, the same country is not', () => {
+  const other = t.discoveryPrompt({ country: 'Japon' }, { country: 'France' });
+  assert.match(other, /another country \(France/);
+  const same = t.discoveryPrompt({ country: 'France' }, { country: 'France' });
+  assert.match(same, /same country \(France\)/);
+  assert.doesNotMatch(same, /another country/);
+  const prompt = t.systemPrompt({ display_name: 'Mia', country: 'Japon' }, null, 'ja', 3, { discovery: other });
+  assert.match(prompt, /GETTING TO KNOW EACH OTHER/);
+  assert.doesNotMatch(prompt, /unless they ask, and never use national/);
+});

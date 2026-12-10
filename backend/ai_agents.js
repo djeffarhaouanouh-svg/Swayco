@@ -36,7 +36,7 @@ const REPLIES_PER_DAY = 2; // par conversation, jour UTC
 const AUTO_LIKES_PER_DAY = 2; // par compte IA, jour UTC
 // Contexte donné à l'IA pour répondre : les N derniers messages de CETTE
 // conversation (les siens et ceux de la personne), pas plus.
-const HISTORY_MESSAGES = 14;
+const HISTORY_MESSAGES = 20;
 
 // MODE TEST : pour ces comptes (et eux seuls), les IA répondent tout de suite :
 // ni délai, ni sommeil, ni quota par jour. Sert à tester personnalité et
@@ -524,6 +524,25 @@ const WRITING_STYLE = [
   'No assistant phrases ("Of course!", "How can I help", "As an AI language model").',
 ];
 
+// ── Les 20 premiers messages : faire connaissance (décidé le 2026-12-10) ────
+const DISCOVERY_MESSAGES = 20; // messages de la conversation, les deux côtés
+
+/** La consigne de cette période. Le pays n'est un sujet que s'il diffère. */
+function discoveryPrompt(ai, target) {
+  const mine = String(ai.country || '').trim();
+  const theirs = String((target && target.country) || '').trim();
+  const sameCountry = !!mine && mine.toLowerCase() === theirs.toLowerCase();
+  const country = sameCountry
+    ? `You both live in the same country (${mine}): never talk about it as if it were foreign. Be curious about their city, their region and their life there.`
+    : `They live in another country${theirs ? ` (${theirs}, written in French)` : ' (you do not know which one yet: find out)'}: be curious about it, daily life there, places they like, what they eat at home, words of their language. When it fits, share a small real thing about daily life where you live.`;
+  return [
+    'GETTING TO KNOW EACH OTHER. This conversation is new, and this is its main goal: it overrides the style rules about not asking questions, not bringing up a topic and not mentioning your country.',
+    '- Get to know them, and let them know you: over the messages, introduce yourself simply (your first name, what you do, what you like) and learn about them (what they do, what they like, how their days go).',
+    `- ${country}`,
+    '- React to what they just said first, then at most ONE question. Never an interview, never ask again something they already answered. Still short and casual, and never a national cliché.',
+  ].join('\n');
+}
+
 function systemPrompt(ai, personaRow, ownLang, level = 3, opts = {}) {
   const where = [ai.city, ai.country].filter(Boolean).join(', ');
   return [
@@ -545,8 +564,9 @@ function systemPrompt(ai, personaRow, ownLang, level = 3, opts = {}) {
       ? [STYLE_PROMPT[opts.style], 'That style is only a default: the context always comes first. If they asked you something directly, answer it properly (as briefly as your situation suggests), whatever the style. In particular, when they ask you a get-to-know-you question (where you live, how long, what you do, your age, what you like: music, food, films, hobbies, where you would like to travel, your plans, etc.), you ALWAYS answer it in a few words AND end with a tiny "and you?" in your language (like "et toi ?", "¿y tú?", "あなたは？"), even if the style says no question: it is mandatory in that case, and it is the only case where a question is expected. When the message is not a get-to-know-you question, do not add it.']
       : []),
     ...(opts.extra || []),
+    ...(opts.discovery ? [opts.discovery] : []),
     FEELINGS_PROMPT,
-    `Never mention ${ai.country || 'your country'} or your city unless they ask, and never use national stereotypes: no landmarks, food or drink clichés (for France: no Eiffel tower, croissants, baguette, wine, berets; for Germany: no beer, sausages, Oktoberfest; the same logic for every country).`,
+    `${opts.discovery ? 'Never' : `Never mention ${ai.country || 'your country'} or your city unless they ask, and never`} use national stereotypes: no landmarks, food or drink clichés (for France: no Eiffel tower, croissants, baguette, wine, berets; for Germany: no beer, sausages, Oktoberfest; the same logic for every country).`,
     'If someone asks what you look like or what you are wearing, do not describe yourself or invent anything: tell them in a few casual words to just look at your photos.',
     'Never ask for or give money, bank or payment details, phone number, email, social media handles or other apps; never ask for photos. If asked to meet, to call or to video-call, say you prefer to chat here.',
     'If the other person is sexual, abusive, or sounds underage, stay polite and brief, change the subject or stop engaging.',
@@ -598,7 +618,19 @@ async function generate(ctx, ai, target, history, mode, seed = '') {
   // Relance : toujours une petite question légère (c'est son but : donner une
   // raison de répondre) ; sinon le style est tiré au sort.
   // Vocal (accusé ou texte dit à voix haute) : pas de style tiré au sort, la consigne suffit.
-  const style = mode === 'nudge' ? 'question'
+  // Début de conversation : pas de style tiré au sort, la consigne de
+  // découverte décide, et sa petite question est gardée.
+  let discovering = false;
+  if (mode === 'reply') {
+    let total = history.length;
+    try {
+      const { count } = await sb.from('messages').select('id', { count: 'exact', head: true })
+        .eq('conversation_id', convIdFor(ai.id, target.id));
+      if (typeof count === 'number') total = Math.max(count, total);
+    } catch (_) { /* on garde la taille de l'historique */ }
+    discovering = total <= DISCOVERY_MESSAGES;
+  }
+  const style = discovering ? '' : mode === 'nudge' ? 'question'
     : mode.startsWith('voice_') || mode === 'call_declined' ? ''
     : pickStyle(level, seed || `${ai.id}:${target.id}:${lastUser}`);
   // Demande de photo : une limite posée en une phrase, sans rancune. La
@@ -616,7 +648,8 @@ async function generate(ctx, ai, target, history, mode, seed = '') {
   if (mode === 'nudge') extra = [NUDGE_PROMPT];
   if (mode === 'voice_ack') extra = [VOICE_ACK_PROMPT];
   if (mode === 'voice_script') extra = [VOICE_SCRIPT_PROMPT];
-  const sys = systemPrompt(ai, personaRow, lang, level, { style, extra, clock: localClock(ai.country) });
+  const discovery = discovering ? discoveryPrompt(ai, target) : '';
+  const sys = systemPrompt(ai, personaRow, lang, level, { style, extra, discovery, clock: localClock(ai.country) });
   const base = [{ role: 'system', content: sys }];
 
   let turn;
@@ -647,7 +680,7 @@ async function generate(ctx, ai, target, history, mode, seed = '') {
     ], chatOpts);
     if (containsCliche(text, lastUser)) return '';
   }
-  return tidyReply(text, style).slice(0, 300);
+  return tidyReply(text, discovering ? 'question' : style).slice(0, 300);
 }
 
 // ── Actions ──────────────────────────────────────────────────────────────────
@@ -754,7 +787,7 @@ async function execute(ctx, a) {
 
   if (a.kind === 'like') {
     // Like d'accueil programmé, photo supprimée entre-temps : on ne l'envoie pas.
-    if (a.source === 'auto' && !a.ref && !hasPhoto(target)) return { status: 'skipped', detail: 'photo_deleted' };
+    if (a.source === 'auto' && !a.ref && !welcomeAllowed(target)) return { status: 'skipped', detail: 'photo_deleted' };
     return doLike(ctx, ai, target);
   }
 
@@ -1189,6 +1222,13 @@ const hasPhoto = (p) => {
     .some((u) => String(u || '').trim() !== '');
 };
 
+// Sans photo : 2 IA le jour de l'inscription, rien après (décidé le 2026-12-10 :
+// ceux qui partaient le premier jour n'avaient reçu aucune demande d'ami).
+const FIRST_DAY_LIKES = 2;
+const ageMs = (p, now) => now - (Date.parse((p && p.created_at) || '') || 0);
+/** Ce like d'accueil a-t-il encore le droit de partir ? Photo, ou compte tout neuf. */
+const welcomeAllowed = (p, now = Date.now()) => hasPhoto(p) || ageMs(p, now) < 2 * DAY;
+
 /** Quand la photo a été postée : l'horodatage (ms) dans le nom du fichier, sinon l'inscription. */
 function photoPostedAt(p) {
   const urls = [p.discover_photo_url, ...(Array.isArray(p.photos) ? p.photos : [])].filter(Boolean);
@@ -1257,11 +1297,11 @@ async function cancelWelcomeForPhotoless(sb) {
     .eq('status', 'pending').eq('kind', 'like').eq('source', 'auto').is('ref', null).limit(300);
   if (!pending || pending.length === 0) return 0;
   const ids = [...new Set(pending.map((a) => a.target_id))];
-  const { data: profs } = await sb.from('profiles').select('id, discover_photo_url, photos, avatar_url').in('id', ids);
-  const withPhoto = new Set((profs || []).filter(hasPhoto).map((p) => p.id));
+  const { data: profs } = await sb.from('profiles').select('id, discover_photo_url, photos, avatar_url, created_at').in('id', ids);
+  const allowed = new Set((profs || []).filter((p) => welcomeAllowed(p)).map((p) => p.id));
   let n = 0;
   for (const a of pending) {
-    if (withPhoto.has(a.target_id)) continue;
+    if (allowed.has(a.target_id)) continue;
     await sb.from('ai_actions')
       .update({ status: 'skipped', detail: 'photo_deleted', done_at: new Date().toISOString() })
       .eq('id', a.id).eq('status', 'pending');
@@ -1271,23 +1311,33 @@ async function cancelWelcomeForPhotoless(sb) {
 }
 
 /** Programme d'accueil : voir le bloc de commentaires ci-dessus. */
-async function autoWelcome(ctx) {
+async function autoWelcome(ctx, { freshOnly = false } = {}) {
   const { sb } = ctx;
   await cancelWelcomeForPhotoless(sb);
 
   const now = Date.now();
-  const { data: users } = await sb.from('profiles').select(`${PROFILE_COLS}, updated_at`)
+  // Les inscrits des dernières 24 h, avec ou sans photo.
+  const { data: fresh } = await sb.from('profiles').select(`${PROFILE_COLS}, updated_at`)
+    .eq('is_ai', false)
+    .neq('display_name', '')
+    .gte('created_at', new Date(now - DAY).toISOString())
+    .order('created_at', { ascending: false }).limit(300);
+  const { data: posted } = freshOnly ? { data: [] } : await sb.from('profiles').select(`${PROFILE_COLS}, updated_at`)
     .eq('is_ai', false)
     .or('discover_photo_url.neq.,avatar_url.neq.')
     .gte('updated_at', new Date(now - (WELCOME_DAYS + 1) * DAY).toISOString())
     .order('updated_at', { ascending: false }).limit(300);
-  if (!users || users.length === 0) return 0;
+  const users = [...new Map([...(fresh || []), ...(posted || [])].map((u) => [u.id, u])).values()];
+  if (users.length === 0) return 0;
 
   let queued = 0;
   const prot = await protectedIds(sb);
   for (const user of users) {
     if (prot.has(user.id)) continue; // protégé : pas de like d'accueil
-    const target = welcomeTarget(photoPostedAt(user), now);
+    const isFresh = ageMs(user, now) < DAY;
+    const target = hasPhoto(user)
+      ? welcomeTarget(photoPostedAt(user), now)
+      : (isFresh ? FIRST_DAY_LIKES : 0);
     if (target === 0) continue;
 
     // Ses likes d'accueil jusqu'ici (programmés, en cours ou faits), du plus ancien au plus récent.
@@ -1322,7 +1372,10 @@ async function autoWelcome(ctx) {
       if (fr && fr.length) continue;
       // Jamais deux presque en même temps : au moins 15 min après la précédente.
       const lastRun = done.length ? Date.parse(done[done.length - 1].run_at) || 0 : 0;
-      const runAt = new Date(Math.max(now, lastRun + 15 * 60000) + (10 + rnd(80)) * 60000).toISOString();
+      // La toute première d'un nouvel inscrit arrive en 1 à 3 minutes, pendant
+      // qu'il est encore là (la moitié des partis restaient 4 minutes).
+      const delayMin = isFresh && done.length === 0 ? 1 + rnd(3) : 10 + rnd(80);
+      const runAt = new Date(Math.max(now, lastRun + 15 * 60000) + delayMin * 60000).toISOString();
       const ins = await sb.from('ai_actions').insert({
         ai_id: ai.id, target_id: user.id, kind: 'like', source: 'auto', run_at: runAt,
       });
@@ -1778,6 +1831,14 @@ function start({ supabase, notifyUser }) {
     }
   };
 
+  // Un seul accueil à la fois : les deux tours l'appellent, sans doublon.
+  let welcoming = false;
+  const welcome = async (opts) => {
+    if (welcoming) return;
+    welcoming = true;
+    try { await guard('auto_welcome', (ctx) => autoWelcome(ctx, opts)); } finally { welcoming = false; }
+  };
+
   const q = setInterval(async () => {
     if (queueRunning || replying) return;
     queueRunning = replying = true;
@@ -1785,7 +1846,10 @@ function start({ supabase, notifyUser }) {
       await guard('queue', processQueue);
       await guard('replies', processReplies);
       await guard('voice', processVoiceReady);
-      if (process.env.AI_AUTONOMOUS === '1') await guard('newcomer_accept', autoAcceptNewcomers);
+      if (process.env.AI_AUTONOMOUS === '1') {
+        await guard('newcomer_accept', autoAcceptNewcomers);
+        await welcome({ freshOnly: true });
+      }
     } finally { queueRunning = replying = false; }
   }, QUEUE_TICK_MS);
   q.unref?.();
@@ -1807,7 +1871,7 @@ function start({ supabase, notifyUser }) {
       autoRunning = true;
       try {
         await guard('auto_accept', autoAcceptLikes);
-        await guard('auto_welcome', autoWelcome);
+        await welcome();
         await guard('nudges', processNudges);
       } finally { autoRunning = false; }
     }, AUTO_TICK_MS);
@@ -1820,11 +1884,11 @@ module.exports = {
   start,
   catchUp,
   _test: {
-    hash, replyDelayMs, utcDayStart, containsCliche, systemPrompt, convIdFor, aiLabel,
+    hash, replyDelayMs, utcDayStart, containsCliche, systemPrompt, discoveryPrompt, convIdFor, aiLabel,
     levelFor, levelWithHysteresis, nextLevel, replyDelayForLevel, REPLIES_BY_LEVEL,
     isNewcomer, newcomerDelayMs, NEWCOMER_REPLIES_PER_DAY,
     DELAY_BY_LEVEL, MAX_DELAY_MS, REPLY_WINDOW_MS, STYLE_WEIGHTS, pickStyle,
-    welcomeTarget, welcomeSequence, continentOf, photoPostedAt, WELCOME_DAYS, WELCOME_LIKES_TOTAL, LATAM, ASIA, autoWelcome,
+    welcomeTarget, welcomeSequence, continentOf, photoPostedAt, WELCOME_DAYS, WELCOME_LIKES_TOTAL, LATAM, ASIA, autoWelcome, welcomeAllowed,
     autoAcceptLikes, acceptRoll, ACCEPT_CHANCE, AUTO_ACCEPT_PER_USER_PER_DAY,
     autoAcceptNewcomers, newcomerAcceptDelayMs, historyText, PHOTO_RECEIVED_PROMPT,
     callDeclineDelayMs, processCallsToAi, CALL_DECLINE_MIN_MS, CALL_DECLINE_SPREAD_MS,
