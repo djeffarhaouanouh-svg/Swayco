@@ -701,6 +701,298 @@ const Map<String, Map<String, String>> _kInterestI18n = {
     'pt': 'Carreira', 'nl': 'Carrière', 'ar': 'المسار المهني', 'ru': 'Карьера',
     'zh': '职业发展', 'ja': 'キャリア', 'ko': '커리어',
   },
+  // ─── Pins des 10 familles ─────────────────────────────────────────────
+  'Célébrités & Pop Culture': {
+    'en': 'Celebrities & Pop Culture', 'es': 'Famosos y cultura pop', 'de': 'Stars & Popkultur', 'it': 'Celebrità e cultura pop', 'pt': 'Celebridades e cultura pop', 'nl': 'Sterren & popcultuur', 'ar': 'المشاهير وثقافة البوب', 'ru': 'Звёзды и поп-культура', 'zh': '名人与流行文化', 'ja': 'セレブ・ポップカルチャー', 'ko': '셀럽 & 팝 컬처',
+  },
+  'Sports': {
+    'en': 'Sports', 'es': 'Deportes', 'de': 'Sport', 'it': 'Sport', 'pt': 'Desportos', 'nl': 'Sport', 'ar': 'الرياضة', 'ru': 'Спорт', 'zh': '运动', 'ja': 'スポーツ', 'ko': '스포츠',
+  },
+  'Lifestyle & personnalité': {
+    'en': 'Lifestyle & personality', 'es': 'Estilo de vida y personalidad', 'de': 'Lifestyle & Persönlichkeit', 'it': 'Stile di vita e personalità', 'pt': 'Estilo de vida e personalidade', 'nl': 'Lifestyle & persoonlijkheid', 'ar': 'نمط الحياة والشخصية', 'ru': 'Стиль жизни и характер', 'zh': '生活方式与性格', 'ja': 'ライフスタイル・性格', 'ko': '라이프스타일 & 성격',
+  },
+  'Cinéma, séries & anime': {
+    'en': 'Movies, series & anime', 'es': 'Cine, series y anime', 'de': 'Filme, Serien & Anime', 'it': 'Cinema, serie e anime', 'pt': 'Cinema, séries e anime', 'nl': 'Films, series & anime', 'ar': 'السينما والمسلسلات والأنمي', 'ru': 'Кино, сериалы и аниме', 'zh': '电影、剧集与动漫', 'ja': '映画・ドラマ・アニメ', 'ko': '영화, 시리즈 & 애니',
+  },
+  'Voyage & découverte': {
+    'en': 'Travel & discovery', 'es': 'Viajes y descubrimiento', 'de': 'Reisen & Entdecken', 'it': 'Viaggi e scoperta', 'pt': 'Viagens e descobertas', 'nl': 'Reizen & ontdekken', 'ar': 'السفر والاكتشاف', 'ru': 'Путешествия и открытия', 'zh': '旅行与探索', 'ja': '旅行・発見', 'ko': '여행 & 탐험',
+  },
+  'Gastronomie & sorties': {
+    'en': 'Food & going out', 'es': 'Gastronomía y salidas', 'de': 'Essen & Ausgehen', 'it': 'Cibo e uscite', 'pt': 'Comida e saídas', 'nl': 'Eten & uitgaan', 'ar': 'الطعام والخروج', 'ru': 'Еда и прогулки', 'zh': '美食与外出', 'ja': 'グルメ・お出かけ', 'ko': '음식 & 나들이',
+  },
+  'Créativité & passions': {
+    'en': 'Creativity & passions', 'es': 'Creatividad y pasiones', 'de': 'Kreativität & Leidenschaften', 'it': 'Creatività e passioni', 'pt': 'Criatividade e paixões', 'nl': 'Creativiteit & passies', 'ar': 'الإبداع والشغف', 'ru': 'Творчество и увлечения', 'zh': '创意与爱好', 'ja': '創作・趣味', 'ko': '창작 & 취미',
+  },
+  'Business & technologie': {
+    'en': 'Business & technology', 'es': 'Negocios y tecnología', 'de': 'Business & Technik', 'it': 'Business e tecnologia', 'pt': 'Negócios e tecnologia', 'nl': 'Business & technologie', 'ar': 'الأعمال والتقنية', 'ru': 'Бизнес и технологии', 'zh': '商业与科技', 'ja': 'ビジネス・テクノロジー', 'ko': '비즈니스 & 기술',
+  },
+  'Musique latine': {
+    'en': 'Latin music', 'es': 'Música latina', 'de': 'Latin-Musik', 'it': 'Musica latina', 'pt': 'Música latina', 'nl': 'Latin-muziek', 'ar': 'موسيقى لاتينية', 'ru': 'Латиноамериканская музыка', 'zh': '拉丁音乐', 'ja': 'ラテン音楽', 'ko': '라틴 음악',
+  },
+  'Reality TV': {
+    'en': 'Reality TV', 'es': 'Telerrealidad', 'de': 'Reality-TV', 'it': 'Reality TV', 'pt': 'Reality shows', 'nl': 'Reality-tv', 'ar': 'تلفزيون الواقع', 'ru': 'Реалити-шоу', 'zh': '真人秀', 'ja': 'リアリティ番組', 'ko': '리얼리티 TV',
+  },
+  'Boxe': {
+    'en': 'Boxing', 'es': 'Boxeo', 'de': 'Boxen', 'it': 'Pugilato', 'pt': 'Boxe', 'nl': 'Boksen', 'ar': 'الملاكمة', 'ru': 'Бокс', 'zh': '拳击', 'ja': 'ボクシング', 'ko': '복싱',
+  },
+  'Natation': {
+    'en': 'Swimming', 'es': 'Natación', 'de': 'Schwimmen', 'it': 'Nuoto', 'pt': 'Natação', 'nl': 'Zwemmen', 'ar': 'السباحة', 'ru': 'Плавание', 'zh': '游泳', 'ja': '水泳', 'ko': '수영',
+  },
+  'Cyclisme': {
+    'en': 'Cycling', 'es': 'Ciclismo', 'de': 'Radfahren', 'it': 'Ciclismo', 'pt': 'Ciclismo', 'nl': 'Wielrennen', 'ar': 'ركوب الدراجات', 'ru': 'Велоспорт', 'zh': '骑行', 'ja': 'サイクリング', 'ko': '사이클링',
+  },
+  'Volleyball': {
+    'en': 'Volleyball', 'es': 'Voleibol', 'de': 'Volleyball', 'it': 'Pallavolo', 'pt': 'Voleibol', 'nl': 'Volleybal', 'ar': 'الكرة الطائرة', 'ru': 'Волейбол', 'zh': '排球', 'ja': 'バレーボール', 'ko': '배구',
+  },
+  'Rugby': {
+    'en': 'Rugby', 'es': 'Rugby', 'de': 'Rugby', 'it': 'Rugby', 'pt': 'Râguebi', 'nl': 'Rugby', 'ar': 'الرغبي', 'ru': 'Регби', 'zh': '橄榄球', 'ja': 'ラグビー', 'ko': '럭비',
+  },
+  'Tennis de table': {
+    'en': 'Table tennis', 'es': 'Tenis de mesa', 'de': 'Tischtennis', 'it': 'Tennistavolo', 'pt': 'Ténis de mesa', 'nl': 'Tafeltennis', 'ar': 'تنس الطاولة', 'ru': 'Настольный теннис', 'zh': '乒乓球', 'ja': '卓球', 'ko': '탁구',
+  },
+  'Escalade': {
+    'en': 'Climbing', 'es': 'Escalada', 'de': 'Klettern', 'it': 'Arrampicata', 'pt': 'Escalada', 'nl': 'Klimmen', 'ar': 'التسلق', 'ru': 'Скалолазание', 'zh': '攀岩', 'ja': 'クライミング', 'ko': '클라이밍',
+  },
+  'Skateboard': {
+    'en': 'Skateboarding', 'es': 'Skate', 'de': 'Skateboarden', 'it': 'Skateboard', 'pt': 'Skate', 'nl': 'Skateboarden', 'ar': 'التزلج على اللوح', 'ru': 'Скейтбординг', 'zh': '滑板', 'ja': 'スケボー', 'ko': '스케이트보드',
+  },
+  'Surf': {
+    'en': 'Surfing', 'es': 'Surf', 'de': 'Surfen', 'it': 'Surf', 'pt': 'Surf', 'nl': 'Surfen', 'ar': 'ركوب الأمواج', 'ru': 'Сёрфинг', 'zh': '冲浪', 'ja': 'サーフィン', 'ko': '서핑',
+  },
+  'Ski': {
+    'en': 'Skiing', 'es': 'Esquí', 'de': 'Skifahren', 'it': 'Sci', 'pt': 'Esqui', 'nl': 'Skiën', 'ar': 'التزلج', 'ru': 'Лыжи', 'zh': '滑雪', 'ja': 'スキー', 'ko': '스키',
+  },
+  'Badminton': {
+    'en': 'Badminton', 'es': 'Bádminton', 'de': 'Badminton', 'it': 'Badminton', 'pt': 'Badminton', 'nl': 'Badminton', 'ar': 'الريشة الطائرة', 'ru': 'Бадминтон', 'zh': '羽毛球', 'ja': 'バドミントン', 'ko': '배드민턴',
+  },
+  'Romantique': {
+    'en': 'Romantic', 'es': 'Romántico', 'de': 'Romantisch', 'it': 'Romantico', 'pt': 'Romântico', 'nl': 'Romantisch', 'ar': 'رومانسي', 'ru': 'Романтик', 'zh': '浪漫', 'ja': 'ロマンチック', 'ko': '로맨틱',
+  },
+  'Câlin': {
+    'en': 'Cuddly', 'es': 'Cariñoso', 'de': 'Verschmust', 'it': 'Coccolone', 'pt': 'Carinhoso', 'nl': 'Knuffelig', 'ar': 'محب للعناق', 'ru': 'Обнимашки', 'zh': '爱抱抱', 'ja': '甘えん坊', 'ko': '포옹 좋아함',
+  },
+  'Chill': {
+    'en': 'Chill', 'es': 'Tranqui', 'de': 'Chillig', 'it': 'Rilassato', 'pt': 'Descontraído', 'nl': 'Relaxed', 'ar': 'هادئ', 'ru': 'Расслабленный', 'zh': '随性', 'ja': 'まったり', 'ko': '느긋함',
+  },
+  'Fêtard': {
+    'en': 'Party lover', 'es': 'Fiestero', 'de': 'Partymensch', 'it': 'Festaiolo', 'pt': 'Festeiro', 'nl': 'Feestbeest', 'ar': 'محب الحفلات', 'ru': 'Тусовщик', 'zh': '派对达人', 'ja': 'パーティー好き', 'ko': '파티러',
+  },
+  'Noctambule': {
+    'en': 'Night owl', 'es': 'Noctámbulo', 'de': 'Nachteule', 'it': 'Nottambulo', 'pt': 'Noctívago', 'nl': 'Nachtbraker', 'ar': 'محب السهر', 'ru': 'Сова', 'zh': '夜猫子', 'ja': '夜型', 'ko': '올빼미형',
+  },
+  'Matinal': {
+    'en': 'Early bird', 'es': 'Madrugador', 'de': 'Frühaufsteher', 'it': 'Mattiniero', 'pt': 'Madrugador', 'nl': 'Ochtendmens', 'ar': 'محب الصباح', 'ru': 'Жаворонок', 'zh': '早起党', 'ja': '朝型', 'ko': '아침형',
+  },
+  'Méditation': {
+    'en': 'Meditation', 'es': 'Meditación', 'de': 'Meditation', 'it': 'Meditazione', 'pt': 'Meditação', 'nl': 'Meditatie', 'ar': 'التأمل', 'ru': 'Медитация', 'zh': '冥想', 'ja': '瞑想', 'ko': '명상',
+  },
+  'Self-care': {
+    'en': 'Self-care', 'es': 'Autocuidado', 'de': 'Selbstfürsorge', 'it': 'Cura di sé', 'pt': 'Autocuidado', 'nl': 'Zelfzorg', 'ar': 'العناية بالنفس', 'ru': 'Забота о себе', 'zh': '自我关爱', 'ja': 'セルフケア', 'ko': '셀프케어',
+  },
+  'Glow up': {
+    'en': 'Glow up', 'es': 'Glow up', 'de': 'Glow-up', 'it': 'Glow up', 'pt': 'Glow up', 'nl': 'Glow-up', 'ar': 'التألق', 'ru': 'Преображение', 'zh': '蜕变', 'ja': '垢抜け', 'ko': '글로우업',
+  },
+  'Makeup': {
+    'en': 'Makeup', 'es': 'Maquillaje', 'de': 'Make-up', 'it': 'Trucco', 'pt': 'Maquiagem', 'nl': 'Make-up', 'ar': 'المكياج', 'ru': 'Макияж', 'zh': '化妆', 'ja': 'メイク', 'ko': '메이크업',
+  },
+  'Skincare': {
+    'en': 'Skincare', 'es': 'Cuidado de la piel', 'de': 'Hautpflege', 'it': 'Cura della pelle', 'pt': 'Cuidados com a pele', 'nl': 'Huidverzorging', 'ar': 'العناية بالبشرة', 'ru': 'Уход за кожей', 'zh': '护肤', 'ja': 'スキンケア', 'ko': '스킨케어',
+  },
+  'Fashion': {
+    'en': 'Fashion', 'es': 'Moda', 'de': 'Fashion', 'it': 'Moda', 'pt': 'Moda', 'nl': 'Fashion', 'ar': 'الأزياء', 'ru': 'Мода', 'zh': '时尚', 'ja': 'ファッション', 'ko': '패션',
+  },
+  'Sneakers': {
+    'en': 'Sneakers', 'es': 'Zapatillas', 'de': 'Sneakers', 'it': 'Sneakers', 'pt': 'Ténis', 'nl': 'Sneakers', 'ar': 'الأحذية الرياضية', 'ru': 'Кроссовки', 'zh': '球鞋', 'ja': 'スニーカー', 'ko': '스니커즈',
+  },
+  'Photographie': {
+    'en': 'Photography', 'es': 'Fotografía', 'de': 'Fotografie', 'it': 'Fotografia', 'pt': 'Fotografia', 'nl': 'Fotografie', 'ar': 'التصوير', 'ru': 'Фотография', 'zh': '摄影', 'ja': '写真', 'ko': '사진',
+  },
+  'Shopping': {
+    'en': 'Shopping', 'es': 'Compras', 'de': 'Shopping', 'it': 'Shopping', 'pt': 'Compras', 'nl': 'Shoppen', 'ar': 'التسوق', 'ru': 'Шопинг', 'zh': '购物', 'ja': 'ショッピング', 'ko': '쇼핑',
+  },
+  'Casanier': {
+    'en': 'Homebody', 'es': 'Casero', 'de': 'Stubenhocker', 'it': 'Pantofolaio', 'pt': 'Caseiro', 'nl': 'Huismus', 'ar': 'محب البيت', 'ru': 'Домосед', 'zh': '宅家', 'ja': 'インドア派', 'ko': '집순이/집돌이',
+  },
+  'Aventurier': {
+    'en': 'Adventurer', 'es': 'Aventurero', 'de': 'Abenteurer', 'it': 'Avventuriero', 'pt': 'Aventureiro', 'nl': 'Avonturier', 'ar': 'مغامر', 'ru': 'Искатель приключений', 'zh': '冒险家', 'ja': '冒険好き', 'ko': '모험가',
+  },
+  'K-dramas': {
+    'en': 'K-dramas', 'es': 'K-dramas', 'de': 'K-Dramas', 'it': 'K-drama', 'pt': 'K-dramas', 'nl': 'K-drama\'s', 'ar': 'دراما كورية', 'ru': 'Дорамы', 'zh': '韩剧', 'ja': '韓ドラ', 'ko': 'K-드라마',
+  },
+  'Films d’horreur': {
+    'en': 'Horror movies', 'es': 'Cine de terror', 'de': 'Horrorfilme', 'it': 'Film horror', 'pt': 'Filmes de terror', 'nl': 'Horrorfilms', 'ar': 'أفلام الرعب', 'ru': 'Фильмы ужасов', 'zh': '恐怖片', 'ja': 'ホラー映画', 'ko': '공포 영화',
+  },
+  'Films romantiques': {
+    'en': 'Romance movies', 'es': 'Cine romántico', 'de': 'Liebesfilme', 'it': 'Film romantici', 'pt': 'Filmes românticos', 'nl': 'Romantische films', 'ar': 'أفلام رومانسية', 'ru': 'Мелодрамы', 'zh': '爱情片', 'ja': '恋愛映画', 'ko': '로맨스 영화',
+  },
+  'Science-fiction': {
+    'en': 'Sci-fi', 'es': 'Ciencia ficción', 'de': 'Science-Fiction', 'it': 'Fantascienza', 'pt': 'Ficção científica', 'nl': 'Sciencefiction', 'ar': 'الخيال العلمي', 'ru': 'Научная фантастика', 'zh': '科幻', 'ja': 'SF', 'ko': 'SF',
+  },
+  'Comédies': {
+    'en': 'Comedies', 'es': 'Comedias', 'de': 'Komödien', 'it': 'Commedie', 'pt': 'Comédias', 'nl': 'Komedies', 'ar': 'الكوميديا', 'ru': 'Комедии', 'zh': '喜剧', 'ja': 'コメディ', 'ko': '코미디',
+  },
+  'Drames': {
+    'en': 'Drama', 'es': 'Drama', 'de': 'Drama', 'it': 'Drammi', 'pt': 'Drama', 'nl': 'Drama', 'ar': 'الدراما', 'ru': 'Драмы', 'zh': '剧情片', 'ja': 'ドラマ', 'ko': '드라마',
+  },
+  'Fantasy': {
+    'en': 'Fantasy', 'es': 'Fantasía', 'de': 'Fantasy', 'it': 'Fantasy', 'pt': 'Fantasia', 'nl': 'Fantasy', 'ar': 'الفانتازيا', 'ru': 'Фэнтези', 'zh': '奇幻', 'ja': 'ファンタジー', 'ko': '판타지',
+  },
+  'Thrillers': {
+    'en': 'Thrillers', 'es': 'Thrillers', 'de': 'Thriller', 'it': 'Thriller', 'pt': 'Thrillers', 'nl': 'Thrillers', 'ar': 'أفلام الإثارة', 'ru': 'Триллеры', 'zh': '惊悚片', 'ja': 'スリラー', 'ko': '스릴러',
+  },
+  'Documentaires': {
+    'en': 'Documentaries', 'es': 'Documentales', 'de': 'Dokus', 'it': 'Documentari', 'pt': 'Documentários', 'nl': 'Documentaires', 'ar': 'الوثائقيات', 'ru': 'Документалки', 'zh': '纪录片', 'ja': 'ドキュメンタリー', 'ko': '다큐멘터리',
+  },
+  'PC Gaming': {
+    'en': 'PC gaming', 'es': 'Juegos de PC', 'de': 'PC-Gaming', 'it': 'Giochi per PC', 'pt': 'Jogos de PC', 'nl': 'PC-gaming', 'ar': 'ألعاب الحاسوب', 'ru': 'Игры на ПК', 'zh': 'PC游戏', 'ja': 'PCゲーム', 'ko': 'PC 게임',
+  },
+  'Jeux de course': {
+    'en': 'Racing games', 'es': 'Juegos de carreras', 'de': 'Rennspiele', 'it': 'Giochi di corse', 'pt': 'Jogos de corrida', 'nl': 'Racegames', 'ar': 'ألعاب السباق', 'ru': 'Гонки', 'zh': '竞速游戏', 'ja': 'レースゲーム', 'ko': '레이싱 게임',
+  },
+  'Japon': {
+    'en': 'Japan', 'es': 'Japón', 'de': 'Japan', 'it': 'Giappone', 'pt': 'Japão', 'nl': 'Japan', 'ar': 'اليابان', 'ru': 'Япония', 'zh': '日本', 'ja': '日本', 'ko': '일본',
+  },
+  'Corée du Sud': {
+    'en': 'South Korea', 'es': 'Corea del Sur', 'de': 'Südkorea', 'it': 'Corea del Sud', 'pt': 'Coreia do Sul', 'nl': 'Zuid-Korea', 'ar': 'كوريا الجنوبية', 'ru': 'Южная Корея', 'zh': '韩国', 'ja': '韓国', 'ko': '대한민국',
+  },
+  'Brésil': {
+    'en': 'Brazil', 'es': 'Brasil', 'de': 'Brasilien', 'it': 'Brasile', 'pt': 'Brasil', 'nl': 'Brazilië', 'ar': 'البرازيل', 'ru': 'Бразилия', 'zh': '巴西', 'ja': 'ブラジル', 'ko': '브라질',
+  },
+  'France': {
+    'en': 'France', 'es': 'Francia', 'de': 'Frankreich', 'it': 'Francia', 'pt': 'França', 'nl': 'Frankrijk', 'ar': 'فرنسا', 'ru': 'Франция', 'zh': '法国', 'ja': 'フランス', 'ko': '프랑스',
+  },
+  'USA': {
+    'en': 'USA', 'es': 'EE. UU.', 'de': 'USA', 'it': 'USA', 'pt': 'EUA', 'nl': 'VS', 'ar': 'الولايات المتحدة', 'ru': 'США', 'zh': '美国', 'ja': 'アメリカ', 'ko': '미국',
+  },
+  'Italie': {
+    'en': 'Italy', 'es': 'Italia', 'de': 'Italien', 'it': 'Italia', 'pt': 'Itália', 'nl': 'Italië', 'ar': 'إيطاليا', 'ru': 'Италия', 'zh': '意大利', 'ja': 'イタリア', 'ko': '이탈리아',
+  },
+  'Espagne': {
+    'en': 'Spain', 'es': 'España', 'de': 'Spanien', 'it': 'Spagna', 'pt': 'Espanha', 'nl': 'Spanje', 'ar': 'إسبانيا', 'ru': 'Испания', 'zh': '西班牙', 'ja': 'スペイン', 'ko': '스페인',
+  },
+  'Royaume-Uni': {
+    'en': 'United Kingdom', 'es': 'Reino Unido', 'de': 'Großbritannien', 'it': 'Regno Unito', 'pt': 'Reino Unido', 'nl': 'Verenigd Koninkrijk', 'ar': 'المملكة المتحدة', 'ru': 'Великобритания', 'zh': '英国', 'ja': 'イギリス', 'ko': '영국',
+  },
+  'Thaïlande': {
+    'en': 'Thailand', 'es': 'Tailandia', 'de': 'Thailand', 'it': 'Thailandia', 'pt': 'Tailândia', 'nl': 'Thailand', 'ar': 'تايلاند', 'ru': 'Таиланд', 'zh': '泰国', 'ja': 'タイ', 'ko': '태국',
+  },
+  'Mexique': {
+    'en': 'Mexico', 'es': 'México', 'de': 'Mexiko', 'it': 'Messico', 'pt': 'México', 'nl': 'Mexico', 'ar': 'المكسيك', 'ru': 'Мексика', 'zh': '墨西哥', 'ja': 'メキシコ', 'ko': '멕시코',
+  },
+  'Îles tropicales': {
+    'en': 'Tropical islands', 'es': 'Islas tropicales', 'de': 'Tropeninseln', 'it': 'Isole tropicali', 'pt': 'Ilhas tropicais', 'nl': 'Tropische eilanden', 'ar': 'الجزر الاستوائية', 'ru': 'Тропические острова', 'zh': '热带海岛', 'ja': '南の島', 'ko': '열대 섬',
+  },
+  'Plage': {
+    'en': 'Beach', 'es': 'Playa', 'de': 'Strand', 'it': 'Spiaggia', 'pt': 'Praia', 'nl': 'Strand', 'ar': 'الشاطئ', 'ru': 'Пляж', 'zh': '海滩', 'ja': 'ビーチ', 'ko': '해변',
+  },
+  'Voyage solo': {
+    'en': 'Solo travel', 'es': 'Viajar solo', 'de': 'Alleinreisen', 'it': 'Viaggiare da soli', 'pt': 'Viajar sozinho', 'nl': 'Solo reizen', 'ar': 'السفر منفردًا', 'ru': 'Соло-путешествия', 'zh': '独自旅行', 'ja': '一人旅', 'ko': '혼자 여행',
+  },
+  'Backpacking': {
+    'en': 'Backpacking', 'es': 'Mochilero', 'de': 'Backpacking', 'it': 'Zaino in spalla', 'pt': 'Mochilão', 'nl': 'Backpacken', 'ar': 'السفر بحقيبة الظهر', 'ru': 'Бэкпекинг', 'zh': '背包旅行', 'ja': 'バックパック旅', 'ko': '배낭여행',
+  },
+  'City trips': {
+    'en': 'City trips', 'es': 'Escapadas urbanas', 'de': 'Städtetrips', 'it': 'Weekend in città', 'pt': 'Escapadas citadinas', 'nl': 'Stedentrips', 'ar': 'رحلات المدن', 'ru': 'Поездки по городам', 'zh': '城市游', 'ja': '街歩き旅', 'ko': '도시 여행',
+  },
+  'Cultures étrangères': {
+    'en': 'Foreign cultures', 'es': 'Culturas extranjeras', 'de': 'Fremde Kulturen', 'it': 'Culture straniere', 'pt': 'Culturas estrangeiras', 'nl': 'Vreemde culturen', 'ar': 'ثقافات أجنبية', 'ru': 'Другие культуры', 'zh': '异国文化', 'ja': '異文化', 'ko': '외국 문화',
+  },
+  'Pizza': {
+    'en': 'Pizza', 'es': 'Pizza', 'de': 'Pizza', 'it': 'Pizza', 'pt': 'Pizza', 'nl': 'Pizza', 'ar': 'البيتزا', 'ru': 'Пицца', 'zh': '披萨', 'ja': 'ピザ', 'ko': '피자',
+  },
+  'Burgers': {
+    'en': 'Burgers', 'es': 'Hamburguesas', 'de': 'Burger', 'it': 'Hamburger', 'pt': 'Hambúrgueres', 'nl': 'Burgers', 'ar': 'البرغر', 'ru': 'Бургеры', 'zh': '汉堡', 'ja': 'バーガー', 'ko': '버거',
+  },
+  'Amateur de café': {
+    'en': 'Coffee lover', 'es': 'Cafetero', 'de': 'Kaffeeliebhaber', 'it': 'Amante del caffè', 'pt': 'Amante de café', 'nl': 'Koffieliefhebber', 'ar': 'عاشق القهوة', 'ru': 'Кофеман', 'zh': '咖啡控', 'ja': 'コーヒー好き', 'ko': '커피 애호가',
+  },
+  'Bubble Tea': {
+    'en': 'Bubble tea', 'es': 'Té de burbujas', 'de': 'Bubble Tea', 'it': 'Bubble tea', 'pt': 'Bubble tea', 'nl': 'Bubble tea', 'ar': 'شاي الفقاعات', 'ru': 'Бабл-ти', 'zh': '珍珠奶茶', 'ja': 'タピオカ', 'ko': '버블티',
+  },
+  'Tacos': {
+    'en': 'Tacos', 'es': 'Tacos', 'de': 'Tacos', 'it': 'Tacos', 'pt': 'Tacos', 'nl': 'Taco\'s', 'ar': 'التاكو', 'ru': 'Тако', 'zh': '塔可', 'ja': 'タコス', 'ko': '타코',
+  },
+  'Cuisine italienne': {
+    'en': 'Italian food', 'es': 'Comida italiana', 'de': 'Italienische Küche', 'it': 'Cucina italiana', 'pt': 'Comida italiana', 'nl': 'Italiaanse keuken', 'ar': 'المطبخ الإيطالي', 'ru': 'Итальянская кухня', 'zh': '意大利菜', 'ja': 'イタリアン', 'ko': '이탈리아 음식',
+  },
+  'Cuisine japonaise': {
+    'en': 'Japanese food', 'es': 'Comida japonesa', 'de': 'Japanische Küche', 'it': 'Cucina giapponese', 'pt': 'Comida japonesa', 'nl': 'Japanse keuken', 'ar': 'المطبخ الياباني', 'ru': 'Японская кухня', 'zh': '日本料理', 'ja': '和食', 'ko': '일식',
+  },
+  'Cocktails': {
+    'en': 'Cocktails', 'es': 'Cócteles', 'de': 'Cocktails', 'it': 'Cocktail', 'pt': 'Cocktails', 'nl': 'Cocktails', 'ar': 'الكوكتيلات', 'ru': 'Коктейли', 'zh': '鸡尾酒', 'ja': 'カクテル', 'ko': '칵테일',
+  },
+  'Restaurants': {
+    'en': 'Restaurants', 'es': 'Restaurantes', 'de': 'Restaurants', 'it': 'Ristoranti', 'pt': 'Restaurantes', 'nl': 'Restaurants', 'ar': 'المطاعم', 'ru': 'Рестораны', 'zh': '餐厅', 'ja': 'レストラン巡り', 'ko': '맛집',
+  },
+  'Cuisine saine': {
+    'en': 'Healthy food', 'es': 'Comida sana', 'de': 'Gesundes Essen', 'it': 'Cibo sano', 'pt': 'Comida saudável', 'nl': 'Gezond eten', 'ar': 'الطعام الصحي', 'ru': 'Здоровая еда', 'zh': '健康饮食', 'ja': 'ヘルシーフード', 'ko': '건강식',
+  },
+  'Chocolat': {
+    'en': 'Chocolate', 'es': 'Chocolate', 'de': 'Schokolade', 'it': 'Cioccolato', 'pt': 'Chocolate', 'nl': 'Chocolade', 'ar': 'الشوكولاتة', 'ru': 'Шоколад', 'zh': '巧克力', 'ja': 'チョコレート', 'ko': '초콜릿',
+  },
+  'Dessin': {
+    'en': 'Drawing', 'es': 'Dibujo', 'de': 'Zeichnen', 'it': 'Disegno', 'pt': 'Desenho', 'nl': 'Tekenen', 'ar': 'الرسم', 'ru': 'Рисование', 'zh': '画画', 'ja': 'お絵描き', 'ko': '그림',
+  },
+  'Vidéo': {
+    'en': 'Video', 'es': 'Vídeo', 'de': 'Video', 'it': 'Video', 'pt': 'Vídeo', 'nl': 'Video', 'ar': 'الفيديو', 'ru': 'Видео', 'zh': '视频', 'ja': '動画', 'ko': '영상',
+  },
+  'Écriture': {
+    'en': 'Writing', 'es': 'Escritura', 'de': 'Schreiben', 'it': 'Scrittura', 'pt': 'Escrita', 'nl': 'Schrijven', 'ar': 'الكتابة', 'ru': 'Писательство', 'zh': '写作', 'ja': '執筆', 'ko': '글쓰기',
+  },
+  'Piano': {
+    'en': 'Piano', 'es': 'Piano', 'de': 'Klavier', 'it': 'Pianoforte', 'pt': 'Piano', 'nl': 'Piano', 'ar': 'البيانو', 'ru': 'Пианино', 'zh': '钢琴', 'ja': 'ピアノ', 'ko': '피아노',
+  },
+  'Guitare': {
+    'en': 'Guitar', 'es': 'Guitarra', 'de': 'Gitarre', 'it': 'Chitarra', 'pt': 'Guitarra', 'nl': 'Gitaar', 'ar': 'الغيتار', 'ru': 'Гитара', 'zh': '吉他', 'ja': 'ギター', 'ko': '기타',
+  },
+  'Chant': {
+    'en': 'Singing', 'es': 'Canto', 'de': 'Singen', 'it': 'Canto', 'pt': 'Canto', 'nl': 'Zingen', 'ar': 'الغناء', 'ru': 'Пение', 'zh': '唱歌', 'ja': '歌うこと', 'ko': '노래',
+  },
+  'Danse': {
+    'en': 'Dance', 'es': 'Baile', 'de': 'Tanzen', 'it': 'Danza', 'pt': 'Dança', 'nl': 'Dansen', 'ar': 'الرقص', 'ru': 'Танцы', 'zh': '舞蹈', 'ja': 'ダンス', 'ko': '댄스',
+  },
+  'DJ': {
+    'en': 'DJ', 'es': 'DJ', 'de': 'DJ', 'it': 'DJ', 'pt': 'DJ', 'nl': 'DJ', 'ar': 'دي جي', 'ru': 'Диджеинг', 'zh': 'DJ', 'ja': 'DJ', 'ko': 'DJ',
+  },
+  'Mode & couture': {
+    'en': 'Fashion & sewing', 'es': 'Moda y costura', 'de': 'Mode & Nähen', 'it': 'Moda e cucito', 'pt': 'Moda e costura', 'nl': 'Mode & naaien', 'ar': 'الأزياء والخياطة', 'ru': 'Мода и шитьё', 'zh': '时装与缝纫', 'ja': 'ファッション・裁縫', 'ko': '패션 & 재봉',
+  },
+  'Jardinage': {
+    'en': 'Gardening', 'es': 'Jardinería', 'de': 'Gärtnern', 'it': 'Giardinaggio', 'pt': 'Jardinagem', 'nl': 'Tuinieren', 'ar': 'البستنة', 'ru': 'Садоводство', 'zh': '园艺', 'ja': 'ガーデニング', 'ko': '원예',
+  },
+  'Chiens': {
+    'en': 'Dogs', 'es': 'Perros', 'de': 'Hunde', 'it': 'Cani', 'pt': 'Cães', 'nl': 'Honden', 'ar': 'الكلاب', 'ru': 'Собаки', 'zh': '狗', 'ja': '犬', 'ko': '강아지',
+  },
+  'Chats': {
+    'en': 'Cats', 'es': 'Gatos', 'de': 'Katzen', 'it': 'Gatti', 'pt': 'Gatos', 'nl': 'Katten', 'ar': 'القطط', 'ru': 'Кошки', 'zh': '猫', 'ja': '猫', 'ko': '고양이',
+  },
+  'Lecture': {
+    'en': 'Reading', 'es': 'Lectura', 'de': 'Lesen', 'it': 'Lettura', 'pt': 'Leitura', 'nl': 'Lezen', 'ar': 'القراءة', 'ru': 'Чтение', 'zh': '阅读', 'ja': '読書', 'ko': '독서',
+  },
+  'Psychologie': {
+    'en': 'Psychology', 'es': 'Psicología', 'de': 'Psychologie', 'it': 'Psicologia', 'pt': 'Psicologia', 'nl': 'Psychologie', 'ar': 'علم النفس', 'ru': 'Психология', 'zh': '心理学', 'ja': '心理学', 'ko': '심리학',
+  },
+  'Intelligence artificielle': {
+    'en': 'Artificial intelligence', 'es': 'Inteligencia artificial', 'de': 'Künstliche Intelligenz', 'it': 'Intelligenza artificiale', 'pt': 'Inteligência artificial', 'nl': 'Kunstmatige intelligentie', 'ar': 'الذكاء الاصطناعي', 'ru': 'Искусственный интеллект', 'zh': '人工智能', 'ja': 'AI', 'ko': '인공지능',
+  },
+  'Programmation': {
+    'en': 'Programming', 'es': 'Programación', 'de': 'Programmieren', 'it': 'Programmazione', 'pt': 'Programação', 'nl': 'Programmeren', 'ar': 'البرمجة', 'ru': 'Программирование', 'zh': '编程', 'ja': 'プログラミング', 'ko': '프로그래밍',
+  },
+  'Marketing': {
+    'en': 'Marketing', 'es': 'Marketing', 'de': 'Marketing', 'it': 'Marketing', 'pt': 'Marketing', 'nl': 'Marketing', 'ar': 'التسويق', 'ru': 'Маркетинг', 'zh': '营销', 'ja': 'マーケティング', 'ko': '마케팅',
+  },
+  'E-commerce': {
+    'en': 'E-commerce', 'es': 'Comercio electrónico', 'de': 'E-Commerce', 'it': 'E-commerce', 'pt': 'Comércio eletrónico', 'nl': 'E-commerce', 'ar': 'التجارة الإلكترونية', 'ru': 'Электронная торговля', 'zh': '电商', 'ja': 'EC', 'ko': '이커머스',
+  },
+  'Crypto': {
+    'en': 'Crypto', 'es': 'Cripto', 'de': 'Krypto', 'it': 'Cripto', 'pt': 'Cripto', 'nl': 'Crypto', 'ar': 'العملات المشفرة', 'ru': 'Крипта', 'zh': '加密货币', 'ja': '仮想通貨', 'ko': '암호화폐',
+  },
+  'Développement personnel': {
+    'en': 'Self-improvement', 'es': 'Desarrollo personal', 'de': 'Persönlichkeitsentwicklung', 'it': 'Crescita personale', 'pt': 'Desenvolvimento pessoal', 'nl': 'Persoonlijke groei', 'ar': 'تطوير الذات', 'ru': 'Саморазвитие', 'zh': '个人成长', 'ja': '自己啓発', 'ko': '자기계발',
+  },
+  'Philosophie': {
+    'en': 'Philosophy', 'es': 'Filosofía', 'de': 'Philosophie', 'it': 'Filosofia', 'pt': 'Filosofia', 'nl': 'Filosofie', 'ar': 'الفلسفة', 'ru': 'Философия', 'zh': '哲学', 'ja': '哲学', 'ko': '철학',
+  },
 };
 
 /// Localised display text for an interest [key] (a French category/tag label
@@ -710,5 +1002,5 @@ const Map<String, Map<String, String>> _kInterestI18n = {
 String interestLabel(String key) {
   final lang = AppStrings.currentBcp47.value;
   if (lang == 'fr') return key;
-  return _kInterestI18n[key]?[lang] ?? key;
+  return _kInterestI18n[key]?[lang.split(RegExp('[-_]')).first] ?? key;
 }

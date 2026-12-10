@@ -3173,7 +3173,7 @@ class _InlineInterestPickerState extends State<_InlineInterestPicker> {
             ),
             const SizedBox(height: 12),
             SizedBox(
-              height: 120,
+              height: 220,
               child: PageView.builder(
                 controller: _pager,
                 onPageChanged: (i) => setState(() => _page = i),
