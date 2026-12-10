@@ -225,7 +225,14 @@ class PopupTitle extends StatelessWidget {
       height: 1.18,
       color: PopupTokens.ink,
     );
-    final i = text.lastIndexOf(' ');
+    var i = text.lastIndexOf(' ');
+    // Un titre qui finit par un emoji : la pastille jaune prend aussi le mot
+    // d'avant, sinon elle n'entoure que l'emoji.
+    if (i > 0 &&
+        !RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(text.substring(i + 1))) {
+      final j = text.lastIndexOf(' ', i - 1);
+      if (j > 0) i = j;
+    }
     if (!highlightLast || i < 0) {
       return Text(text, textAlign: textAlign, style: style);
     }
