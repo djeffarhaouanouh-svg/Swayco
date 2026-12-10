@@ -35,8 +35,8 @@ class TranslatedProfileText extends StatefulWidget {
   final bool showNote;
 
   /// Comme sur les réseaux sociaux : la traduction directement (jamais
-  /// l'original en attendant), et « voir l'original » dessous. Seul ce lien
-  /// prend le toucher.
+  /// l'original en attendant), et « voir l'original » à droite, au bout de la
+  /// phrase. Seul ce lien prend le toucher.
   final bool toggle;
 
   @override
@@ -108,16 +108,16 @@ class _TranslatedProfileTextState extends State<TranslatedProfileText> {
         child: Opacity(opacity: _pending ? 0 : 1, child: text),
       );
       if (_shown == widget.text) return body;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
+      // Le lien à droite, sur la dernière ligne de la phrase.
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          body,
+          Expanded(child: body),
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => setState(() => _original = !_original),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(0, 3, 12, 5),
+              padding: const EdgeInsets.fromLTRB(10, 8, 0, 1),
               child: Text(
                 AppStrings.t(
                   _original ? 'msg_see_translation' : 'msg_see_original',
