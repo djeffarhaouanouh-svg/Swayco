@@ -525,7 +525,7 @@ const WRITING_STYLE = [
 ];
 
 // ── Les 20 premiers messages : faire connaissance (décidé le 2026-12-10) ────
-const DISCOVERY_MESSAGES = 20; // messages de la conversation, les deux côtés
+const DISCOVERY_MESSAGES = 20; // les 20 premiers messages DE L'IA
 
 /** La consigne de cette période. Le pays n'est un sujet que s'il diffère. */
 function discoveryPrompt(ai, target) {
@@ -622,13 +622,13 @@ async function generate(ctx, ai, target, history, mode, seed = '') {
   // découverte décide, et sa petite question est gardée.
   let discovering = false;
   if (mode === 'reply') {
-    let total = history.length;
+    let sent = history.filter((m) => m.sender === ai.id).length;
     try {
       const { count } = await sb.from('messages').select('id', { count: 'exact', head: true })
-        .eq('conversation_id', convIdFor(ai.id, target.id));
-      if (typeof count === 'number') total = Math.max(count, total);
+        .eq('conversation_id', convIdFor(ai.id, target.id)).eq('sender', ai.id);
+      if (typeof count === 'number') sent = Math.max(count, sent);
     } catch (_) { /* on garde la taille de l'historique */ }
-    discovering = total <= DISCOVERY_MESSAGES;
+    discovering = sent < DISCOVERY_MESSAGES;
   }
   const style = discovering ? '' : mode === 'nudge' ? 'question'
     : mode.startsWith('voice_') || mode === 'call_declined' ? ''
