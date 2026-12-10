@@ -68,18 +68,20 @@ class ProfileViewsData {
     return ((current - before) * 100 / before).round();
   }
 
-  /// Les visites des 7 derniers jours, jour par jour (le dernier = aujourd'hui).
+  /// Les visiteurs des 7 derniers jours, jour par jour (le dernier =
+  /// aujourd'hui), chacun UNE fois, à son dernier passage : le total des barres
+  /// est le grand chiffre « 7 jours ».
   List<int> lastWeek(DateTime now) {
     final days = [for (var i = 6; i >= 0; i--) startOf(now, i + 1)];
     final out = List<int>.filled(7, 0);
-    for (final v in visits) {
+    final seen = <String>{};
+    for (final v in [...visits]..sort((a, b) => b.at.compareTo(a.at))) {
       final day = DateTime(v.at.year, v.at.month, v.at.day);
       final i = days.indexOf(day);
-      if (i >= 0) out[i]++;
+      if (i >= 0 && seen.add(v.viewerId)) out[i]++;
     }
     return out;
   }
-
   /// Les visiteurs de la période, une fois chacun (dernier passage), le plus
   /// récent d'abord.
   List<ProfileView> visitors(int days, DateTime now) {

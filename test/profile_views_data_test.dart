@@ -39,6 +39,8 @@ void main() {
   });
 
   test('les barres : un jour chacune, aujourd’hui en dernier', () {
-    expect(data.lastWeek(now), [1, 0, 0, 0, 0, 1, 2]);
+    // a, venu hier et aujourd'hui, ne compte qu'aujourd'hui.
+    expect(data.lastWeek(now), [1, 0, 0, 0, 0, 0, 2]);
+    expect(data.lastWeek(now).reduce((x, y) => x + y), data.count(7, now));
   });
 }
