@@ -160,7 +160,11 @@ abstract final class NotifEnableFlow {
       icon: Icons.notifications_active_rounded,
       title: AppStrings.t('notif_prime_title'),
       body: AppStrings.t('notif_prime_body'),
-      confirmLabel: AppStrings.t('notif_prime_enable'),
+      // Juste après l'inscription : pas de « plus tard », on va à la fenêtre
+      // du système.
+      confirmLabel: AppStrings.t(
+          moment == 'onboarding' ? 'notif_incoming_continue' : 'notif_prime_enable'),
+      mustContinue: moment == 'onboarding',
     );
     if (!ok) {
       if (moment != null) _track(moment, 'later');
