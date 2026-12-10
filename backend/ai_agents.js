@@ -195,10 +195,12 @@ async function getProfile(sb, id) {
 // réponse, ni acceptation automatique, ni like d'accueil. Liste relue au plus
 // toutes les 30 s ; table absente ou erreur = personne n'est protégé (comme avant).
 const PROTECTED_TTL_MS = 30_000;
-// Domaines entiers protégés, sans avoir à lister chaque adresse : relais Apple
-// (testeurs et relecteurs « Se connecter avec Apple », une adresse masquée
-// différente à chaque fois) et comptes de test.
-const PROTECTED_EMAIL_DOMAINS = ['privaterelay.appleid.com', 'swayco.test', 'test.fr'];
+// Domaines entiers protégés, sans avoir à lister chaque adresse : les comptes
+// de test. Les adresses masquées d'Apple (privaterelay.appleid.com) en sont
+// SORTIES le 2026-12-10 : près d'un inscrit sur deux s'inscrit ainsi, et ne
+// recevait aucune demande d'IA. Un relecteur précis se met dans
+// ai_exempt_emails.
+const PROTECTED_EMAIL_DOMAINS = ['swayco.test', 'test.fr'];
 let protectedCache = { at: 0, ids: new Set() };
 async function protectedIds(sb) {
   if (Date.now() - protectedCache.at < PROTECTED_TTL_MS) return protectedCache.ids;
