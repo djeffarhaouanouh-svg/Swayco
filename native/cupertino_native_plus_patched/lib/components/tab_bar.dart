@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 import '../channel/params.dart';
@@ -586,6 +587,13 @@ class _CNTabBarState extends State<CNTabBar> {
       viewType: viewType,
       creationParams: creationParams,
       onPlatformViewCreated: _onCreated,
+      // SWAYCO PATCH : sans reconnaisseur déclaré, un GestureDetector ancêtre
+      // (main.dart : tap = fermer le clavier) gagne l'arène et la barre native
+      // ne reçoit jamais le toucher. Eager = la vue native prend les touches
+      // qui tombent sur elle, toujours.
+      gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{
+        Factory<OneSequenceGestureRecognizer>(EagerGestureRecognizer.new),
+      },
     );
 
     final h = widget.height ?? _intrinsicHeight ?? 50.0;
