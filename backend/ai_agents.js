@@ -83,19 +83,19 @@ const DEEPSEEK_BASE = (process.env.FIX_BASE?.trim() || 'https://api.deepseek.com
 const DEEPSEEK_MODEL = process.env.FIX_MODEL?.trim() || 'deepseek-v4-flash';
 
 // ── Textes localises (memes libelles que lib/services/app_strings.dart) ──────
-const LIKE_BODY = {
-  fr: 'vous a liké',
-  en: 'liked you',
-  es: 'te ha dado like',
-  de: 'hat dich gelikt',
-  it: 'ti ha messo mi piace',
-  pt: 'gostou de ti',
-  nl: 'vindt je leuk',
-  ar: 'أعجب بك',
-  ru: 'поставил(а) тебе лайк',
-  zh: '赞了你',
-  ja: 'さんがあなたをいいねしました',
-  ko: '님이 회원님을 좋아해요',
+const FRIEND_BODY = {
+  fr: 'vous a demandé en ami',
+  en: 'sent you a friend request',
+  es: 'quiere ser tu amigo',
+  de: 'möchte mit dir befreundet sein',
+  it: 'ti ha chiesto l’amicizia',
+  pt: 'pediu para ser teu amigo',
+  nl: 'wil vrienden worden',
+  ar: 'أرسل لك طلب صداقة',
+  ru: 'хочет дружить',
+  zh: '向你发送了好友请求',
+  ja: '友達申請が届きました',
+  ko: '친구 요청을 보냈어요',
 };
 const MATCH_TITLE = {
   fr: 'Découvre un pays !', en: 'Discover a country!', es: '¡Descubre un país!',
@@ -658,11 +658,14 @@ async function generate(ctx, ai, target, history, mode, seed = '') {
 
 async function pushLike(ctx, ai, target) {
   const lang = langOf(target);
+  const photos = Array.isArray(ai.photos) ? ai.photos : [];
   await ctx.notifyUser(target.id, {
     title: aiLabel(ai),
-    body: loc(LIKE_BODY, lang),
+    body: loc(FRIEND_BODY, lang),
     type: 'friend_request',
-    data: { requesterId: String(ai.id) },
+    // `kind: 'friend'` : la notification garde le nom et la photo.
+    data: { requesterId: String(ai.id), kind: 'friend' },
+    image: ai.discover_photo_url || ai.avatar_url || photos[0] || '',
   });
 }
 
@@ -676,7 +679,8 @@ async function pushMatch(ctx, ai, target) {
   });
 }
 
-/** Un « like » : ligne friendships en attente, ou match si l'autre avait deja like. */
+/** Une demande d'ami (action « like » de la file) : ligne friendships en attente,
+ *  ou match si l'autre avait deja demande. */
 async function doLike(ctx, ai, target) {
   const { sb } = ctx;
   if ((await protectedIds(sb)).has(target.id)) return { status: 'skipped', detail: 'protected_email' };
@@ -698,8 +702,12 @@ async function doLike(ctx, ai, target) {
     await pushMatch(ctx, ai, target).catch(() => {});
     return { status: 'done', detail: 'match' };
   }
-  const { error } = await sb.from('friendships')
-    .insert({ requester: ai.id, addressee: target.id, status: 'pending' });
+  const row = { requester: ai.id, addressee: target.id, status: 'pending' };
+  let { error } = await sb.from('friendships').insert({ ...row, kind: 'friend' });
+  // Colonne `kind` (migration 0102) absente : la demande part quand même.
+  if (error && (error.code === 'PGRST204' || error.code === '42703')) {
+    ({ error } = await sb.from('friendships').insert(row));
+  }
   if (error) throw new Error(error.message);
   await pushLike(ctx, ai, target).catch(() => {});
   return { status: 'done', detail: 'like' };
