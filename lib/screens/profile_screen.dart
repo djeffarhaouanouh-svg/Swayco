@@ -1075,7 +1075,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           ),
           _toggleCallMute,
         ),
-      if (_matched) (NativeAction(AppStrings.t('unmatch'), icon: 'heart.slash'), _unmatchPeer),
+      if (_matched) (NativeAction(AppStrings.t('unmatch'), destructive: true, icon: 'heart.slash'), _unmatchPeer),
       (NativeAction(AppStrings.t('report'), destructive: true, icon: 'flag'), _reportPeer),
       (
         NativeAction(

@@ -1086,11 +1086,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (NativeDialogs.available) {
       final i = await NativeDialogs.sheet(
         actions: [
+          NativeAction(AppStrings.t('report'), destructive: true, icon: 'flag'),
           NativeAction(AppStrings.t('block'), destructive: true, icon: 'nosign'),
-          NativeAction(AppStrings.t('report'), icon: 'flag'),
         ],
       );
-      pick = i == null ? null : const ['block', 'report'][i];
+      pick = i == null ? null : const ['report', 'block'][i];
     } else {
       pick = await showModalBottomSheet<String>(
       context: context,
@@ -2105,9 +2105,9 @@ class _FriendChatRow extends StatelessWidget {
           NativeAction(AppStrings.t(isMuted ? 'calls_unmute' : 'calls_mute'), icon: isMuted ? 'bell' : 'bell.slash'),
           () => MutedCalls.setMuted(profile.id, !isMuted),
         ),
-        if (isMatched) (NativeAction(AppStrings.t('unmatch'), icon: 'heart.slash'), onUnmatch),
+        if (isMatched) (NativeAction(AppStrings.t('unmatch'), destructive: true, icon: 'heart.slash'), onUnmatch),
+        (NativeAction(AppStrings.t('report'), destructive: true, icon: 'flag'), onReport),
         (NativeAction(AppStrings.t('block'), destructive: true, icon: 'nosign'), onBlock),
-        (NativeAction(AppStrings.t('report'), icon: 'flag'), onReport),
         (
           NativeAction(AppStrings.t('delete_conversation'), destructive: true, icon: 'trash'),
           onDeleteConversation,

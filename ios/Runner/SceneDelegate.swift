@@ -259,6 +259,10 @@ struct SwayMenuView: View {
           .padding(.vertical, 8)
       }
       ForEach(items) { item in
+        // A line between the harmless entries and the red ones.
+        if item.destructive, item.id > 0, !items[item.id - 1].destructive {
+          Divider().padding(.horizontal, 20).padding(.vertical, 6)
+        }
         Button {
           onPick(item.id)
         } label: {
