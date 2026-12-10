@@ -296,7 +296,17 @@ class _GlassNavBarState extends State<GlassNavBar>
     // Le plugin lit la luminosité du thème Cupertino, pas SC.light : on la lui
     // impose, sinon une app en sombre sur un iPhone en clair aurait des
     // icônes inactives sombres sur fond sombre.
-    return CupertinoTheme(
+    // La barre native reste composée même sous un écran posé par-dessus (globe,
+    // feuille, fenêtre) : le flou Flutter de cet écran se cassait à sa hauteur
+    // (bande grise dans le panneau du globe). Dès qu'on n'est plus au premier
+    // plan, on ne la dessine plus ; sa place et son état sont gardés.
+    final onTop = ModalRoute.of(context)?.isCurrent ?? true;
+    return Visibility(
+      visible: onTop,
+      maintainState: true,
+      maintainAnimation: true,
+      maintainSize: true,
+      child: CupertinoTheme(
       data: CupertinoThemeData(
         brightness: SC.light ? Brightness.light : Brightness.dark,
       ),
@@ -312,6 +322,7 @@ class _GlassNavBarState extends State<GlassNavBar>
         // quatre onglets restent aux mêmes endroits, le tampon de message
         // (message_stamp.dart) retombe donc toujours sur Messages.
         shrinkCentered: false,
+      ),
       ),
     );
   }
