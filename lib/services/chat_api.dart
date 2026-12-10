@@ -172,42 +172,12 @@ class ChatMessage {
   /// nom de celui qui part). Ni bulle, ni traduction, ni réponse, ni push.
   bool get isGroupLeft => body == 'group_left';
 
-  /// Une carte question du quiz (`quiz|<thème>|<n>`).
-  bool get isQuizQuestion => body.startsWith('quiz|');
-
-  /// Une ligne système du quiz : arrêté (`quiz_stop|<uid>`) ou terminé.
-  bool get isQuizSystem =>
-      body.startsWith('quiz_stop|') || body == 'quiz_done';
-
-  /// Tout ce qui vient du quiz : ni traduit, ni répondable, ni modifiable.
-  bool get isQuiz => isQuizQuestion || isQuizSystem;
-
-  /// Thème de la carte question ('' si ce n'est pas une carte).
-  String get quizTheme {
-    if (!isQuizQuestion) return '';
-    final p = body.split('|');
-    return p.length > 1 ? p[1] : '';
-  }
-
-  /// Numéro de la carte question (0 si ce n'est pas une carte).
-  int get quizIndex {
-    if (!isQuizQuestion) return 0;
-    final p = body.split('|');
-    return p.length > 2 ? int.tryParse(p[2]) ?? 0 : 0;
-  }
-
-  /// Le numéro de la QUESTION tirée dans le thème (1 à 20) : 4e champ de la
-  /// carte `quiz|<thème>|<position>|<question>`. Une ancienne carte n'en a pas :
-  /// la position fait alors office de numéro.
-  int get quizQuestionId {
-    if (!isQuizQuestion) return 0;
-    final p = body.split('|');
-    return p.length > 3 ? int.tryParse(p[3]) ?? quizIndex : quizIndex;
-  }
-
-  /// Qui a arrêté le quiz (ligne système `quiz_stop|<uid>`), sinon ''.
-  String get quizStoppedBy =>
-      body.startsWith('quiz_stop|') ? body.substring('quiz_stop|'.length) : '';
+  /// Un reste du quiz (retiré) : carte question `quiz|…`, ou ligne arrêté /
+  /// terminé. Les anciens restent en base : on ne les affiche plus.
+  bool get isQuiz =>
+      body.startsWith('quiz|') ||
+      body.startsWith('quiz_stop|') ||
+      body == 'quiz_done';
 
   /// L'inverse exact de [ChatMessage.fromMap] : de quoi garder un message sur
   /// l'appareil (voir ThreadCache) et le relire à l'identique.
@@ -1028,7 +998,7 @@ abstract final class ChatApi {
           for (final r in rows) {
             final msg =
                 ChatMessage.fromMap(Map<String, dynamic>.from(r as Map));
-            if (msg.conversationId.isEmpty) continue;
+            if (msg.conversationId.isEmpty || msg.isQuiz) continue;
             final prev = out[msg.conversationId];
             if (prev == null || msg.createdAt.isAfter(prev.createdAt)) {
               out[msg.conversationId] = msg;
@@ -1056,7 +1026,7 @@ abstract final class ChatApi {
     final out = <String, ChatMessage>{};
     for (final r in rows as List) {
       final msg = ChatMessage.fromMap(Map<String, dynamic>.from(r as Map));
-      if (msg.conversationId.isEmpty) continue;
+      if (msg.conversationId.isEmpty || msg.isQuiz) continue;
       out.putIfAbsent(msg.conversationId, () => msg);
     }
     return (latest: out, complete: (rows as List).length < limit);

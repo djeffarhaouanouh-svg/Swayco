@@ -232,6 +232,7 @@ abstract final class GroupApi {
       final out = <String, ChatMessage>{};
       for (final r in rows as List) {
         final msg = ChatMessage.fromMap(Map<String, dynamic>.from(r as Map));
+        if (msg.isQuiz) continue;
         out.putIfAbsent(msg.conversationId, () => msg);
       }
       return out;

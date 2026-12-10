@@ -7,7 +7,6 @@ import '../services/auth_service.dart';
 import '../services/profile_api.dart';
 import '../theme/swayco_theme.dart';
 import 'chat_list_extras.dart';
-import 'chat_quiz.dart';
 import 'chat_video.dart';
 import 'guide_call_example.dart';
 import 'profile_avatar.dart' show profileFlagIso;
@@ -84,16 +83,6 @@ final List<OfficialGuideStep> officialGuide = [
     // La VRAIE vidéo du globe (6 s) : sa première image, un bouton lecture.
     example: (_) => const _ExampleFrame(
       child: VideoPreviewTile(url: kGuideGlobeDemoUrl),
-    ),
-  ),
-  OfficialGuideStep(
-    titleKey: 'official_guide_t4',
-    icon: '🎯',
-    bodyKey: 'official_guide_b4',
-    example: (_) => const QuizQuestionCard(
-      theme: 'travel',
-      index: 1,
-      active: true,
     ),
   ),
   OfficialGuideStep(

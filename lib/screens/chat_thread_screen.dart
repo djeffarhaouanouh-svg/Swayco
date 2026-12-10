@@ -51,9 +51,7 @@ import '../theme/swayco_theme.dart';
 import '../swayco/realtime_translation_port.dart';
 import '../widgets/chat_reply_widgets.dart';
 import '../widgets/chat_video.dart';
-import '../widgets/chat_quiz.dart';
 import '../widgets/group_avatar.dart';
-import '../services/quiz_api.dart';
 import '../services/group_api.dart';
 import '../services/locations.dart' show countryFlagFor;
 import 'group_screens.dart' show GroupInfoScreen, showAddMembersSheet;
@@ -198,7 +196,7 @@ class ChatThreadScreen extends StatefulWidget {
 
   /// Non nul = la conversation d'un GROUPE : la même page qu'un chat (GIF,
   /// photos, vocaux, réponses, réactions, traduction), sans appel, sans ville
-  /// ni quiz, avec le nom de l'auteur au-dessus de chaque bulle reçue.
+  /// avec le nom de l'auteur au-dessus de chaque bulle reçue.
   final ChatGroup? group;
 
   final String conversationId;
@@ -216,7 +214,7 @@ class ChatThreadScreen extends StatefulWidget {
 }
 
 /// Ce que la personne veut joindre à son message (la feuille « photo / vidéo »).
-enum _MediaChoice { photoCamera, photoGallery, videoCamera, gif }
+enum _MediaChoice { photoCamera, photoGallery, videoCamera }
 
 class _ChatThreadScreenState extends State<ChatThreadScreen>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
@@ -235,11 +233,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   );
 
   StreamSubscription<List<ChatMessage>>? _sub;
-  StreamSubscription<QuizState?>? _quizSub;
 
-  /// Le quiz de la conversation (null = jamais lancé ici).
-  QuizState? _quiz;
-  bool _quizBusy = false;
   StreamSubscription<List<MessageReaction>>? _reactionSub;
   Timer? _pollTimer;
   Timer? _catchUpTimer;
@@ -1372,7 +1366,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
   }
 
   /// Tout ce qui vit pendant que le fil est ouvert : les messages (lecture
-  /// directe + flux temps réel + filets de secours), les réactions, le quiz,
+  /// directe + flux temps réel + filets de secours), les réactions,
   /// le cadenas, le « Lu », la présence. Ne dépend que de l'identifiant de la
   /// conversation et du mien : lancé dès l'ouverture, en même temps que la
   /// lecture des profils, et non plus après elle.
@@ -1391,24 +1385,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       setState(() => _reactionsByMessage = reactionsByMessage(rows));
     }));
 
-    // Le quiz de ce fil : état lu une fois, puis suivi en direct (l'autre peut
-    // l'avancer ou l'arrêter).
-    // (Pas de quiz dans un groupe.)
-    if (!_isGroup) {
-      unawaited(QuizApi.fetch(widget.conversationId).then((q) {
-        if (mounted && q != null) setState(() => _quiz = q);
-      }));
-      try {
-        _quizSub = QuizApi.watch(widget.conversationId).listen(
-          (q) {
-            if (mounted && q != null) setState(() => _quiz = q);
-          },
-          onError: (Object e) => debugPrint('quiz stream error: $e'),
-        );
-      } catch (e) {
-        debugPrint('quiz watch failed: $e');
-      }
-    }
 
 
     _sub = ChatApi.subscribeMessages(widget.conversationId).listen(
@@ -1688,7 +1664,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     _scrollCtrl.removeListener(_MessageBubble.dismissActivePicker);
     _MessageBubble.dismissActivePicker();
     _sub?.cancel();
-    _quizSub?.cancel();
     _reactionSub?.cancel();
     _peerReadSub?.cancel();
     _typing?.dispose();
@@ -1950,14 +1925,12 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         _MediaChoice.photoCamera,
         _MediaChoice.photoGallery,
         _MediaChoice.videoCamera,
-        _MediaChoice.gif,
       ];
       return NativeDialogs.sheet(
         actions: [
           NativeAction(AppStrings.t('chat_photo_take')),
           NativeAction(AppStrings.t('chat_photo_gallery')),
           NativeAction(AppStrings.t('chat_video_take')),
-          const NativeAction('GIF'),
         ],
       ).then((i) => i == null ? null : choices[i]);
     }
@@ -1990,9 +1963,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                   AppStrings.t('chat_photo_gallery'), _MediaChoice.photoGallery),
               row(Icons.videocam_rounded, AppStrings.t('chat_video_take'),
                   _MediaChoice.videoCamera),
-              // Les GIF se choisissent ici, avec le « + » (plus de pastille
-              // GIF à côté du champ).
-              row(Icons.gif_box_rounded, 'GIF', _MediaChoice.gif),
             ],
           ),
         ),
@@ -2011,10 +1981,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     if (choice == null || !mounted) return;
     if (choice == _MediaChoice.videoCamera) {
       await _filmAndSendVideo();
-      return;
-    }
-    if (choice == _MediaChoice.gif) {
-      await _sendGif();
       return;
     }
     final source = choice == _MediaChoice.photoCamera
@@ -2248,150 +2214,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     }
   }
 
-  // ── Quiz ─────────────────────────────────────────────────────────────────
-
-  bool get _quizActive => _quiz?.active ?? false;
-
-  /// La carte de la question en cours : la dernière carte du fil, tant que le
-  /// quiz est actif. Null sinon.
-  ChatMessage? get _activeQuizCard {
-    final q = _quiz;
-    if (q == null || !q.active) return null;
-    for (final m in _messages.reversed) {
-      if (m.isQuizQuestion && m.quizTheme == q.theme && m.quizIndex == q.index) {
-        return m;
-      }
-    }
-    return null;
-  }
-
-  /// Le bouton quiz : choisir un thème, puis la première question part.
-  Future<void> _openQuiz() async {
-    if (_sending || _quizBusy || _quizActive) return;
-    final theme = await showQuizThemeSheet(context, _peerFirstName);
-    if (theme == null || !mounted) return;
-    await _startQuiz(theme);
-  }
-
-  Future<void> _startQuiz(String theme) async {
-    if (_quizBusy) return;
-    setState(() => _quizBusy = true);
-    try {
-      final q = await QuizApi.start(
-        conversationId: widget.conversationId,
-        theme: theme == 'surprise' ? '' : theme,
-        peerId: widget.peerDeviceId,
-        myName: _myName,
-      );
-      Analytics.track('quiz_started', props: {
-        'theme': theme,
-        'source': 'chat',
-      });
-      if (mounted && q != null) setState(() => _quiz = q);
-      HapticFeedback.lightImpact();
-      await _syncMessages();
-    } catch (e) {
-      debugPrint('quiz start failed: $e');
-      if (mounted) setState(() => _error = AppStrings.t('chat_send_failed'));
-    } finally {
-      if (mounted) setState(() => _quizBusy = false);
-    }
-  }
-
-  /// « Question suivante » : le SERVEUR choisit la question (ou clôt le quiz).
-  Future<void> _quizNext() async {
-    final q = _quiz;
-    if (q == null || !q.active || _quizBusy) return;
-    setState(() => _quizBusy = true);
-    try {
-      final next = await QuizApi.next(
-        conversationId: widget.conversationId,
-        from: q.index,
-        peerId: widget.peerDeviceId,
-        myName: _myName,
-      );
-      Analytics.track('quiz_next', props: {'theme': q.theme, 'from': q.index});
-      if (mounted && next != null) setState(() => _quiz = next);
-      HapticFeedback.lightImpact();
-      await _syncMessages();
-    } catch (e) {
-      debugPrint('quiz next failed: $e');
-      if (mounted) setState(() => _error = AppStrings.t('chat_send_failed'));
-    } finally {
-      if (mounted) setState(() => _quizBusy = false);
-    }
-  }
-
-  /// Le « ⋯ » du bandeau : arrêter (avec confirmation) ou changer de thème.
-  Future<void> _quizMenu() async {
-    final choice = await showQuizMenu(context);
-    if (choice == null || !mounted) return;
-    if (choice == 'stop') {
-      final stop = await showQuizStopDialog(context);
-      if (!stop || !mounted) return;
-      try {
-        final s = await QuizApi.stop(
-          conversationId: widget.conversationId,
-          peerId: widget.peerDeviceId,
-          myName: _myName,
-        );
-        Analytics.track('quiz_stopped', props: {'theme': _quiz?.theme ?? ''});
-        if (mounted && s != null) setState(() => _quiz = s);
-        await _syncMessages();
-      } catch (e) {
-        debugPrint('quiz stop failed: $e');
-      }
-    } else if (choice == 'change') {
-      final theme = await showQuizThemeSheet(context, _peerFirstName);
-      if (theme == null || !mounted) return;
-      await _startQuiz(theme);
-    }
-  }
-
-  /// Ce qui se pose sous le dernier message pendant un quiz : la pastille
-  /// d'attente, ou le bouton « Question suivante » quand les deux ont répondu.
-  Widget? _quizTail() {
-    final q = _quiz;
-    final card = _activeQuizCard;
-    if (q == null || card == null) return null;
-    var mine = false;
-    var peer = false;
-    for (final m in _messages) {
-      if (!m.createdAt.isAfter(card.createdAt)) continue;
-      if (m.isQuiz || m.isDeleted) continue;
-      if (m.senderId == _myId) {
-        mine = true;
-      } else {
-        peer = true;
-      }
-    }
-    if (mine && peer) {
-      return QuizNextButton(
-        key: ValueKey('quiz-next-${q.index}'),
-        label: AppStrings.t(q.isLast ? 'quiz_finish' : 'quiz_next'),
-        busy: _quizBusy,
-        onTap: _quizNext,
-      );
-    }
-    if (mine) {
-      return QuizWaitingPill(
-        key: ValueKey('quiz-wait-${q.index}'),
-        text: AppStrings.t('quiz_waiting', args: {'name': _peerFirstName}),
-      );
-    }
-    if (!peer) {
-      return QuizWaitingPill(
-        key: ValueKey('quiz-nobody-${q.index}'),
-        text: AppStrings.t('quiz_nobody'),
-      );
-    }
-    // L'autre a répondu, pas moi : c'est à moi (il voit « En attente de … »).
-    return QuizWaitingPill(
-      key: ValueKey('quiz-turn-${q.index}'),
-      text: AppStrings.t('quiz_your_turn'),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => _buildThread(context);
 
@@ -2418,7 +2240,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     final headerH = safeTop +
         _ThreadHeader.height +
         pillH +
-        (_quizActive ? QuizBanner.height : 0) +
         (_error != null ? 40 : 0);
     return Scaffold(
       backgroundColor: _kThreadBg,
@@ -2529,10 +2350,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                           onToggleBlock: _toggleBlockPeer,
                           onReport: _reportPeer,
                         ),
-                        // Quiz en cours : « Quiz Voyage · Question 2 sur 5 » et
-                        // son ⋯ (arrêter / changer de thème).
-                        if (_quizActive)
-                          QuizBanner(state: _quiz!, onMenu: _quizMenu),
                         // Le réglage de traduction : sous l'en-tête, plus dans
                         // la barre d'écriture (maquette 8c).
                         if (showPill)
@@ -2612,10 +2429,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                             onClearPhoto: () =>
                                 setState(() => _pendingPhoto = null),
                             onSendGif: _sendGif,
-                            onQuiz: _isGroup ? null : _openQuiz,
                             hintOverride:
                                 _isGroup ? AppStrings.t('group_write_hint') : '',
-                            quizActive: _quizActive || _quizBusy,
                             onSendVoice: _sendVoice,
                             autoTranslate: _autoTranslate,
                             onTypingChanged: (t) {
@@ -2849,6 +2664,8 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     // Ce que le serveur a dit, puis mes messages partis mais pas encore
     // confirmés (toujours les derniers : ils viennent d'être écrits).
     for (final m in [..._messages, ..._outbox]) {
+      // Les anciennes cartes du quiz (retiré) : on ne les montre plus.
+      if (m.isQuiz) continue;
       final day = DateTime(m.createdAt.year, m.createdAt.month, m.createdAt.day);
       if (lastDay == null || day != lastDay) {
         items.add(_ThreadListItem.day(day));
@@ -2903,11 +2720,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       }
     }
 
-    // Le quiz en cours : la carte active (contour qui tourne) et ce qui se pose
-    // sous le dernier message.
-    final activeQuizCardId = _activeQuizCard?.id;
-    final quizTail = _quizTail();
-
     // Local TTS is local — no cloud cost, available to all tiers.
     //
     // reverse: true — the list's resting position (scroll offset 0) IS the
@@ -2932,14 +2744,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
             (_peerTyping ? 50 : 0) +
             MediaQuery.paddingOf(context).bottom,
       ),
-      itemCount: items.length + (quizTail != null ? 1 : 0),
+      itemCount: items.length,
       itemBuilder: (ctx, index) {
-        var i = index;
-        // Sous le dernier message : la pastille d'attente / « Question suivante ».
-        if (quizTail != null) {
-          if (i == 0) return quizTail;
-          i -= 1;
-        }
+        final i = index;
         final item = items[items.length - 1 - i];
         if (item.system != null) {
           return _GroupSystemLine(text: item.system!, left: item.left);
@@ -2954,34 +2761,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _maybeFetchTranslation(m);
           });
-        }
-        // Le quiz : une carte question, ou une ligne « arrêté / terminé ».
-        if (m.isQuizQuestion) {
-          return QuizQuestionCard(
-            key: ValueKey('quiz-card-${m.id}'),
-            theme: m.quizTheme,
-            index: m.quizIndex,
-            questionId: m.quizQuestionId,
-            active: m.id == activeQuizCardId,
-          );
-        }
-        if (m.isQuizSystem) {
-          if (m.body == 'quiz_done') {
-            return QuizSystemLine(
-              key: ValueKey('quiz-sys-${m.id}'),
-              text: AppStrings.t('quiz_done'),
-              icon: Icons.flag_rounded,
-            );
-          }
-          return QuizSystemLine(
-            key: ValueKey('quiz-sys-${m.id}'),
-            text: m.quizStoppedBy == _myId
-                ? AppStrings.t('quiz_stopped_me')
-                : AppStrings.t(
-                    'quiz_stopped_peer',
-                    args: {'name': _peerFirstName},
-                  ),
-          );
         }
         final display = _displayBodyFor(m);
         // Une carte spéciale reçue a ses propres boutons : on n'y répond pas.
@@ -5182,8 +4961,6 @@ class _Composer extends StatefulWidget {
     required this.onSendVoice,
     required this.autoTranslate,
     required this.myLang,
-    this.onQuiz,
-    this.quizActive = false,
     this.hintOverride = '',
     this.onTypingChanged,
     this.peerLang = '',
@@ -5241,10 +5018,6 @@ class _Composer extends StatefulWidget {
   /// Ouvre le catalogue Giphy et envoie le GIF choisi.
   final Future<void> Function() onSendGif;
 
-  /// Le bouton quiz, à côté du champ : choisir un thème. Grisé tant qu'un quiz
-  /// est en cours (il redevient actif à l'arrêt ou à la fin).
-  final Future<void> Function()? onQuiz;
-  final bool quizActive;
 
   /// Texte d'aide imposé (groupe : « Écris au groupe »).
   final String hintOverride;
@@ -5874,57 +5647,74 @@ class _ComposerState extends State<_Composer>
                         ),
                       ),
                     ),
-                    // À droite, DANS le champ : le « + » (rond gris : photo,
-                    // galerie, vidéo ou GIF) puis le quiz (rond jaune). Masqués
-                    // pendant une modification : un texte ne se remplace pas.
+                    // La pastille GIF (1b) : dans le champ, avant la photo,
+                    // seulement tant que le champ est vide.
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      child: _micMode
+                          ? GestureDetector(
+                              key: const ValueKey('gifChip'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: widget.sending ? null : widget.onSendGif,
+                              child: Padding(
+                                // Centré sur l'icône photo voisine (39 de haut).
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 5,
+                                  ),
+                                  // MODE CLAIR seulement : les couleurs de l'ancien
+                                  // rond GIF (jaune plein, texte bleu foncé) — un
+                                  // contour jaune ne se voyait pas sur blanc. Le
+                                  // mode sombre garde le contour jaune de la
+                                  // maquette.
+                                  decoration: BoxDecoration(
+                                    color: SC.light ? SC.accent : null,
+                                    borderRadius: BorderRadius.circular(99),
+                                    border: SC.light
+                                        ? null
+                                        : Border.all(
+                                            color: SC.accent
+                                                .withValues(alpha: 0.6),
+                                            width: 1.2,
+                                          ),
+                                  ),
+                                  child: Text(
+                                    'GIF',
+                                    style: popupDisplay(
+                                      fontSize: 11,
+                                      letterSpacing: 0.2,
+                                      color:
+                                          SC.light ? SC.onAccent : SC.accent,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            )
+                          : const SizedBox.shrink(key: ValueKey('noGif')),
+                    ),
+                    // La photo, à droite DANS le champ — la place de l'emoji
+                    // de la maquette 1b (le chat n'a pas de sélecteur
+                    // d'emoji ; il a l'envoi de photo). Masquée pendant une
+                    // modification : un texte ne se remplace pas par une image.
                     if (widget.editing == null)
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: widget.sending ? null : widget.onSendImage,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 6, bottom: 5),
-                          child: Container(
-                            width: 40,
-                            height: 40,
-                            decoration: BoxDecoration(
-                              color: SC.fg.withValues(alpha: 0.14),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.add_rounded,
-                              size: 24,
-                              color: SC.textPrimary,
-                            ),
-                          ),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: widget.sending ? null : widget.onSendImage,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 8,
+                        ),
+                        child: Icon(
+                          Icons.add_photo_alternate_outlined,
+                          size: 23,
+                          color: SC.fg.withValues(alpha: 0.75),
                         ),
                       ),
-                    if (widget.editing == null && widget.onQuiz != null)
-                      GestureDetector(
-                        key: const ValueKey('quizButton'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: widget.sending || widget.quizActive
-                            ? null
-                            : widget.onQuiz,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 6, bottom: 5),
-                          child: Opacity(
-                            opacity: widget.quizActive ? 0.4 : 1,
-                            child: Container(
-                              width: 40,
-                              height: 40,
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFF4FF1F),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.quiz_rounded,
-                                size: 22,
-                                color: Color(0xFF04123A),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),                  ],
+                    ),
+                  ],
                 ),
                   ],
                 ),

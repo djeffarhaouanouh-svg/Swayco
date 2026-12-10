@@ -2280,7 +2280,7 @@ class _FriendChatRow extends StatelessWidget {
       } else {
         subtitleParts.add(TextSpan(
           text: lastMessage!.isQuiz
-              ? AppStrings.t('quiz_preview')
+              ? ''
               : lastMessage!.isVideo
               ? AppStrings.t('push_video')
               : isGifUrl(lastMessage!.imageUrl)
