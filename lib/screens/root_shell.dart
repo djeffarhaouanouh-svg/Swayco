@@ -889,11 +889,20 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     // round-trip from a swipe (onPageChanged → NavTab.select → here) doesn't
     // re-animate to the page we're already on.
     if (_pageController.hasClients && _pageController.page?.round() != i) {
-      _pageController.animateToPage(
-        i,
-        duration: const Duration(milliseconds: 190),
-        curve: Curves.easeOutCubic,
-      );
+      final from = _pageController.page ?? i.toDouble();
+      // Onglets non voisins : on SAUTE. Une animation traverserait les pages
+      // intermédiaires, et `onPageChanged` les sélectionnait : aller de
+      // Discover au Profil « ouvrait » Demandes et effaçait la pastille des
+      // likes sans qu'on les ait vus.
+      if ((from - i).abs() > 1) {
+        _pageController.jumpToPage(i);
+      } else {
+        _pageController.animateToPage(
+          i,
+          duration: const Duration(milliseconds: 190),
+          curve: Curves.easeOutCubic,
+        );
+      }
     }
     if (i == NavTab.profile) _maybeShowProfileTip();
   }
