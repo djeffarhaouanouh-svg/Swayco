@@ -572,7 +572,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         NavChrome.show();
       }
     }
-    NavChrome.showAfter(const Duration(seconds: 7));
+    NavChrome.showAfter(const Duration(seconds: 5));
   }
 
   /// Où le doigt s'est posé, pour reconnaître un simple toucher.

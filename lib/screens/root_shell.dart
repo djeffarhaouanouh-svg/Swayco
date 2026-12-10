@@ -106,23 +106,6 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
 
   Timer? _notifAskTimer;
 
-  /// Sur Discover, la barre n'apparaît qu'au bout de 5 secondes : la page est
-  /// d'abord seule à l'écran. Un notifier (pas un setState) pour ne
-  /// reconstruire que la barre.
-  final ValueNotifier<bool> _navWaiting = ValueNotifier(false);
-  Timer? _navWaitTimer;
-
-  void _holdNavOnDiscover() {
-    _navWaitTimer?.cancel();
-    final discover = NavTab.index.value == NavTab.discover;
-    _navWaiting.value = discover;
-    if (discover) {
-      _navWaitTimer = Timer(const Duration(seconds: 5), () {
-        _navWaiting.value = false;
-      });
-    }
-  }
-
   /// Quelqu'un a écrit ou demandé en ami : un moment plus tard (le temps de
   /// voir qui), on propose les notifications, une seule fois.
   void _maybeAskNotifs() {
@@ -255,7 +238,6 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
-    _holdNavOnDiscover();
     // Au retour dans l'app, on relit mes amis (voir didChangeAppLifecycleState).
     WidgetsBinding.instance.addObserver(this);
     _subscribeIncomingCalls();
@@ -890,8 +872,6 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
     }
     _callKitCancelSubs.clear();
     _callPollTimer?.cancel();
-    _navWaitTimer?.cancel();
-    _navWaiting.dispose();
     _pageController.dispose();
     NotificationRouter.pending.removeListener(_onNotificationIntent);
     ChatUnread.stamp.removeListener(_maybeShowStamp);
@@ -927,7 +907,6 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   void _onNavTabChanged() {
     // Changer d'onglet remet la barre, rangée par le défilement ou non.
     NavChrome.show();
-    _holdNavOnDiscover();
     final i = NavTab.index.value;
     ScreenTime.setTab(_tabName(i));
     // Keep the swipeable pager in sync with programmatic tab changes
@@ -1077,11 +1056,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
                         valueListenable: ReceivedActivityUnread.count,
                         builder: (context, activity, _) => ValueListenableBuilder<bool>(
                           valueListenable: NavChrome.hidden,
-                          builder: (context, chromeHidden, child) => ValueListenableBuilder<bool>(
-                          valueListenable: _navWaiting,
-                          child: child,
-                          builder: (context, waiting, child) {
-                            final hidden = chromeHidden || waiting;
+                          builder: (context, hidden, child) {
                             // Rangée par le défilement / le glisser d'une
                             // carte : un peu plus lent que le panneau
                             // d'infos. « Réduire les animations » :
@@ -1125,7 +1100,7 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
                                 ),
                               ),
                             );
-                          }),
+                          },
                           // Rebuild on every pager tick so the highlight pill
                           // glides with the swipe instead of snapping at the
                           // end.
