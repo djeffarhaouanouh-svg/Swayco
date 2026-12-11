@@ -904,12 +904,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       130.0,
       GlassNavBar.totalReservedHeight + safeBottom + 24,
     );
-    // Le bas des boutons de la carte : 3 points au-dessus de la barre. Celle
-    // d'iOS 26 monte une dizaine de points plus haut que sa place.
+    // Le bas des boutons de la carte, juste au-dessus de la barre : le petit
+    // jour qu'on voit sur le web est la référence. La barre d'iOS 26 monte une
+    // dizaine de points plus haut que sa place, et il en faut 9 de jour.
     final buttonsBottom = safeBottom +
         GlassNavBar.totalReservedHeight +
-        (useNativeGlass ? 10 : 0) +
-        3;
+        (useNativeGlass ? 10 + 9 : 3);
     final Widget body;
     if (_feedLoading) {
       body = Center(
