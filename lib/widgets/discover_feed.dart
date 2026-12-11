@@ -14,7 +14,6 @@ import 'package:flutter/services.dart';
 import '../services/ad_service.dart';
 import '../services/app_strings.dart';
 import '../services/cached_image.dart';
-import '../services/persona_categories.dart';
 import '../services/profile_api.dart';
 import '../services/profile_text_i18n.dart';
 import '../theme/swayco_theme.dart';
@@ -1070,12 +1069,6 @@ class _CardInfo extends StatelessWidget {
     final name = p.displayName.trim().isEmpty ? '—' : p.displayName.trim();
     final title = p.age != null ? '$name, ${p.age}' : name;
     final country = p.country.trim();
-    final persona = personaCategoryByLabel(p.personaCategory);
-    final labels = <String>[
-      if (persona != null)
-        '${persona.emoji} ${personaCategoryLabel(p.personaCategory)}',
-      for (final tag in p.interests) interestPillText(tag),
-    ];
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1167,94 +1160,12 @@ class _CardInfo extends StatelessWidget {
             ),
           ),
         ],
-        // Une présentation vocale remplace les pastilles d'intérêts.
+        // La présentation vocale, quand il y en a une.
         if (chips && p.hasVoiceIntro) ...[
           const SizedBox(height: 1),
           DiscoverVoiceMini(profile: p),
-        ] else if (chips && labels.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          IgnorePointer(child: _ChipRow(labels: labels)),
         ],
       ],
-    );
-  }
-}
-
-/// Une seule ligne de puces : celle qui ne tient pas en entier n'est pas
-/// affichée.
-class _ChipRow extends StatelessWidget {
-  const _ChipRow({required this.labels});
-
-  final List<String> labels;
-
-  static const double _gap = 6;
-  static const double _padding = 11;
-
-  @override
-  Widget build(BuildContext context) {
-    const style = TextStyle(
-      color: Colors.white,
-      fontSize: 13,
-      fontWeight: FontWeight.w700,
-      height: 1.2,
-    );
-    return LayoutBuilder(
-      builder: (context, box) {
-        final scaler = MediaQuery.textScalerOf(context);
-        final shown = <String>[];
-        var used = 0.0;
-        for (final label in labels) {
-          final painter = TextPainter(
-            text: TextSpan(
-              text: label,
-              style: DefaultTextStyle.of(context).style.merge(style),
-            ),
-            textDirection: TextDirection.ltr,
-            textScaler: scaler,
-            maxLines: 1,
-          )..layout();
-          // + 2 : le liseré, + 1 : les arrondis de mesure.
-          final width = painter.width + 2 * _padding + 3;
-          painter.dispose();
-          final next = used == 0 ? width : used + _gap + width;
-          if (next > box.maxWidth) continue;
-          used = next;
-          shown.add(label);
-        }
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final (i, label) in shown.indexed) ...[
-              if (i > 0) const SizedBox(width: _gap),
-              // En verre, comme le cadre : fond flouté et liseré lumineux.
-              // Toujours blanc, la pastille est posée sur la photo.
-              ClipRRect(
-                borderRadius: BorderRadius.circular(99),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                  child: SizedBox(
-                    height: 28,
-                    child: GlassFrame(
-                      radius: 99,
-                      padding: 1,
-                      light: false,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: _padding,
-                        ),
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text(label, maxLines: 1, style: style),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        );
-      },
     );
   }
 }
