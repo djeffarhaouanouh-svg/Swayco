@@ -904,6 +904,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       130.0,
       GlassNavBar.totalReservedHeight + safeBottom + 24,
     );
+    // Le bas des boutons de la carte : 3 points au-dessus de la barre. Celle
+    // d'iOS 26 monte une dizaine de points plus haut que sa place.
+    final buttonsBottom = safeBottom +
+        GlassNavBar.totalReservedHeight +
+        (useNativeGlass ? 10 : 0) +
+        3;
     final Widget body;
     if (_feedLoading) {
       body = Center(
@@ -938,18 +944,15 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           child: _DiscoverDone(onRestart: _backToTop),
         ),
         bottomSpace: bottomSpace,
-        // La barre native d'iOS 26 monte plus haut que sa place : le bouton
-        // « Message » la touchait. Quelques points d'air.
-        lift: useNativeGlass ? 3 : 0,
-        // La carte occupe toute la place entre les pays et la barre du bas
-        // (14 de marge de chaque côté, 27 = la moitié des boutons Message /
-        // ami / cœur qui dépassent sous la carte), pour que le bas de la
-        // carte précédente ne reste plus visible dessous à chaque arrêt.
-        maxCardHeight: (MediaQuery.sizeOf(context).height -
-                (rowTop + _CountryRow.height) -
-                (bottomSpace - 24)) -
-            2 * 14 -
-            27,
+        buttonsBottom: buttonsBottom,
+        // La carte descend jusqu'à ce que ses boutons soient juste au-dessus de
+        // la barre : 14 de marge en haut, 27 = la moitié des boutons qui
+        // dépassent sous la carte.
+        maxCardHeight: MediaQuery.sizeOf(context).height -
+            (rowTop + _CountryRow.height) -
+            14 -
+            27 -
+            buttonsBottom,
       );
     }
 
