@@ -1226,17 +1226,29 @@ class _ChipRow extends StatelessWidget {
           children: [
             for (final (i, label) in shown.indexed) ...[
               if (i > 0) const SizedBox(width: _gap),
-              Container(
-                height: 28,
-                padding: const EdgeInsets.symmetric(horizontal: _padding),
-                decoration: BoxDecoration(
-                  color: const Color(0x24FFFFFF),
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(color: const Color(0x38FFFFFF)),
-                ),
-                child: Center(
-                  widthFactor: 1,
-                  child: Text(label, maxLines: 1, style: style),
+              // En verre, comme le cadre : fond flouté et liseré lumineux.
+              // Toujours blanc, la pastille est posée sur la photo.
+              ClipRRect(
+                borderRadius: BorderRadius.circular(99),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                  child: SizedBox(
+                    height: 28,
+                    child: GlassFrame(
+                      radius: 99,
+                      padding: 1,
+                      light: false,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: _padding,
+                        ),
+                        child: Center(
+                          widthFactor: 1,
+                          child: Text(label, maxLines: 1, style: style),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
