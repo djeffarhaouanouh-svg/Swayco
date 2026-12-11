@@ -3437,7 +3437,7 @@ if (supabase()) {
 require('./engagement').start({ supabase, notifyUser });
 
 // L'hôtesse d'accueil : une minute après l'inscription, chaque nouvel utilisateur
-// devient ami avec Iasmim (backend/hostess.js ; HOSTESS_ENABLED=0 pour couper).
+// devient ami avec l'hôtesse (backend/hostess.js ; HOSTESS_ENABLED=0 pour couper).
 require('./hostess').start({ supabase, notifyUser });
 
 // Comptes IA (profiles.is_ai) : file d'actions, repondeur (2 reponses/jour par

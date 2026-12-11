@@ -1,27 +1,28 @@
 'use strict';
 
 // L'hôtesse d'accueil : une minute après la fin de l'inscription, chaque nouvel
-// utilisateur devient AMI avec le compte de l'hôtesse (Iasmim), qui l'accueille.
+// utilisateur devient AMI avec le compte de l'hôtesse (Alanna, un compte IA),
+// qui l'accueille. Iasmim tenait ce poste jusqu'au 2026-12-11.
 // La conversation existe alors dans sa liste dès le départ au lieu d'un onglet
 // Messages vide — ce qui faisait fuir les nouvelles inscrites en 5 minutes.
 //
 // Variables d'environnement :
 //   HOSTESS_ENABLED   « 0 » coupe tout (défaut : actif)
-//   HOSTESS_USER_ID   l'id du compte hôtesse (défaut : Iasmim)
+//   HOSTESS_USER_ID   l'id du compte hôtesse (défaut : Alanna)
 //   HOSTESS_DELAY_MS  attente après la création du profil (défaut : 60 000)
 //   HOSTESS_VOICE     « 0 » : plus de vocal d'accueil (défaut : envoyé)
 //   HOSTESS_VOICE_URL un autre fichier audio d'accueil
 //
-// Juste après l'ajout, l'hôtesse envoie son VOCAL d'accueil (« Oiê, bem-vindo ! »,
-// enregistré par elle), traduit comme n'importe quel vocal du chat.
+// Juste après l'ajout, l'hôtesse envoie le VOCAL d'accueil (« Oiê, bem-vindo ! »,
+// enregistré par Iasmim), traduit comme n'importe quel vocal du chat.
 
-const IASMIM_ID = '2b5383a3-9afa-4369-add9-87fe3f6298e6';
-const HOSTESS_ID = (process.env.HOSTESS_USER_ID || IASMIM_ID).trim();
-// La voix est celle d'Iasmim : elle ne part jamais au nom d'une autre hôtesse,
+const ALANNA_ID = '474e1e0b-b3eb-4cd2-a75a-dbbe3e3f7e80';
+const HOSTESS_ID = (process.env.HOSTESS_USER_ID || ALANNA_ID).trim();
+// Le vocal va avec l'hôtesse par défaut : il ne part pas au nom d'une autre,
 // sauf si un fichier est donné exprès.
 const VOICE = {
   url: (process.env.HOSTESS_VOICE_URL ||
-    (HOSTESS_ID === IASMIM_ID && process.env.SUPABASE_URL
+    (HOSTESS_ID === ALANNA_ID && process.env.SUPABASE_URL
       ? `${process.env.SUPABASE_URL.replace(/\/+$/, '')}/storage/v1/object/public/avatars/hostess/welcome_pt.m4a`
       : '')).trim(),
   durationMs: 3117,
@@ -62,7 +63,7 @@ async function sendWelcomeVoice(sb, notifyUser, profile) {
     .select('display_name')
     .eq('id', HOSTESS_ID)
     .maybeSingle();
-  const name = String((host && host.display_name) || 'Iasmim').trim();
+  const name = String((host && host.display_name) || 'Alanna').trim();
   const { error } = await sb.from('messages').insert({
     conversation_id: conversationId,
     sender: HOSTESS_ID,
