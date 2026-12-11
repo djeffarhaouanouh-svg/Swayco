@@ -69,6 +69,7 @@ class DiscoverFeed extends StatefulWidget {
     required this.nextAdGap,
     required this.footer,
     required this.bottomSpace,
+    this.lift = 0,
     required this.maxCardHeight,
   });
 
@@ -107,6 +108,10 @@ class DiscoverFeed extends StatefulWidget {
 
   /// Marge sous la liste (la barre du bas).
   final double bottomSpace;
+
+  /// De combien remonter les boutons Message / ami / cœur au-dessus de la barre
+  /// du bas : la carte raccourcit d'autant, la suivante ne bouge pas.
+  final double lift;
 
   /// La plus grande hauteur qu'une carte peut prendre sur cet écran.
   final double maxCardHeight;
@@ -285,17 +290,18 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
         // La carte occupe toute la zone disponible (plus de plafond à la
         // hauteur naturelle 4:5) pour que le bas de la carte précédente ne
         // reste plus visible dessous à chaque arrêt ; la photo se recadre.
-        final height = math.max(_kMinCardHeight, widget.maxCardHeight);
+        final height =
+            math.max(_kMinCardHeight, widget.maxCardHeight - widget.lift);
         // La carte, puis la moitié des boutons qui dépasse dessous.
         final block = height + _kOverhang;
-        final extent = block + _kGap;
+        final extent = block + _kGap + widget.lift;
         final writing = _writing;
         _snap
           ..count = items.length
           ..extent = extent
           ..cardHeight = block
           ..topPad = _kTopPad
-          ..bottomInset = math.max(0, widget.bottomSpace - 24);
+          ..bottomInset = math.max(0, widget.bottomSpace - 24 + widget.lift);
         return Stack(
           key: _viewportKey,
           children: [

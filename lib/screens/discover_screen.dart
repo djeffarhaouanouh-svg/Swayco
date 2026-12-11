@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../services/platform_glass.dart';
 import '../services/notif_enable_flow.dart';
 import 'dart:math' as math;
 import 'dart:math' show Random;
@@ -937,6 +938,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           child: _DiscoverDone(onRestart: _backToTop),
         ),
         bottomSpace: bottomSpace,
+        // La barre native d'iOS 26 monte plus haut que sa place : le bouton
+        // « Message » la touchait. Quelques points d'air.
+        lift: useNativeGlass ? 5 : 0,
         // La carte occupe toute la place entre les pays et la barre du bas
         // (14 de marge de chaque côté, 27 = la moitié des boutons Message /
         // ami / cœur qui dépassent sous la carte), pour que le bas de la
