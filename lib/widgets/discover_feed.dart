@@ -25,6 +25,7 @@ import 'round_flag.dart';
 import 'discover_voice_mini.dart';
 import 'translated_profile_text.dart';
 import 'voice_intro_player.dart';
+import 'glass_frame.dart';
 
 /// Une carte du fil : la personne et ses photos (au moins une).
 typedef FeedEntry = ({RemoteProfile profile, List<String> photos});
@@ -630,15 +631,11 @@ class _FeedCard extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(_kFrame),
-        decoration: BoxDecoration(
-          color: light ? const Color(0x0D04123A) : const Color(0x12FFFFFF),
-          borderRadius: BorderRadius.circular(_kFrameRadius),
-          border: Border.all(
-            color: light ? const Color(0x1F04123A) : const Color(0x29FFFFFF),
-          ),
-        ),
+      // Le cadre de la photo, en verre.
+      child: GlassFrame(
+        radius: _kFrameRadius,
+        padding: _kFrame,
+        light: light,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(_kPhotoRadius),
           child: _CardPhotos(
