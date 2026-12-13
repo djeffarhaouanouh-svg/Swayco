@@ -372,6 +372,13 @@ abstract final class ChatUnread {
   static bool _reactionsPrimed = false;
   static Set<String> _knownReactionIds = {};
 
+  /// Une réaction n'a droit à sa bannière que si elle est récente. Après une
+  /// coupure du direct, une vieille réaction peut revenir comme « inconnue » :
+  /// sans ce garde, l'app annonçait quelque chose d'introuvable dans le fil.
+  @visibleForTesting
+  static bool isRecentReaction(DateTime createdAt, DateTime now) =>
+      now.difference(createdAt) < const Duration(minutes: 5);
+
   static void _onReactions(List<MessageReaction> rows) {
     final previous = _knownReactionIds;
     _knownReactionIds = {
@@ -386,6 +393,8 @@ abstract final class ChatUnread {
       if (r.id.isEmpty || previous.contains(r.id)) continue;
       if (r.userId.isEmpty || r.userId == _meId) continue;
       fresh = true;
+      // La liste se recharge quand même, mais sans bannière pour du passé.
+      if (!isRecentReaction(r.createdAt, DateTime.now())) continue;
       MessageBanner.offer(MessageBannerIntent(
         conversationId: r.conversationId,
         peerId: r.userId,
