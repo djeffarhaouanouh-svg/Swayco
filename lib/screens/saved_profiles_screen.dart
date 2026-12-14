@@ -76,7 +76,7 @@ class _SavedProfilesScreenState extends State<SavedProfilesScreen> {
     if (_failed && saved == null) {
       body = LoadFailedView(onRetry: _load);
     } else if (saved == null) {
-      body = const PageLoader();
+      body = const PageLoader.rows();
     } else if (saved.isEmpty) {
       body = const _Empty();
     } else {

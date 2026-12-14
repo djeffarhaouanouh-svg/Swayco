@@ -1258,7 +1258,7 @@ class _ProfileScreenState extends State<ProfileScreen>
             if (_loadFailed)
               LoadFailedView(onRetry: _reload)
             else
-              const PageLoader(),
+              const PageLoader.profile(),
             Positioned(
               top: MediaQuery.paddingOf(context).top + 6,
               left: 14,
@@ -1362,7 +1362,7 @@ class _ProfileScreenState extends State<ProfileScreen>
         backgroundColor: SC.bg,
         body: _loadFailed
             ? LoadFailedView(onRetry: _reload)
-            : const PageLoader(),
+            : const PageLoader.profile(),
       );
     }
     final photos = [

@@ -1204,7 +1204,7 @@ class _BlockedUsersScreenState extends State<_BlockedUsersScreen> {
       ),
       body: MeshBackground(
         child: _loading
-            ? const PageLoader()
+            ? const PageLoader.rows()
             : _blocked.isEmpty
             ? const _BlockedEmptyState()
             : RefreshIndicator(

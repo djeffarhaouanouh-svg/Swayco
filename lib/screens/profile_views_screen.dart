@@ -132,7 +132,7 @@ class _ProfileViewsScreenState extends State<ProfileViewsScreen> {
     if (_failed && data == null) {
       body = LoadFailedView(onRetry: _load);
     } else if (data == null) {
-      body = const PageLoader();
+      body = const PageLoader.rows();
     } else if (!data.settings.history && data.visits.isEmpty) {
       body = _off();
     } else {

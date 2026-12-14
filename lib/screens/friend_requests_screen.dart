@@ -317,7 +317,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen>
 
   Widget _buildBody() {
     if (_loading) {
-      return const PageLoader();
+      return const PageLoader.rows();
     }
     if (_error != null) {
       // Le même écran d'échec que les autres pages, avec de quoi réessayer (il
