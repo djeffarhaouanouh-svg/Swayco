@@ -1035,7 +1035,9 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
                   ],
                 ),
                 builder: (context, progression, child) => FractionalTranslation(
-                  translation: Offset(progression * kThreadParallax, 0),
+                  // Le fil entre par la droite : la page du dessous recule donc
+                  // vers la GAUCHE, comme sur iOS.
+                  translation: Offset(-progression * kThreadParallax, 0),
                   child: child,
                 ),
               ),
