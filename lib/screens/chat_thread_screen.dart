@@ -3888,6 +3888,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
                         const BoxConstraints(maxHeight: 150, maxWidth: 120),
                     child: Image(
                       image: cachedImage(message.discoverPhoto, decodeWidth: 480),
+                      frameBuilder: fadeInFrameBuilder,
                       fit: BoxFit.cover,
                       gaplessPlayback: true,
                       errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -4097,6 +4098,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
                   ),
                   child: Image(
                     image: cachedImage(message.discoverPhoto, decodeWidth: 480),
+                    frameBuilder: fadeInFrameBuilder,
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                     errorBuilder: (_, _, _) => SizedBox(
@@ -4149,14 +4151,26 @@ class _MessageBubbleState extends State<_MessageBubble> {
                     // couleur du fond des menus, au lieu d'un indicateur qui
                     // tourne. Déjà en mémoire, elle s'affiche à la première
                     // image, sans passer par le bloc.
-                    frameBuilder: (ctx, child, frame, sync) =>
-                        sync || frame != null
-                            ? child
-                            : SizedBox(
-                                height: 160,
-                                width: 200,
-                                child: ColoredBox(color: SC.menu),
-                              ),
+                    //
+                    // Le bloc est DERRIÈRE la photo, et popInFrameBuilder reste
+                    // monté dès le départ (invisible tant que frame est null) :
+                    // son fondu part donc d'un changement d'état, le seul cas
+                    // où l'animation est garantie de se jouer.
+                    frameBuilder: (ctx, child, frame, sync) {
+                      if (sync) return child;
+                      return Stack(
+                        fit: StackFit.passthrough,
+                        children: [
+                          if (frame == null)
+                            SizedBox(
+                              height: 160,
+                              width: 200,
+                              child: ColoredBox(color: SC.menu),
+                            ),
+                          popInFrameBuilder(ctx, child, frame, sync),
+                        ],
+                      );
+                    },
                     errorBuilder: (_, _, _) => SizedBox(
                       height: 120,
                       width: 200,
@@ -6807,6 +6821,7 @@ class _EmptyThreadState extends State<_EmptyThread>
                             widget.photoUrl,
                             decodeWidth: decodeWidthFor(context, 126),
                           ),
+                          frameBuilder: fadeInFrameBuilder,
                           gaplessPlayback: true,
                           width: 126,
                           height: 126,

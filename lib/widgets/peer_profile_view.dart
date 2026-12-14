@@ -14,6 +14,7 @@ import '../services/profile_api.dart';
 import '../theme/swayco_theme.dart';
 import 'interest_chip.dart';
 import 'popup_kit.dart' show popupDisplay;
+import 'swayco_animations.dart';
 import 'translated_profile_text.dart';
 import 'voice_intro_player.dart';
 import 'profile_avatar.dart' show profileFlagIso;
@@ -254,6 +255,7 @@ class _PeerProfileViewState extends State<PeerProfileView>
         ? const ColoredBox(color: Color(0xFF0B1230))
         : Image(
             image: cachedImage(widget.backgroundUrl),
+            frameBuilder: popInFrameBuilder,
             fit: BoxFit.cover,
             alignment: const Alignment(0, -0.5),
             gaplessPlayback: true,
@@ -741,6 +743,7 @@ class _Avatar extends StatelessWidget {
                   ? const Icon(Icons.person_rounded, color: Colors.white54)
                   : Image(
                       image: cachedImage(url),
+                      frameBuilder: popInFrameBuilder,
                       fit: BoxFit.cover,
                       alignment: const Alignment(0, -0.4),
                       gaplessPlayback: true,

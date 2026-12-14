@@ -19,6 +19,7 @@ import '../widgets/chat_video.dart';
 import '../widgets/official_guide.dart';
 import '../widgets/popup_kit.dart';
 import '../widgets/profile_avatar.dart' show profileFlagIso;
+import '../widgets/swayco_animations.dart';
 
 /// Le fond des conversations (le même que chat_thread_screen : SC.bg).
 Color get _kThreadBg => SC.bg;
@@ -651,6 +652,7 @@ class _PostMedia extends StatelessWidget {
             borderRadius: BorderRadius.circular(14),
             child: Image(
               image: cachedImage(url),
+              frameBuilder: popInFrameBuilder,
               fit: BoxFit.cover,
               width: double.infinity,
               errorBuilder: (_, _, _) => const SizedBox.shrink(),

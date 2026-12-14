@@ -23,6 +23,7 @@ import 'feed_snap.dart';
 import 'interest_chip.dart' show interestPillText;
 import 'round_flag.dart';
 import 'discover_voice_mini.dart';
+import 'swayco_animations.dart';
 import 'translated_profile_text.dart';
 import 'voice_intro_player.dart';
 import 'glass_frame.dart';
@@ -793,6 +794,7 @@ class _CardPhotosState extends State<_CardPhotos> {
             },
             itemBuilder: (context, i) => Image(
               image: cachedImage(photos[i]),
+              frameBuilder: popInFrameBuilder,
               fit: BoxFit.cover,
               // Cadrée sur le visage.
               alignment: const Alignment(0, -0.55),
@@ -915,6 +917,7 @@ class _PhotoFanState extends State<_PhotoFan>
   Widget _img(String url) => Image(
         // Vignette de 66 × 78 points : décodée petite, pas en pleine taille.
         image: cachedImage(url, decodeWidth: 300),
+        frameBuilder: fadeInFrameBuilder,
         fit: BoxFit.cover,
         gaplessPlayback: true,
         errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF222222)),

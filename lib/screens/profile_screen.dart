@@ -2208,6 +2208,7 @@ class _PhotoViewerState extends State<_PhotoViewer> {
                           },
                           child: Image(
                             image: cachedImage(widget.photos[i]),
+                            frameBuilder: popInFrameBuilder,
                             fit: widget.wholePhoto
                                 ? BoxFit.contain
                                 : BoxFit.cover,

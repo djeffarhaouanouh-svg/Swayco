@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/cached_image.dart';
 import '../services/profile_api.dart';
 import '../theme/swayco_theme.dart';
+import 'swayco_animations.dart';
 import 'profile_avatar.dart' show avatarFallbackColor;
 
 /// La photo d'un groupe (handoff messages_groupes_quiz, A6) : automatique, une
@@ -120,6 +121,7 @@ class GroupAvatar extends StatelessWidget {
     return Image(
       // Une tuile fait au plus la taille du rond : même largeur de décodage.
       image: cachedImage(url, decodeWidth: (size * 3).ceil()),
+      frameBuilder: fadeInFrameBuilder,
       fit: BoxFit.cover,
       gaplessPlayback: true,
       width: double.infinity,

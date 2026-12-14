@@ -304,6 +304,28 @@ class SwapIcon extends StatelessWidget {
 // D · Photo qui apparaît
 // ─────────────────────────────────────────────────────────────────────────────
 
+/// Fondu discret pour une image SECONDAIRE : vignette, avatar, aperçu de
+/// réponse. Pas de zoom, pas de flou — juste une opacité qui monte, pour que
+/// la photo ne surgisse pas d'un coup.
+///
+/// Pour une grande photo qui occupe l'écran, utiliser [popInFrameBuilder] :
+/// son zoom et son flou se voient sur une grande surface et sont inutiles,
+/// voire comiques, sur une vignette de 60 points.
+Widget fadeInFrameBuilder(
+  BuildContext context,
+  Widget child,
+  int? frame,
+  bool wasSynchronouslyLoaded,
+) {
+  if (wasSynchronouslyLoaded) return child;
+  return AnimatedOpacity(
+    opacity: frame == null ? 0 : 1,
+    duration: const Duration(milliseconds: 160),
+    curve: Curves.easeOut,
+    child: child,
+  );
+}
+
 /// À passer à `Image.network(frameBuilder: popInFrameBuilder)`.
 /// Si l'image est déjà en cache elle s'affiche tout de suite ; sinon elle
 /// arrive en fondu avec un zoom et un flou qui se dissipe.
