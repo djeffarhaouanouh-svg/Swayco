@@ -1408,7 +1408,7 @@ class _GenderCard extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(26),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+          filter: ImageFilter.blur(sigmaX: SC.blurThick, sigmaY: SC.blurThick),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             height: 88,
@@ -1540,7 +1540,7 @@ class _Glass extends StatelessWidget {
     return ClipRRect(
       borderRadius: r,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+        filter: ImageFilter.blur(sigmaX: SC.blurThick, sigmaY: SC.blurThick),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: SC.light

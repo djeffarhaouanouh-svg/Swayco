@@ -13,7 +13,7 @@ class GlassContainer extends StatelessWidget {
     required this.child,
     this.borderRadius = const BorderRadius.all(Radius.circular(20)),
     this.padding,
-    this.blur = 24,
+    this.blur = SC.blurRegular,
     this.color,
     this.border,
   });
@@ -75,7 +75,7 @@ class GlassIconButton extends StatelessWidget {
       popScale: popScale,
       child: ClipOval(
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          filter: ImageFilter.blur(sigmaX: SC.blurRegular, sigmaY: SC.blurRegular),
           child: Container(
             width: size,
             height: size,

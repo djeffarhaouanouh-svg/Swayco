@@ -376,7 +376,7 @@ class InfoGlassFrame extends StatelessWidget {
     return ClipRRect(
       borderRadius: r,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+        filter: ImageFilter.blur(sigmaX: SC.blurThick, sigmaY: SC.blurThick),
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(

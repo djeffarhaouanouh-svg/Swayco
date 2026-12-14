@@ -90,7 +90,7 @@ class InterestPill extends StatelessWidget {
         ? ClipRRect(
             borderRadius: BorderRadius.circular(999),
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+              filter: ImageFilter.blur(sigmaX: SC.blurThin, sigmaY: SC.blurThin),
               child: pill,
             ),
           )

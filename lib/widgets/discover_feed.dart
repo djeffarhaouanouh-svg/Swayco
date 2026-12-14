@@ -1452,7 +1452,7 @@ class _GlassButton extends StatelessWidget {
           ),
           child: ClipOval(
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+              filter: ImageFilter.blur(sigmaX: SC.blurRegular, sigmaY: SC.blurRegular),
               child: Container(
                 width: _kButton,
                 height: _kButton,

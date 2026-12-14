@@ -1521,7 +1521,7 @@ class _GlassCircle extends StatelessWidget {
     final light = SC.light;
     final disc = ClipOval(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        filter: ImageFilter.blur(sigmaX: SC.blurRegular, sigmaY: SC.blurRegular),
         child: Container(
           width: 44,
           height: 44,
@@ -1744,7 +1744,7 @@ class _ExpandPassport extends StatelessWidget {
       onTap: onTap,
       child: ClipOval(
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          filter: ImageFilter.blur(sigmaX: SC.blurRegular, sigmaY: SC.blurRegular),
           child: Container(
             width: 28,
             height: 28,
@@ -2076,7 +2076,7 @@ class _PhotoViewerState extends State<_PhotoViewer> {
           foregroundPainter: SC.light ? null : const BrandRingPainter(),
           child: ClipOval(
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              filter: ImageFilter.blur(sigmaX: SC.blurThin, sigmaY: SC.blurThin),
               child: Container(
                 width: size,
                 height: size,

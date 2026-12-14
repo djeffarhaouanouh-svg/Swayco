@@ -115,7 +115,7 @@ class _LiquidGlassButtonState extends State<LiquidGlassButton> {
           curve: Curves.easeOut,
           child: ClipOval(
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              filter: ImageFilter.blur(sigmaX: SC.blurThin, sigmaY: SC.blurThin),
               child: Container(
                 width: s,
                 height: s,

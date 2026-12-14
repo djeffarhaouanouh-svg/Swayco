@@ -58,7 +58,7 @@ class SwaycoSealCapsule extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(99),
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        filter: ui.ImageFilter.blur(sigmaX: SC.blurRegular, sigmaY: SC.blurRegular),
         child: text == null
             ? Container(
                 width: 34,

@@ -3167,7 +3167,7 @@ class _RowWaveButtonState extends State<_RowWaveButton>
                 // pas. Seul ce qu'il y a dessus s'agite.
                 ClipOval(
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    filter: ImageFilter.blur(sigmaX: SC.blurRegular, sigmaY: SC.blurRegular),
                     child: Container(
                       width: 38,
                       height: 38,

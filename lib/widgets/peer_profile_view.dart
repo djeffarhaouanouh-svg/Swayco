@@ -397,7 +397,7 @@ class _PeerProfileViewState extends State<PeerProfileView>
                   borderRadius:
                       BorderRadius.vertical(top: Radius.circular(radius)),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+                    filter: ImageFilter.blur(sigmaX: SC.blurThick, sigmaY: SC.blurThick),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(

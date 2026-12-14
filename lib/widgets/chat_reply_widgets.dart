@@ -866,7 +866,7 @@ class ChatActionMenu extends StatelessWidget {
       child: ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+        filter: ImageFilter.blur(sigmaX: SC.blurThick, sigmaY: SC.blurThick),
         child: Container(
           width: width,
           decoration: BoxDecoration(

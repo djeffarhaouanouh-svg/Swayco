@@ -216,7 +216,7 @@ class SettingsDisc extends StatelessWidget {
         foregroundPainter: SC.light ? null : const BrandRingPainter(),
         child: ClipOval(
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          filter: ImageFilter.blur(sigmaX: SC.blurRegular, sigmaY: SC.blurRegular),
           child: Container(
             decoration: BoxDecoration(
               color: SC.light ? SC.fill : Colors.white.withValues(alpha: 0.13),

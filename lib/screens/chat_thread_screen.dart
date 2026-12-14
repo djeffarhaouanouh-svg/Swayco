@@ -7240,7 +7240,7 @@ class _SpecialRequestBlock extends StatelessWidget {
           : ClipRRect(
               borderRadius: BorderRadius.circular(28),
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                filter: ImageFilter.blur(sigmaX: SC.blurThick, sigmaY: SC.blurThick),
                 child: body,
               ),
             ),
