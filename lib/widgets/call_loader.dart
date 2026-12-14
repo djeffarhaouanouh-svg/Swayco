@@ -134,7 +134,7 @@ class _CallLoaderState extends State<CallLoader>
     return ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        filter: ui.ImageFilter.blur(sigmaX: SC.blurRegular, sigmaY: SC.blurRegular),
         child: Container(
           constraints: const BoxConstraints(maxWidth: 322),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),

@@ -11,6 +11,8 @@ import '../services/cached_image.dart';
 import '../services/chat_api.dart';
 import '../theme/swayco_theme.dart';
 import 'glass_panel.dart';
+import 'pressable.dart';
+import 'swayco_animations.dart';
 
 /// `isGifUrl` vit avec les messages ; on le laisse accessible d'ici.
 export '../services/chat_api.dart' show isGifUrl;
@@ -88,6 +90,7 @@ class _QuoteThumb extends StatelessWidget {
           // Vignette de 36 points : décodée petite (144 px, de quoi rester
           // nette sur un écran 3x), jamais en pleine taille.
           image: cachedImage(url, decodeWidth: 144),
+          frameBuilder: fadeInFrameBuilder,
           fit: BoxFit.cover,
           errorBuilder: (_, _, _) => ColoredBox(
             color: SC.fgA(0.12),
@@ -282,7 +285,7 @@ class ReplyBar extends StatelessWidget {
             _QuoteThumb(url: message.imageUrl),
           ],
           const SizedBox(width: 8),
-          GestureDetector(
+          Pressable(
             behavior: HitTestBehavior.opaque,
             onTap: onCancel,
             child: Container(
@@ -359,7 +362,7 @@ class EditBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          GestureDetector(
+          Pressable(
             behavior: HitTestBehavior.opaque,
             onTap: onCancel,
             child: Container(
@@ -864,7 +867,7 @@ class ChatActionMenu extends StatelessWidget {
       child: ClipRRect(
       borderRadius: BorderRadius.circular(22),
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+        filter: ImageFilter.blur(sigmaX: SC.blurThick, sigmaY: SC.blurThick),
         child: Container(
           width: width,
           decoration: BoxDecoration(

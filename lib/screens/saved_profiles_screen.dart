@@ -5,6 +5,7 @@ import '../services/friendly_error.dart';
 import '../services/profile_api.dart';
 import '../services/saved_profiles_api.dart';
 import '../theme/swayco_theme.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/load_failed_view.dart';
 import '../widgets/page_loader.dart';
 import '../widgets/mesh_background.dart';
@@ -76,7 +77,7 @@ class _SavedProfilesScreenState extends State<SavedProfilesScreen> {
     if (_failed && saved == null) {
       body = LoadFailedView(onRetry: _load);
     } else if (saved == null) {
-      body = const PageLoader();
+      body = const PageLoader.rows();
     } else if (saved.isEmpty) {
       body = const _Empty();
     } else {
@@ -214,36 +215,10 @@ class _Empty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.bookmark_border_rounded, size: 56, color: SC.textMuted),
-            const SizedBox(height: 14),
-            Text(
-              AppStrings.t('saved_profiles_empty'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: SC.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              AppStrings.t('saved_profiles_hint'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: SC.textMuted,
-                fontSize: 13,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return EmptyState(
+      icon: Icons.bookmark_border_rounded,
+      title: AppStrings.t('saved_profiles_empty'),
+      hint: AppStrings.t('saved_profiles_hint'),
     );
   }
 }

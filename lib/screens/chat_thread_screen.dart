@@ -5,6 +5,8 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../services/platform_glass.dart';
+import '../widgets/native_glass.dart';
 import '../widgets/tap_pad.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -116,6 +118,22 @@ const Color _kMetaMuted = Color(0xFF77777D);
 
 /// Route for a conversation: slides in from the LEFT (toward the right) and,
 /// on close, goes back out to the left — the way the closing swipe goes.
+/// Où en est la fermeture du fil : 1 = le fil couvre l'écran, 0 = parti.
+///
+/// `root_shell` l'écoute pour décaler SA page du dessous pendant le geste.
+/// Sans ce décalage, la page découverte reste parfaitement figée et le fil se
+/// lit comme un calque qu'on tire sur une image : c'est le défaut qui faisait
+/// « cheap ». Toutes les transitions natives font avancer le dessous à peu
+/// près au tiers de la vitesse du dessus — c'est ce décalage qui donne la
+/// profondeur, pas l'ombre ni la durée.
+final ValueNotifier<double> chatThreadProgress = ValueNotifier<double>(0);
+
+/// De combien la page du dessous suit, en fraction de largeur. Le tiers est la
+/// valeur des transitions d'iOS.
+const double kThreadParallax = 1 / 3;
+
+/// Route for a conversation: slides in from the LEFT (toward the right) and,
+/// on close, goes back out to the left — the way the closing swipe goes.
 Route<void> chatThreadRoute({required WidgetBuilder builder}) {
   return _ChatThreadRoute(
     transitionDuration: const Duration(milliseconds: 320),
@@ -135,9 +153,50 @@ Route<void> chatThreadRoute({required WidgetBuilder builder}) {
         final v = _threadLinear
             ? animation.value
             : Curves.easeOutCubic.transform(animation.value);
-        return FractionalTranslation(
-          translation: Offset(v - 1, 0),
-          child: child,
+        return Stack(
+          children: [
+            // Le voile sur la page découverte : fort tant que le fil la
+            // couvre, levé quand il est parti. Elle sort de l'ombre au lieu
+            // d'être à pleine lumière dès le premier pixel.
+            if (v > 0)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: 0.25 * v),
+                  ),
+                ),
+              ),
+            FractionalTranslation(
+              translation: Offset(v - 1, 0),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  child!,
+                  // L'ombre du bord qui avance. Un dégradé étroit collé au
+                  // bord DROIT du fil — le côté qui fait face à ce qu'on
+                  // découvre. Un vrai BoxShadow plein écran coûterait un flou
+                  // à chaque image pour le même résultat.
+                  const Positioned(
+                    top: 0,
+                    bottom: 0,
+                    right: -14,
+                    width: 14,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerRight,
+                            end: Alignment.centerLeft,
+                            colors: [Color(0x00000000), Color(0x4D000000)],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         );
       },
     ),
@@ -161,15 +220,26 @@ class _ChatThreadRoute extends PageRouteBuilder<void> {
 
   AnimationController? get dragController => controller;
 
+  void _publieProgression() {
+    chatThreadProgress.value = controller?.value ?? 0;
+  }
+
   @override
   void install() {
     super.install();
     _open.add(this);
+    controller?.addListener(_publieProgression);
+    _publieProgression();
   }
 
   @override
   void dispose() {
+    controller?.removeListener(_publieProgression);
     _open.remove(this);
+    // Le fil du dessous reprend la main ; plus aucun fil = la page du dessous
+    // revient à sa place.
+    chatThreadProgress.value =
+        _open.isEmpty ? 0 : (_open.last.controller?.value ?? 0);
     super.dispose();
   }
 }
@@ -3882,6 +3952,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
                         const BoxConstraints(maxHeight: 150, maxWidth: 120),
                     child: Image(
                       image: cachedImage(message.discoverPhoto, decodeWidth: 480),
+                      frameBuilder: fadeInFrameBuilder,
                       fit: BoxFit.cover,
                       gaplessPlayback: true,
                       errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -4091,6 +4162,7 @@ class _MessageBubbleState extends State<_MessageBubble> {
                   ),
                   child: Image(
                     image: cachedImage(message.discoverPhoto, decodeWidth: 480),
+                    frameBuilder: fadeInFrameBuilder,
                     fit: BoxFit.cover,
                     gaplessPlayback: true,
                     errorBuilder: (_, _, _) => SizedBox(
@@ -4143,14 +4215,26 @@ class _MessageBubbleState extends State<_MessageBubble> {
                     // couleur du fond des menus, au lieu d'un indicateur qui
                     // tourne. Déjà en mémoire, elle s'affiche à la première
                     // image, sans passer par le bloc.
-                    frameBuilder: (ctx, child, frame, sync) =>
-                        sync || frame != null
-                            ? child
-                            : SizedBox(
-                                height: 160,
-                                width: 200,
-                                child: ColoredBox(color: SC.menu),
-                              ),
+                    //
+                    // Le bloc est DERRIÈRE la photo, et popInFrameBuilder reste
+                    // monté dès le départ (invisible tant que frame est null) :
+                    // son fondu part donc d'un changement d'état, le seul cas
+                    // où l'animation est garantie de se jouer.
+                    frameBuilder: (ctx, child, frame, sync) {
+                      if (sync) return child;
+                      return Stack(
+                        fit: StackFit.passthrough,
+                        children: [
+                          if (frame == null)
+                            SizedBox(
+                              height: 160,
+                              width: 200,
+                              child: ColoredBox(color: SC.menu),
+                            ),
+                          popInFrameBuilder(ctx, child, frame, sync),
+                        ],
+                      );
+                    },
                     errorBuilder: (_, _, _) => SizedBox(
                       height: 120,
                       width: 200,
@@ -5695,7 +5779,7 @@ class _ComposerState extends State<_Composer>
                     // d'emoji ; il a l'envoi de photo). Masquée pendant une
                     // modification : un texte ne se remplace pas par une image.
                     if (widget.editing == null)
-                    GestureDetector(
+                    Pressable(
                       behavior: HitTestBehavior.opaque,
                       onTap: widget.sending ? null : widget.onSendImage,
                       child: Padding(
@@ -6345,6 +6429,39 @@ class _CircleActionButton extends StatelessWidget {
 /// On = brand gradient, yellow icon and track; off = faint glass.
 /// À l'ouverture : posée d'emblée, SANS animation, avec « JA → FR » ; puis
 /// « JA → FR » se referme (seule animation) et le toggle se colle à « Traduction ».
+/// Le verre de la pastille Traduction.
+///
+/// iOS 26+ : le vrai Liquid Glass d'Apple, qui prend sa couleur de ce qu'il y
+/// a derrière. Android et iOS plus ancien : le même verre que partout
+/// ailleurs dans l'app — flou, teinte, liseré — à l'épaisseur des petits
+/// contrôles. Les deux chemins ont la même forme et la même hauteur, donc la
+/// mise en page ne bouge pas d'une plateforme à l'autre.
+///
+/// Le verre a de quoi travailler ici : la liste occupe tout l'écran et les
+/// messages passent SOUS l'en-tête quand on remonte le fil.
+class _PillGlass extends StatelessWidget {
+  const _PillGlass({required this.child});
+
+  final Widget child;
+
+  /// La moitié de la hauteur de la pastille : une forme de stade.
+  static const double _r = 18;
+
+  @override
+  Widget build(BuildContext context) {
+    if (useNativeGlass) {
+      return NativeGlass(borderRadius: _r, child: child);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(_r),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: SC.blurThin, sigmaY: SC.blurThin),
+        child: ColoredBox(color: SC.glassStrong, child: child),
+      ),
+    );
+  }
+}
+
 class _TranslatePill extends StatefulWidget {
   const _TranslatePill({
     required this.active,
@@ -6467,28 +6584,20 @@ class _TranslatePillState extends State<_TranslatePill>
                       PadTap(
                         behavior: HitTestBehavior.opaque,
                         onTap: widget.onTap,
-                        child: AnimatedContainer(
+                        child: _PillGlass(
+                          child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
                           height: 36,
                           padding: const EdgeInsets.fromLTRB(14, 0, 6, 0),
                           decoration: BoxDecoration(
-                            gradient: active ? SC.brandGradient : null,
-                            color: active ? null : SC.fg.withValues(alpha: 0.1),
+                            // Plus de dégradé ni de halo : le verre n'a pas de
+                            // couleur à lui, c'est tout l'intérêt. L'état
+                            // actif se lit sur l'interrupteur, pas sur le fond.
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
                               color: SC.stroke
-                                  .withValues(alpha: active ? 0.3 : 0.2),
+                                  .withValues(alpha: active ? 0.34 : 0.2),
                             ),
-                            boxShadow: active
-                                ? [
-                                    BoxShadow(
-                                      color: SC.brandBlue
-                                          .withValues(alpha: 0.55),
-                                      blurRadius: 22,
-                                      spreadRadius: -6,
-                                    ),
-                                  ]
-                                : const [],
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -6606,6 +6715,7 @@ class _TranslatePillState extends State<_TranslatePill>
                               ),
                             ],
                           ),
+                        ),
                         ),
                       ),
                     ],
@@ -6775,6 +6885,7 @@ class _EmptyThreadState extends State<_EmptyThread>
                             widget.photoUrl,
                             decodeWidth: decodeWidthFor(context, 126),
                           ),
+                          frameBuilder: fadeInFrameBuilder,
                           gaplessPlayback: true,
                           width: 126,
                           height: 126,
@@ -7193,7 +7304,7 @@ class _SpecialRequestBlock extends StatelessWidget {
           : ClipRRect(
               borderRadius: BorderRadius.circular(28),
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                filter: ImageFilter.blur(sigmaX: SC.blurThick, sigmaY: SC.blurThick),
                 child: body,
               ),
             ),

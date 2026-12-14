@@ -15,6 +15,7 @@ import '../services/locations.dart';
 import '../services/profile_api.dart';
 import '../widgets/group_avatar.dart';
 import '../widgets/popup_kit.dart';
+import '../widgets/pressable.dart';
 import 'chat_thread_screen.dart';
 import 'profile_screen.dart';
 
@@ -224,7 +225,7 @@ class _PickMembersSheetState extends State<_PickMembersSheet> {
                   ),
                   style: _unbounded(22),
                 ),
-                GestureDetector(
+                Pressable(
                   onTap: () => Navigator.of(context).pop(),
                   child: Container(
                     width: 36,
@@ -253,7 +254,7 @@ class _PickMembersSheetState extends State<_PickMembersSheet> {
                   children: [
                     // Le rond photo du groupe : dégradé de la marque et
                     // appareil photo ; la photo choisie le remplace.
-                    GestureDetector(
+                    Pressable(
                       onTap: _pickPhoto,
                       child: Container(
                         width: 40,
@@ -1189,7 +1190,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
-                    GestureDetector(
+                    Pressable(
                       onTap: _rename,
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -1324,7 +1325,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
                 height: 44,
                 child: Row(
                   children: [
-                    GestureDetector(
+                    Pressable(
                       onTap: () => Navigator.of(context).maybePop(),
                       child: Container(
                         width: 44,
@@ -1466,7 +1467,7 @@ class _MemberRow extends StatelessWidget {
               ),
             ),
           if (onMenu != null)
-            GestureDetector(
+            Pressable(
               behavior: HitTestBehavior.opaque,
               onTap: onMenu,
               child: Padding(

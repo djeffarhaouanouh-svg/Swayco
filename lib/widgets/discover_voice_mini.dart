@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../services/app_strings.dart';
+import '../theme/swayco_theme.dart';
 import '../services/profile_api.dart';
 import 'translated_profile_text.dart';
 import 'voice_intro_player.dart';
@@ -207,7 +208,7 @@ class _Glass extends StatelessWidget {
     return ClipRRect(
       borderRadius: radius,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        filter: ImageFilter.blur(sigmaX: SC.blurThin, sigmaY: SC.blurThin),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: color,

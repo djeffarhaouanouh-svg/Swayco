@@ -4,6 +4,7 @@ import '../services/cached_image.dart';
 import '../services/languages.dart';
 import '../services/locations.dart';
 import '../theme/swayco_theme.dart';
+import 'swayco_animations.dart';
 import 'swayco_seal.dart';
 
 /// Code ISO du drapeau à poser sur la photo de quelqu'un : celui de son PAYS ;
@@ -135,21 +136,6 @@ class ProfileAvatar extends StatelessWidget {
 
   /// Déjà en mémoire : la photo est là à la première image, sans fondu.
   /// Sinon elle se pose en 160 ms sur le rond déjà en place.
-  static Widget _fadeIn(
-    BuildContext context,
-    Widget child,
-    int? frame,
-    bool wasSynchronouslyLoaded,
-  ) {
-    if (wasSynchronouslyLoaded) return child;
-    return AnimatedOpacity(
-      opacity: frame == null ? 0 : 1,
-      duration: const Duration(milliseconds: 160),
-      curve: Curves.easeOut,
-      child: child,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final letterFontSize = fontSize ?? size * 0.42;
@@ -176,7 +162,7 @@ class ProfileAvatar extends StatelessWidget {
               width: photoD,
               height: photoD,
               gaplessPlayback: true,
-              frameBuilder: _fadeIn,
+              frameBuilder: fadeInFrameBuilder,
               errorBuilder: (_, _, _) {
                 // Primary failed → try the fallback once, else initials.
                 if (_photoUrl == _primary &&
@@ -187,7 +173,7 @@ class ProfileAvatar extends StatelessWidget {
                     fit: BoxFit.cover,
                     width: photoD,
                     height: photoD,
-                    frameBuilder: _fadeIn,
+                    frameBuilder: fadeInFrameBuilder,
                     errorBuilder: (_, _, _) => _letterFallback(letterFontSize, photoD),
                   );
                 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/app_strings.dart';
 import '../services/friendship_api.dart';
 import '../theme/swayco_theme.dart';
+import 'pressable.dart';
 import 'profile_avatar.dart';
 
 /// « 5 min », « 2 h », « 3 j » depuis [at].
@@ -69,7 +70,7 @@ class ActivityRow extends StatelessWidget {
           Semantics(
             button: true,
             label: AppStrings.t('cancel'),
-            child: GestureDetector(
+            child: Pressable(
               behavior: HitTestBehavior.opaque,
               onTap: onReject,
               child: Container(
@@ -206,7 +207,7 @@ class _LikeBackState extends State<_LikeBack>
     return Semantics(
       button: true,
       label: AppStrings.t('activity_like'),
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: Container(

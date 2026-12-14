@@ -20,6 +20,7 @@ import '../services/swayco_sounds.dart';
 import '../theme/swayco_theme.dart';
 import 'globe_locked_sheet.dart';
 import 'popup_kit.dart';
+import 'pressable.dart';
 
 part 'globe_voyage_screen.dart';
 part 'globe_zoom_layer.dart';
@@ -658,7 +659,7 @@ class _DiscoverGlobeSheetState extends State<DiscoverGlobeSheet>
     final light = SC.light;
     return Row(
       children: [
-        GestureDetector(
+        Pressable(
           behavior: HitTestBehavior.opaque,
           onTap: () => _setPage(1),
           child: _Glass(
@@ -963,7 +964,7 @@ class _DiscoverGlobeSheetState extends State<DiscoverGlobeSheet>
               right: 14,
               child: _page1Fx(Row(
                 children: [
-                  GestureDetector(
+                  Pressable(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => Navigator.of(context).pop(),
                     child: _Glass(
@@ -1408,7 +1409,7 @@ class _GenderCard extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(26),
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+          filter: ImageFilter.blur(sigmaX: SC.blurThick, sigmaY: SC.blurThick),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             height: 88,
@@ -1509,7 +1510,7 @@ class _ZoomButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return Pressable(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: SizedBox(
@@ -1540,7 +1541,7 @@ class _Glass extends StatelessWidget {
     return ClipRRect(
       borderRadius: r,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+        filter: ImageFilter.blur(sigmaX: SC.blurThick, sigmaY: SC.blurThick),
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: SC.light

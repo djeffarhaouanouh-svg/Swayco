@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -14,7 +16,7 @@ class Pressable extends StatefulWidget {
     required this.child,
     this.onTap,
     this.onLongPress,
-    this.scale = 0.93,
+    this.scale,
     this.haptic = true,
     this.bounce = false,
     this.popScale,
@@ -26,7 +28,11 @@ class Pressable extends StatefulWidget {
   final VoidCallback? onLongPress;
 
   /// How far the child shrinks while pressed (1.0 = no shrink).
-  final double scale;
+  ///
+  /// Null — the default — mesure l'élément et choisit l'enfoncement d'après
+  /// sa taille : voir [pressScaleFor]. Un petit contrôle s'écrase nettement,
+  /// une carte pleine largeur bouge à peine.
+  final double? scale;
   final bool haptic;
 
   /// When true, delegates to [SpringPress] for a real spring-physics bounce
@@ -46,11 +52,25 @@ class Pressable extends StatefulWidget {
 class _PressableState extends State<Pressable> {
   bool _down = false;
 
+  /// Mesuré au toucher, jamais pendant `build` : `context.size` y est interdit.
+  double _pressed = 1.0;
+
   void _set(bool v) {
-    if (mounted && _down != v) setState(() => _down = v);
+    if (!mounted || _down == v) return;
+    if (v) _pressed = _measureScale();
+    setState(() => _down = v);
   }
 
   bool get _enabled => widget.onTap != null || widget.onLongPress != null;
+
+  double _measureScale() {
+    final fixe = widget.scale;
+    if (fixe != null) return fixe;
+    final taille = context.size;
+    return pressScaleFor(
+      taille == null ? null : math.max(taille.width, taille.height),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +102,7 @@ class _PressableState extends State<Pressable> {
             },
       onLongPress: widget.onLongPress,
       child: AnimatedScale(
-        scale: _down ? widget.scale : 1.0,
+        scale: _down ? _pressed : 1.0,
         duration: const Duration(milliseconds: 110),
         curve: Curves.easeOut,
         child: widget.child,

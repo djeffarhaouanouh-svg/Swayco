@@ -5,6 +5,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../theme/swayco_theme.dart';
 import '../widgets/profile_avatar.dart';
 import 'app_navigator.dart';
 import 'app_strings.dart';
@@ -235,7 +236,7 @@ class _MessageBannerViewState extends State<MessageBannerView>
               child: ClipRRect(
                 borderRadius: radius,
                 child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                  filter: ImageFilter.blur(sigmaX: SC.blurRegular, sigmaY: SC.blurRegular),
                   child: Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(

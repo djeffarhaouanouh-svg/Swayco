@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/empty_state.dart';
 import '../widgets/native_controls.dart';
 import '../services/analytics.dart';
 import '../services/app_theme.dart';
@@ -1204,7 +1205,7 @@ class _BlockedUsersScreenState extends State<_BlockedUsersScreen> {
       ),
       body: MeshBackground(
         child: _loading
-            ? const PageLoader()
+            ? const PageLoader.rows()
             : _blocked.isEmpty
             ? const _BlockedEmptyState()
             : RefreshIndicator(
@@ -1289,35 +1290,12 @@ class _BlockedEmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.block, size: 56, color: SC.textMuted),
-            const SizedBox(height: 14),
-            Text(
-              AppStrings.t('blocked_empty_title'),
-              style: TextStyle(
-                color: SC.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              AppStrings.t('blocked_empty_body'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: SC.textMuted,
-                fontSize: 13,
-                height: 1.4,
-              ),
-            ),
-          ],
-        ),
-      ),
+    // Pas de bouton ici : une liste de bloqués vide est une bonne nouvelle,
+    // pas un cul-de-sac. Il n'y a rien à proposer d'y faire.
+    return EmptyState(
+      icon: Icons.block,
+      title: AppStrings.t('blocked_empty_title'),
+      hint: AppStrings.t('blocked_empty_body'),
     );
   }
 }

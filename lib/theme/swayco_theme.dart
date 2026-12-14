@@ -168,6 +168,29 @@ abstract final class SC {
   static Color get glassBorderStrong =>
       light ? const Color(0x331F5EFF) : const Color(0x33FFFFFF);
 
+  // ── Épaisseur du verre : trois niveaux, pas seize ──────────────────────
+  //
+  // Le flou d'une SURFACE en verre (flou + teinte + liseré) se prend ici.
+  // Avant, chaque écran posait son propre sigma en dur : seize valeurs
+  // différentes de 1,5 à 45, et le même bouton « agrandir » (rond de 28,
+  // blanc à 13 %) était flouté à 12 dans le profil et à 20 dans le
+  // passeport. Invisible écran par écran, visible quand on navigue.
+  //
+  // Comment choisir :
+  //   thin    petits contrôles — pastilles, puces, ronds de 28 à 38
+  //   regular le défaut — panneaux, cartes, ronds de 40 à 44
+  //   thick   grandes surfaces qui doivent vraiment séparer — feuilles,
+  //           barres, panneaux plein écran
+  //
+  // Ne PAS prendre ces valeurs pour autre chose qu'une surface en verre.
+  // Un voile de modale, un fond d'appel flouté, un halo décoratif ou le flou
+  // de confidentialité d'un avatar ne sont pas du verre : leur sigma est
+  // porté par l'effet lui-même et reste chez lui.
+  // `test/glass_blur_levels_test.dart` tient la liste de ces exceptions.
+  static const double blurThin = 14;
+  static const double blurRegular = 20;
+  static const double blurThick = 28;
+
   // Bulle sortante : bleu de marque au lieu du cyan foncé.
   static const outBubbleStart = brandBlueDeep;
   static const outBubbleEnd   = brandBlue;
