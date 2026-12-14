@@ -116,6 +116,22 @@ const Color _kMetaMuted = Color(0xFF77777D);
 
 /// Route for a conversation: slides in from the LEFT (toward the right) and,
 /// on close, goes back out to the left — the way the closing swipe goes.
+/// Où en est la fermeture du fil : 1 = le fil couvre l'écran, 0 = parti.
+///
+/// `root_shell` l'écoute pour décaler SA page du dessous pendant le geste.
+/// Sans ce décalage, la page découverte reste parfaitement figée et le fil se
+/// lit comme un calque qu'on tire sur une image : c'est le défaut qui faisait
+/// « cheap ». Toutes les transitions natives font avancer le dessous à peu
+/// près au tiers de la vitesse du dessus — c'est ce décalage qui donne la
+/// profondeur, pas l'ombre ni la durée.
+final ValueNotifier<double> chatThreadProgress = ValueNotifier<double>(0);
+
+/// De combien la page du dessous suit, en fraction de largeur. Le tiers est la
+/// valeur des transitions d'iOS.
+const double kThreadParallax = 1 / 3;
+
+/// Route for a conversation: slides in from the LEFT (toward the right) and,
+/// on close, goes back out to the left — the way the closing swipe goes.
 Route<void> chatThreadRoute({required WidgetBuilder builder}) {
   return _ChatThreadRoute(
     transitionDuration: const Duration(milliseconds: 320),
@@ -135,9 +151,50 @@ Route<void> chatThreadRoute({required WidgetBuilder builder}) {
         final v = _threadLinear
             ? animation.value
             : Curves.easeOutCubic.transform(animation.value);
-        return FractionalTranslation(
-          translation: Offset(v - 1, 0),
-          child: child,
+        return Stack(
+          children: [
+            // Le voile sur la page découverte : fort tant que le fil la
+            // couvre, levé quand il est parti. Elle sort de l'ombre au lieu
+            // d'être à pleine lumière dès le premier pixel.
+            if (v > 0)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: 0.25 * v),
+                  ),
+                ),
+              ),
+            FractionalTranslation(
+              translation: Offset(v - 1, 0),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  child!,
+                  // L'ombre du bord qui avance. Un dégradé étroit collé au
+                  // bord DROIT du fil — le côté qui fait face à ce qu'on
+                  // découvre. Un vrai BoxShadow plein écran coûterait un flou
+                  // à chaque image pour le même résultat.
+                  const Positioned(
+                    top: 0,
+                    bottom: 0,
+                    right: -14,
+                    width: 14,
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerRight,
+                            end: Alignment.centerLeft,
+                            colors: [Color(0x00000000), Color(0x4D000000)],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         );
       },
     ),
@@ -161,15 +218,26 @@ class _ChatThreadRoute extends PageRouteBuilder<void> {
 
   AnimationController? get dragController => controller;
 
+  void _publieProgression() {
+    chatThreadProgress.value = controller?.value ?? 0;
+  }
+
   @override
   void install() {
     super.install();
     _open.add(this);
+    controller?.addListener(_publieProgression);
+    _publieProgression();
   }
 
   @override
   void dispose() {
+    controller?.removeListener(_publieProgression);
     _open.remove(this);
+    // Le fil du dessous reprend la main ; plus aucun fil = la page du dessous
+    // revient à sa place.
+    chatThreadProgress.value =
+        _open.isEmpty ? 0 : (_open.last.controller?.value ?? 0);
     super.dispose();
   }
 }

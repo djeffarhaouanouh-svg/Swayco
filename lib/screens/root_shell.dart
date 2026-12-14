@@ -1011,13 +1011,33 @@ class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
               // PageView ni les pages elles-mêmes ne dépendent plus des
               // compteurs de badges ci-dessous — c'est précisément ce qui
               // empêchait Messages de redémarrer à chaque arrivée.
-              PageView(
-                controller: _pageController,
-                onPageChanged: _selectTab,
-                physics: const NeverScrollableScrollPhysics(),
-                children: [
-                  for (final p in _pages) _KeepAlivePage(child: p),
-                ],
+              // Parallaxe de la fermeture d'un fil : la page du dessous
+              // avance au tiers de la vitesse du fil qui part. Sans elle, le
+              // fil glisse sur une image figée et la transition fait pauvre.
+              //
+              // Le PageView est passé en `child:` et n'est donc JAMAIS
+              // reconstruit quand la progression change — seul le
+              // FractionalTranslation l'est. C'est la même précaution que
+              // pour les badges ci-dessous : reconstruire le PageView
+              // redémarre l'écran actif.
+              //
+              // Et il reste enveloppé en toutes circonstances, même à
+              // l'arrêt : retirer le FractionalTranslation changerait la
+              // forme de l'arbre et ferait perdre son état au PageView.
+              ValueListenableBuilder<double>(
+                valueListenable: chatThreadProgress,
+                child: PageView(
+                  controller: _pageController,
+                  onPageChanged: _selectTab,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    for (final p in _pages) _KeepAlivePage(child: p),
+                  ],
+                ),
+                builder: (context, progression, child) => FractionalTranslation(
+                  translation: Offset(progression * kThreadParallax, 0),
+                  child: child,
+                ),
               ),
               // Barre rangée par le défilement / une carte : un tap
               // n'importe où la rappelle (sans bloquer ce qu'il touche).
