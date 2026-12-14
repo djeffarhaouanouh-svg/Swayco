@@ -16,6 +16,7 @@ import '../widgets/load_failed_view.dart';
 import '../widgets/page_loader.dart';
 import '../widgets/popup_kit.dart' show popupDisplay;
 import '../widgets/profile_info_card.dart' show countryNameForIso;
+import '../widgets/pressable.dart';
 import '../widgets/profile_views_kit.dart';
 import '../widgets/round_flag.dart';
 import '../widgets/swayco_dialog.dart';
@@ -334,7 +335,7 @@ class _RoundIcon extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(

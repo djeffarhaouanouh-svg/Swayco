@@ -6,6 +6,7 @@ import '../services/app_strings.dart';
 import '../services/giphy_api.dart';
 import '../theme/swayco_theme.dart';
 import 'popup_kit.dart';
+import 'pressable.dart';
 
 /// Ouvre le sélecteur de GIF et rend celui qu'on a touché (null si on ferme).
 Future<GiphyGif?> showGifPicker(BuildContext context) {
@@ -231,7 +232,7 @@ class _GifTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return Pressable(
       onTap: onTap,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),

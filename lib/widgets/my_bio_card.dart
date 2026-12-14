@@ -10,6 +10,7 @@ import '../services/profile_api.dart';
 import '../services/voice_intro_api.dart';
 import '../services/voice_recorder.dart';
 import '../theme/swayco_theme.dart';
+import 'pressable.dart';
 import 'voice_intro_player.dart';
 
 /// Ma bio, sur ma page profil : un texte court OU une présentation vocale. Tant
@@ -548,7 +549,7 @@ class _RoundButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(

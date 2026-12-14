@@ -19,6 +19,7 @@ import '../widgets/chat_video.dart';
 import '../widgets/official_guide.dart';
 import '../widgets/popup_kit.dart';
 import '../widgets/profile_avatar.dart' show profileFlagIso;
+import '../widgets/pressable.dart';
 import '../widgets/swayco_animations.dart';
 
 /// Le fond des conversations (le même que chat_thread_screen : SC.bg).
@@ -472,7 +473,7 @@ class _OfficialThreadScreenState extends State<OfficialThreadScreen> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   // Photo ou vidéo (pas de GIF).
-                  GestureDetector(
+                  Pressable(
                     onTap: _sending ? null : _attach,
                     child: Container(
                       width: 48,
@@ -521,7 +522,7 @@ class _OfficialThreadScreenState extends State<OfficialThreadScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  GestureDetector(
+                  Pressable(
                     onTap: _ctrl.text.trim().isEmpty || _sending ? null : _send,
                     child: Container(
                       width: 48,

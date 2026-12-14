@@ -1,8 +1,27 @@
+import 'dart:math' as math;
+
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'tap_pad.dart';
+
+/// De combien un élément s'enfonce sous le doigt, selon sa taille.
+///
+/// Un seul pourcentage ne peut pas servir une pastille de 28 points et une
+/// carte pleine largeur : ce qui se lit comme un appui sur la première se lit
+/// comme un soubresaut de l'écran sur la seconde. L'enfoncement va donc de
+/// 8 % pour un petit contrôle à 2,5 % pour une grande surface.
+///
+/// [plusGrandCote] est le plus grand côté de l'élément ; null (taille pas
+/// encore connue) rend la valeur du milieu, sûre partout.
+double pressScaleFor(double? plusGrandCote) {
+  const petit = 40.0, grand = 320.0;
+  const scalePetit = 0.92, scaleGrand = 0.975;
+  if (plusGrandCote == null) return 0.95;
+  final t = ((plusGrandCote - petit) / (grand - petit)).clamp(0.0, 1.0);
+  return scalePetit + (scaleGrand - scalePetit) * t;
+}
 
 /// Tappable wrapper with a REAL spring (physics) press bounce — the authentic
 /// iOS "compress, then overshoot, then settle" feel, driven by a
@@ -18,7 +37,7 @@ class SpringPress extends StatefulWidget {
     super.key,
     required this.child,
     this.onTap,
-    this.pressedScale = 0.85,
+    this.pressedScale,
     this.popScale,
     this.haptic = true,
     this.behavior = HitTestBehavior.opaque,
@@ -28,7 +47,13 @@ class SpringPress extends StatefulWidget {
   final VoidCallback? onTap;
 
   /// How far the child compresses while held (1.0 = no compression).
-  final double pressedScale;
+  ///
+  /// Null — the default — measures the child at press time and picks the
+  /// amount from its size: a small control squishes clearly, a wide card
+  /// barely moves. A single percentage cannot serve both; 7 % on a 44-point
+  /// icon reads as a press, the same 7 % on a full-width card reads as the
+  /// screen lurching. See [pressScaleFor].
+  final double? pressedScale;
 
   /// When set (> 1.0), the release plays a MARKED pop: the child grows past
   /// full size to this scale, then spring-settles back to 1.0 — a bigger, more
@@ -54,6 +79,15 @@ class _SpringPressState extends State<SpringPress>
 
   bool get _enabled => widget.onTap != null;
 
+  /// L'échelle à l'enfoncement, mesurée si elle n'est pas imposée.
+  double get _pressedScale {
+    final fixe = widget.pressedScale;
+    if (fixe != null) return fixe;
+    final taille = context.size;
+    if (taille == null) return pressScaleFor(null);
+    return pressScaleFor(math.max(taille.width, taille.height));
+  }
+
   @override
   void dispose() {
     _c.dispose();
@@ -63,7 +97,7 @@ class _SpringPressState extends State<SpringPress>
   void _down(TapDownDetails _) {
     _c.stop();
     _c.animateTo(
-      widget.pressedScale,
+      _pressedScale,
       duration: const Duration(milliseconds: 90),
       curve: Curves.easeOut,
     );

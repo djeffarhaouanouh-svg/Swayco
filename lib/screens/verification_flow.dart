@@ -13,6 +13,7 @@ import '../services/profile_api.dart';
 import '../services/user_prefs.dart';
 import '../theme/swayco_theme.dart';
 import '../widgets/onb_popups.dart';
+import '../widgets/pressable.dart';
 import '../widgets/sway_onb_kit.dart';
 
 /// Un geste à faire sur le selfie, et l'emoji qui le montre. La CLÉ voyage avec
@@ -233,7 +234,7 @@ class _GlassCloseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return Pressable(
       onTap: onTap,
       child: Container(
         width: 40,

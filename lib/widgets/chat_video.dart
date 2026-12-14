@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
+import 'pressable.dart';
 import 'viewport_trigger.dart';
 
 /// La vignette d'une vidéo dans une bulle du chat : sa première image et un
@@ -429,7 +430,7 @@ class _VideoPreviewTileState extends State<VideoPreviewTile> {
               // lecture (puis il s'efface).
               if (playing && _showPause)
                 Center(
-                  child: GestureDetector(
+                  child: Pressable(
                     onTap: _pause,
                     child: Container(
                       width: 56,
@@ -466,7 +467,7 @@ class _VideoPreviewTileState extends State<VideoPreviewTile> {
                 Positioned(
                   top: 8,
                   right: 8,
-                  child: GestureDetector(
+                  child: Pressable(
                     onTap: _toggleSound,
                     child: Container(
                       width: 32,

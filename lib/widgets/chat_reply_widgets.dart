@@ -11,6 +11,7 @@ import '../services/cached_image.dart';
 import '../services/chat_api.dart';
 import '../theme/swayco_theme.dart';
 import 'glass_panel.dart';
+import 'pressable.dart';
 import 'swayco_animations.dart';
 
 /// `isGifUrl` vit avec les messages ; on le laisse accessible d'ici.
@@ -284,7 +285,7 @@ class ReplyBar extends StatelessWidget {
             _QuoteThumb(url: message.imageUrl),
           ],
           const SizedBox(width: 8),
-          GestureDetector(
+          Pressable(
             behavior: HitTestBehavior.opaque,
             onTap: onCancel,
             child: Container(
@@ -361,7 +362,7 @@ class EditBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          GestureDetector(
+          Pressable(
             behavior: HitTestBehavior.opaque,
             onTap: onCancel,
             child: Container(

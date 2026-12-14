@@ -5741,7 +5741,7 @@ class _ComposerState extends State<_Composer>
                     // d'emoji ; il a l'envoi de photo). Masquée pendant une
                     // modification : un texte ne se remplace pas par une image.
                     if (widget.editing == null)
-                    GestureDetector(
+                    Pressable(
                       behavior: HitTestBehavior.opaque,
                       onTap: widget.sending ? null : widget.onSendImage,
                       child: Padding(
