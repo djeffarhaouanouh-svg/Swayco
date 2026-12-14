@@ -625,7 +625,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       });
       _inputCtrl.clear();
       HapticFeedback.lightImpact();
-      SwaycoSounds.play(SwSound.msgSent);
       Analytics.track('message_edited');
       // Le corps a changé : l'ancienne traduction est fausse.
       if (_autoTranslate) {
@@ -1809,7 +1808,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       }
       if (_isGroup) _notifyGroup(body);
       HapticFeedback.lightImpact();
-      SwaycoSounds.play(SwSound.msgSent);
       _inputCtrl.clear();
       // Envoyé : le bandeau se vide (en cas d'échec il reste).
       if (mounted) setState(() => _replyTo = null);
@@ -1879,7 +1877,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       );
       if (_isGroup) _notifyGroup(body);
       HapticFeedback.lightImpact();
-      SwaycoSounds.play(SwSound.msgSent);
       // Le vrai message : relu tout de suite (la fin du fil suffit), sans
       // attendre que le flux temps réel le renvoie.
       final read = await _syncMessages();
@@ -2104,7 +2101,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       );
       if (_isGroup) _notifyGroup(AppStrings.t('push_video'));
       HapticFeedback.lightImpact();
-      SwaycoSounds.play(SwSound.msgSent);
       if (mounted) setState(() => _replyTo = null);
       unawaited(_syncMessages());
     } catch (e) {
@@ -2164,7 +2160,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       );
       if (_isGroup) _notifyGroup(kGifLabel);
       HapticFeedback.lightImpact();
-      SwaycoSounds.play(SwSound.msgSent);
       if (mounted) setState(() => _replyTo = null);
     } catch (e) {
       HapticFeedback.vibrate();
@@ -2203,7 +2198,6 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
       );
       if (_isGroup) _notifyGroup(AppStrings.t('voice_message'));
       HapticFeedback.lightImpact();
-      SwaycoSounds.play(SwSound.msgSent);
       if (mounted) setState(() => _replyTo = null);
     } catch (e) {
       HapticFeedback.vibrate();

@@ -458,7 +458,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       );
       Analytics.track('message_sent',
           props: {'source': 'discover_feed', 'type': 'text'});
-      SwaycoSounds.play(SwSound.msgSent);
       if (!mounted) return true;
       showSentConfirmation(context, AppStrings.t('dm_sent'));
       return true;
