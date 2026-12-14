@@ -5,6 +5,8 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../services/platform_glass.dart';
+import '../widgets/native_glass.dart';
 import '../widgets/tap_pad.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -6473,6 +6475,39 @@ class _CircleActionButton extends StatelessWidget {
 /// On = brand gradient, yellow icon and track; off = faint glass.
 /// À l'ouverture : posée d'emblée, SANS animation, avec « JA → FR » ; puis
 /// « JA → FR » se referme (seule animation) et le toggle se colle à « Traduction ».
+/// Le verre de la pastille Traduction.
+///
+/// iOS 26+ : le vrai Liquid Glass d'Apple, qui prend sa couleur de ce qu'il y
+/// a derrière. Android et iOS plus ancien : le même verre que partout
+/// ailleurs dans l'app — flou, teinte, liseré — à l'épaisseur des petits
+/// contrôles. Les deux chemins ont la même forme et la même hauteur, donc la
+/// mise en page ne bouge pas d'une plateforme à l'autre.
+///
+/// Le verre a de quoi travailler ici : la liste occupe tout l'écran et les
+/// messages passent SOUS l'en-tête quand on remonte le fil.
+class _PillGlass extends StatelessWidget {
+  const _PillGlass({required this.child});
+
+  final Widget child;
+
+  /// La moitié de la hauteur de la pastille : une forme de stade.
+  static const double _r = 18;
+
+  @override
+  Widget build(BuildContext context) {
+    if (useNativeGlass) {
+      return NativeGlass(borderRadius: _r, child: child);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(_r),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: SC.blurThin, sigmaY: SC.blurThin),
+        child: ColoredBox(color: SC.glassStrong, child: child),
+      ),
+    );
+  }
+}
+
 class _TranslatePill extends StatefulWidget {
   const _TranslatePill({
     required this.active,
@@ -6595,28 +6630,20 @@ class _TranslatePillState extends State<_TranslatePill>
                       PadTap(
                         behavior: HitTestBehavior.opaque,
                         onTap: widget.onTap,
-                        child: AnimatedContainer(
+                        child: _PillGlass(
+                          child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
                           height: 36,
                           padding: const EdgeInsets.fromLTRB(14, 0, 6, 0),
                           decoration: BoxDecoration(
-                            gradient: active ? SC.brandGradient : null,
-                            color: active ? null : SC.fg.withValues(alpha: 0.1),
+                            // Plus de dégradé ni de halo : le verre n'a pas de
+                            // couleur à lui, c'est tout l'intérêt. L'état
+                            // actif se lit sur l'interrupteur, pas sur le fond.
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
                               color: SC.stroke
-                                  .withValues(alpha: active ? 0.3 : 0.2),
+                                  .withValues(alpha: active ? 0.34 : 0.2),
                             ),
-                            boxShadow: active
-                                ? [
-                                    BoxShadow(
-                                      color: SC.brandBlue
-                                          .withValues(alpha: 0.55),
-                                      blurRadius: 22,
-                                      spreadRadius: -6,
-                                    ),
-                                  ]
-                                : const [],
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -6734,6 +6761,7 @@ class _TranslatePillState extends State<_TranslatePill>
                               ),
                             ],
                           ),
+                        ),
                         ),
                       ),
                     ],
