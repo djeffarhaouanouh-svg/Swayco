@@ -80,4 +80,32 @@ void main() {
     expect(constructions, apresDemarrage,
         reason: 'la page du dessous a été reconstruite pendant la transition');
   });
+
+  testWidgets('il arrive par la droite et repart par la gauche', (tester) async {
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(_hote(nav, const Text('liste')));
+    final milieu = tester.view.physicalSize.width /
+        tester.view.devicePixelRatio /
+        2;
+
+    nav.currentState!.push(chatThreadRoute(
+      builder: (_) => const Center(child: Text('fil')),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(tester.getCenter(find.text('fil')).dx, greaterThan(milieu),
+        reason: 'à l\'entrée il vient de la droite');
+    expect(chatThreadProgress.value, lessThan(0),
+        reason: 'la page du dessous recule à gauche');
+
+    await tester.pumpAndSettle();
+    nav.currentState!.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(tester.getCenter(find.text('fil')).dx, lessThan(milieu),
+        reason: 'à la sortie il part vers la gauche');
+    expect(chatThreadProgress.value, greaterThan(0),
+        reason: 'la page du dessous revient depuis la droite');
+    await tester.pumpAndSettle();
+  });
 }

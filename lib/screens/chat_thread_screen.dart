@@ -116,9 +116,9 @@ LinearGradient _chromeGradient({required double solid, required bool top}) {
 /// « traduit · voir l'original » (1b : text-muted).
 const Color _kMetaMuted = Color(0xFF77777D);
 
-/// Route for a conversation: slides in from the LEFT (toward the right) and,
-/// on close, goes back out to the left — the way the closing swipe goes.
-/// Où en est la fermeture du fil : 1 = le fil couvre l'écran, 0 = parti.
+/// Où en est le fil : ±1 = il couvre l'écran, 0 = parti. Le signe dit de quel
+/// côté : négatif pendant qu'il entre (la page du dessous recule à gauche),
+/// positif quand il repart (elle recule à droite).
 ///
 /// `root_shell` l'écoute pour décaler SA page du dessous pendant le geste.
 /// Sans ce décalage, la page découverte reste parfaitement figée et le fil se
@@ -132,10 +132,11 @@ final ValueNotifier<double> chatThreadProgress = ValueNotifier<double>(0);
 /// valeur des transitions d'iOS.
 const double kThreadParallax = 1 / 3;
 
-/// Route for a conversation: slides in from the LEFT (toward the right) and,
-/// on close, goes back out to the left — the way the closing swipe goes.
+/// Route for a conversation: slides in from the RIGHT and, on close, goes out to
+/// the LEFT — the way the closing swipe goes. Everything moves leftward.
 Route<void> chatThreadRoute({required WidgetBuilder builder}) {
-  return _ChatThreadRoute(
+  late final _ChatThreadRoute route;
+  return route = _ChatThreadRoute(
     transitionDuration: const Duration(milliseconds: 320),
     reverseTransitionDuration: const Duration(milliseconds: 260),
     pageBuilder: (context, _, _) => builder(context),
@@ -167,26 +168,34 @@ Route<void> chatThreadRoute({required WidgetBuilder builder}) {
                 ),
               ),
             FractionalTranslation(
-              translation: Offset(v - 1, 0),
+              // Entrée : depuis la droite. Sortie : vers la gauche. Les deux
+              // valent zéro à v = 1, le passage de l'une à l'autre ne se voit
+              // pas.
+              translation: Offset(route.entering ? 1 - v : v - 1, 0),
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   child!,
-                  // L'ombre du bord qui avance. Un dégradé étroit collé au
-                  // bord DROIT du fil — le côté qui fait face à ce qu'on
-                  // découvre. Un vrai BoxShadow plein écran coûterait un flou
-                  // à chaque image pour le même résultat.
-                  const Positioned(
+                  // L'ombre du bord qui fait face à la page du dessous : le
+                  // GAUCHE à l'entrée, le DROIT à la sortie. Un dégradé étroit ;
+                  // un vrai BoxShadow plein écran coûterait un flou à chaque
+                  // image pour le même résultat.
+                  Positioned(
                     top: 0,
                     bottom: 0,
-                    right: -14,
+                    left: route.entering ? -14 : null,
+                    right: route.entering ? null : -14,
                     width: 14,
                     child: IgnorePointer(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            begin: Alignment.centerRight,
-                            end: Alignment.centerLeft,
+                            begin: route.entering
+                                ? Alignment.centerLeft
+                                : Alignment.centerRight,
+                            end: route.entering
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
                             colors: [Color(0x00000000), Color(0x4D000000)],
                           ),
                         ),
@@ -220,8 +229,22 @@ class _ChatThreadRoute extends PageRouteBuilder<void> {
 
   AnimationController? get dragController => controller;
 
+  /// Vrai jusqu'à ce que le fil soit entièrement arrivé une première fois.
+  bool entering = true;
+
+  double get _signedProgress {
+    final v = controller?.value ?? 0;
+    return entering ? -v : v;
+  }
+
   void _publieProgression() {
-    chatThreadProgress.value = controller?.value ?? 0;
+    chatThreadProgress.value = _signedProgress;
+  }
+
+  void _noteArrivee(AnimationStatus s) {
+    if (s != AnimationStatus.completed || !entering) return;
+    entering = false;
+    _publieProgression();
   }
 
   @override
@@ -229,17 +252,19 @@ class _ChatThreadRoute extends PageRouteBuilder<void> {
     super.install();
     _open.add(this);
     controller?.addListener(_publieProgression);
+    controller?.addStatusListener(_noteArrivee);
     _publieProgression();
   }
 
   @override
   void dispose() {
     controller?.removeListener(_publieProgression);
+    controller?.removeStatusListener(_noteArrivee);
     _open.remove(this);
     // Le fil du dessous reprend la main ; plus aucun fil = la page du dessous
     // revient à sa place.
     chatThreadProgress.value =
-        _open.isEmpty ? 0 : (_open.last.controller?.value ?? 0);
+        _open.isEmpty ? 0 : _open.last._signedProgress;
     super.dispose();
   }
 }
