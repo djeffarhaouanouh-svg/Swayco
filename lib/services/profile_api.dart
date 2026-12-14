@@ -1665,6 +1665,32 @@ abstract final class ProfileApi {
     return s;
   }
 
+  /// Ceux à qui j'ai déjà écrit : les remontrer dans Discover ne sert à rien,
+  /// leur conversation est dans Messages. Qui m'a écrit sans que je réponde
+  /// reste dans le fil. Une lecture ratée ne cache personne de plus.
+  static Future<Set<String>> _discoverMessagedPeerIds(String myId) async {
+    final out = <String>{};
+    try {
+      // Par pages de 1000 (le plafond de PostgREST), les plus récents d'abord.
+      for (var page = 0; page < 5; page++) {
+        final rows = await _c
+            .from('messages')
+            .select('recipient')
+            .eq('sender', myId)
+            .order('created_at', ascending: false)
+            .range(page * 1000, page * 1000 + 999) as List;
+        for (final row in rows) {
+          final peer = (row as Map)['recipient']?.toString() ?? '';
+          if (peer.isNotEmpty) out.add(peer);
+        }
+        if (rows.length < 1000) break;
+      }
+    } catch (e) {
+      debugPrint('ProfileApi._discoverMessagedPeerIds failed: $e');
+    }
+    return out;
+  }
+
   /// Peer ids Discover should hide even if the SQL RPC is still on an
   /// older migration: accepted matches only. Pending likes stay visible so
   /// Restart still has a deck after a full pass.
@@ -1794,6 +1820,7 @@ abstract final class ProfileApi {
       // Les amis à retirer du fil : demandés MAINTENANT, en même temps que le
       // fil, et plus après lui (un aller-retour de moins, bout à bout).
       final skipIdsF = _discoverSkipPeerIds(myId);
+      final messagedF = _discoverMessagedPeerIds(myId);
       // Mon profil ne sert ici qu'à CLASSER (pays rêvé, pays, intérêts) : celui
       // déjà lu pendant cette session suffit, sans attendre le réseau. Il est
       // relu en arrière-plan pour la prochaine fois.
@@ -1862,7 +1889,7 @@ abstract final class ProfileApi {
       // Client-side belt: hide matches / my pending likes even if the
       // DB hasn't applied migration 0050 yet. Queried inline (not via
       // FriendshipApi) to avoid a circular import with friendship_api.dart.
-      final skipIds = await skipIdsF;
+      final skipIds = {...await skipIdsF, ...await messagedF};
 
       final ids = <String>{};
       final candidates = [...result, for (final rows in await extras) ...rows]
