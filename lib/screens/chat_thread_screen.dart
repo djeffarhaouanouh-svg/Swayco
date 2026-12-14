@@ -5330,13 +5330,12 @@ class _ComposerState extends State<_Composer>
   /// Vrai tant qu'on attend que les langues arrivent avant de taper.
   bool _waitingForLangs = false;
 
-  /// Tape le texte d'aide une fois qu'il est DÉFINITIF : ma langue et celle
-  /// du pair arrivent un instant après l'ouverture, et taper « Écrivez en
-  /// Français » pour le remplacer aussitôt par « Écris en français, Lucía
-  /// lit en espagnol » cassait l'animation. On patiente 1,2 s au plus.
+  /// Tape le texte d'aide une fois qu'il est DÉFINITIF : ma langue arrive un
+  /// instant après l'ouverture, et remplacer le texte en cours de frappe
+  /// cassait l'animation. On patiente 1,2 s au plus.
   void _typeWhenLangsKnown([int waitedMs = 0]) {
     if (!mounted) return;
-    final known = widget.myLang.isNotEmpty && widget.peerLang.isNotEmpty;
+    final known = widget.myLang.isNotEmpty;
     if (!known && waitedMs < 1200) {
       _waitingForLangs = true;
       Timer(const Duration(milliseconds: 150),
@@ -5453,27 +5452,10 @@ class _ComposerState extends State<_Composer>
       return widget.hintOverride;
     }
     final me = widget.myLang.trim().split('-').first;
-    final peer = widget.peerLang.trim().split('-').first;
-    if (widget.autoTranslate &&
-        me.isNotEmpty &&
-        peer.isNotEmpty &&
-        me != peer &&
-        widget.peerFirstName.isNotEmpty) {
-      return AppStrings.t(
-        'composer_hint_cross',
-        args: {
-          'me': _langName(me),
-          'peer': _langName(peer),
-          'name': widget.peerFirstName,
-        },
-      );
+    if (findLanguageByCode(widget.myLang) == null) {
+      return AppStrings.t('composer_message_hint');
     }
-    final lang = findLanguageByCode(widget.myLang);
-    if (lang == null) return AppStrings.t('composer_message_hint');
-    return AppStrings.t(
-      'composer_message_hint_lang',
-      args: {'lang': lang.label},
-    );
+    return AppStrings.t('composer_message_hint_lang', args: {'lang': _langName(me)});
   }
 
   /// Nom de la langue [code] dans la langue de l'interface (« espagnol »).
@@ -5651,9 +5633,8 @@ class _ComposerState extends State<_Composer>
                               fontSize: 14,
                               height: 1.25,
                             ),
-                            // Deux lignes au plus : « Écris en français, Lucía
-                            // lit en espagnol » tient sur deux (maquette 1b).
-                            hintMaxLines: 2,
+                            // Une seule ligne : « Écris en français… ».
+                            hintMaxLines: 1,
                             filled: false,
                             contentPadding: const EdgeInsets.fromLTRB(
                               4,
