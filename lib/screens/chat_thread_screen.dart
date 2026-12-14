@@ -5441,20 +5441,13 @@ class _ComposerState extends State<_Composer>
   /// language — "Écrivez en Français" for a French user — falling back to the
   /// plain "Message" when their language is unknown.
   String get _composerHint {
-    // Groupe : « Écris au groupe », sans langue du pair.
-    if (widget.hintOverride.isNotEmpty) {
-      // « Écris en français, chacun te lit dans sa langue » quand la traduction
-      // est active ; sinon « Écris au groupe ».
-      final mine = widget.myLang.trim().split('-').first;
-      if (widget.autoTranslate && mine.isNotEmpty) {
-        return AppStrings.t('group_hint_cross', args: {'me': _langName(mine)});
-      }
+    final me = widget.myLang.trim().split('-').first;
+    final known = findLanguageByCode(widget.myLang) != null;
+    // Groupe sans traduction (ou langue inconnue) : « Écris au groupe ».
+    if (widget.hintOverride.isNotEmpty && !(widget.autoTranslate && known)) {
       return widget.hintOverride;
     }
-    final me = widget.myLang.trim().split('-').first;
-    if (findLanguageByCode(widget.myLang) == null) {
-      return AppStrings.t('composer_message_hint');
-    }
+    if (!known) return AppStrings.t('composer_message_hint');
     return AppStrings.t('composer_message_hint_lang', args: {'lang': _langName(me)});
   }
 
