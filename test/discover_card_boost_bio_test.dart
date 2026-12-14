@@ -30,7 +30,8 @@ void main() {
   final opened = <String>[];
   setUp(opened.clear);
 
-  Future<void> pump(WidgetTester tester, RemoteProfile p) async {
+  Future<void> pump(WidgetTester tester, RemoteProfile p,
+      {List<String> photos = const ['https://x.test/a.jpg']}) async {
     tester.view.physicalSize = const Size(375, 667);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -38,7 +39,7 @@ void main() {
       home: Scaffold(
         body: DiscoverFeed(
           controller: ScrollController(),
-          entries: [(profile: p, photos: ['https://x.test/a.jpg'])],
+          entries: [(profile: p, photos: photos)],
           likedIds: const {},
           onToggleLike: (_) {},
           onOpenProfile: (p) => opened.add(p.id),
@@ -55,6 +56,15 @@ void main() {
     ));
     await tester.pump();
   }
+
+  testWidgets('carrousel : toucher le prénom ou le pays ouvre le profil',
+      (tester) async {
+    await pump(tester, person(),
+        photos: ['https://x.test/a.jpg', 'https://x.test/b.jpg']);
+    await tester.tap(find.text('Nom0'), warnIfMissed: false);
+    await tester.tap(find.text('France'), warnIfMissed: false);
+    expect(opened, ['p0', 'p0']);
+  });
 
   testWidgets('bio sur deux lignes au plus, sous le pays', (tester) async {
     final bio = 'Passionné de foot et de cuisine. ' * 8;

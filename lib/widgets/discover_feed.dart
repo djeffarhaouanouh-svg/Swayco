@@ -666,7 +666,11 @@ class _FeedCard extends StatelessWidget {
                         ? 14
                         // La zone tactile du lecteur déborde de 7 sous lui.
                         : (entry.profile.hasVoiceIntro ? 35 : 42),
-                    child: _CardInfo(profile: entry.profile, chips: !writing),
+                    child: _CardInfo(
+                      profile: entry.profile,
+                      chips: !writing,
+                      onName: writing ? null : onTap,
+                    ),
                   ),
                   // « Il y a d'autres photos ».
                   if (!writing && entry.photos.length > 1)
@@ -1064,10 +1068,22 @@ class _PhotoFanState extends State<_PhotoFan>
 
 /// « Prénom, âge », le drapeau et le pays, puis les puces qui tiennent.
 class _CardInfo extends StatelessWidget {
-  const _CardInfo({required this.profile, this.chips = true});
+  const _CardInfo({required this.profile, this.chips = true, this.onName});
 
   final RemoteProfile profile;
   final bool chips;
+
+  /// Toucher le prénom ou le pays ouvre le profil. Sans ça, sur une carte à
+  /// plusieurs photos, ils tombaient dans la zone « photo précédente ».
+  final VoidCallback? onName;
+
+  /// Translucide : le toucher est pris ici, mais un glissement parti du texte
+  /// fait toujours défiler les photos dessous.
+  Widget _opensProfile(Widget row) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: onName,
+        child: IgnorePointer(child: row),
+      );
 
   static const _shadow = [Shadow(color: Color(0x80000000), blurRadius: 6)];
 
@@ -1087,8 +1103,9 @@ class _CardInfo extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        IgnorePointer(
-          child: Row(
+        _opensProfile(
+          Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Flexible(
               child: Text(
@@ -1126,8 +1143,9 @@ class _CardInfo extends StatelessWidget {
         )),
         if (country.isNotEmpty) ...[
           const SizedBox(height: 8),
-          IgnorePointer(
-            child: Row(
+          _opensProfile(
+            Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               RoundFlag(country: country, language: p.language, size: 23),
               const SizedBox(width: 7),
