@@ -116,16 +116,8 @@ LinearGradient _chromeGradient({required double solid, required bool top}) {
 /// « traduit · voir l'original » (1b : text-muted).
 const Color _kMetaMuted = Color(0xFF77777D);
 
-/// Route d'une conversation : elle entre par la DROITE et ressort par la
-/// droite, comme toutes les pages d'iOS.
-///
-/// Elle entrait par la gauche et se fermait en balayant vers la gauche —
-/// l'inverse exact du reste du téléphone. Le réflexe de n'importe quel
-/// utilisateur d'iPhone (tirer depuis le bord gauche vers la droite pour
-/// revenir) ne faisait donc rien ici, et le geste qui marchait allait dans
-/// l'autre sens. Un sens de transition ne se remarque pas quand il est bon ;
-/// quand il est inversé, tout l'écran paraît faux sans qu'on sache dire
-/// pourquoi.
+/// Route for a conversation: slides in from the LEFT (toward the right) and,
+/// on close, goes back out to the left — the way the closing swipe goes.
 /// Où en est la fermeture du fil : 1 = le fil couvre l'écran, 0 = parti.
 ///
 /// `root_shell` l'écoute pour décaler SA page du dessous pendant le geste.
@@ -175,26 +167,26 @@ Route<void> chatThreadRoute({required WidgetBuilder builder}) {
                 ),
               ),
             FractionalTranslation(
-              translation: Offset(1 - v, 0),
+              translation: Offset(v - 1, 0),
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
                   child!,
                   // L'ombre du bord qui avance. Un dégradé étroit collé au
-                  // bord GAUCHE du fil — le côté qui fait face à ce qu'on
+                  // bord DROIT du fil — le côté qui fait face à ce qu'on
                   // découvre. Un vrai BoxShadow plein écran coûterait un flou
                   // à chaque image pour le même résultat.
                   const Positioned(
                     top: 0,
                     bottom: 0,
-                    left: -14,
+                    right: -14,
                     width: 14,
                     child: IgnorePointer(
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
-                            begin: Alignment.centerLeft,
-                            end: Alignment.centerRight,
+                            begin: Alignment.centerRight,
+                            end: Alignment.centerLeft,
                             colors: [Color(0x00000000), Color(0x4D000000)],
                           ),
                         ),
@@ -1777,8 +1769,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     final c = _closeCtrl;
     if (c == null) return;
     final w = MediaQuery.sizeOf(context).width;
-    // Vers la DROITE (delta positif) = on s'en va, donc la progression baisse.
-    c.value = (c.value - (d.primaryDelta ?? 0) / w).clamp(0.0, 1.0);
+    c.value = (c.value + (d.primaryDelta ?? 0) / w).clamp(0.0, 1.0);
   }
 
   void _closeDragEnd(double velocity) {
@@ -1786,8 +1777,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
     if (c == null) return;
     _closeCtrl = null;
     final nav = Navigator.of(context);
-    // Lancé vers la droite, ou lâché au-delà de la moitié : ça part.
-    final close = velocity > 700 || (velocity >= -300 && c.value < 0.5);
+    final close = velocity < -700 || (velocity <= 300 && c.value < 0.5);
     _threadDragging = false;
     final ms = (260 * (close ? c.value : 1 - c.value)).round().clamp(80, 260);
     if (close) {
@@ -2323,21 +2313,17 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         (_error != null ? 40 : 0);
     return Scaffold(
       backgroundColor: _kThreadBg,
-      // canPop:false laisse NOTRE geste piloter la sortie plutôt que celui du
-      // système : il va dans le même sens que celui d'iOS (bord gauche vers la
-      // droite) mais fonctionne depuis tout l'écran, pas seulement depuis le
-      // bord. Flèche, maybePop et retour Android passent par
-      // onPopInvokedWithResult, qui ferme la page.
+      // canPop:false coupe le glissement retour d'iOS (bord gauche → droite) :
+      // ici on ne quitte qu'en balayant vers la gauche. Flèche, maybePop et
+      // retour Android passent par onPopInvokedWithResult, qui ferme la page.
       body: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) Navigator.of(context).pop();
         },
         child: GestureDetector(
-          // Fermeture au doigt : la page suit le doigt vers la DROITE,
-          // n'importe où sur l'écran — donc le bord gauche d'iOS marche, et
-          // le reste de l'écran aussi. Au relâcher elle part (assez loin ou
-          // lancée) ou revient.
+          // Fermeture au doigt : la page suit le doigt vers la GAUCHE, n'importe
+          // où ; au relacher elle part (assez loin ou lance) ou revient.
           onHorizontalDragStart: _closeDragStart,
           onHorizontalDragUpdate: _closeDragUpdate,
           onHorizontalDragEnd: (d) => _closeDragEnd(d.primaryVelocity ?? 0),

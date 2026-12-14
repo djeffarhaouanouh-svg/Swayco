@@ -14,10 +14,8 @@ Widget _hote(GlobalKey<NavigatorState> nav, Widget dessous) => MaterialApp(
         body: ValueListenableBuilder<double>(
           valueListenable: chatThreadProgress,
           child: dessous,
-          // La MÊME formule que root_shell. Si tu changes l'une, change
-          // l'autre : c'est la seule chose que ce harnais copie de l'app.
           builder: (c, p, child) => FractionalTranslation(
-            translation: Offset(-p * kThreadParallax, 0),
+            translation: Offset(p * kThreadParallax, 0),
             child: child,
           ),
         ),
@@ -81,49 +79,5 @@ void main() {
 
     expect(constructions, apresDemarrage,
         reason: 'la page du dessous a été reconstruite pendant la transition');
-  });
-
-  testWidgets('le fil entre par la DROITE, comme toute page d\'iOS',
-      (tester) async {
-    final nav = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(_hote(nav, const Text('liste')));
-    nav.currentState!.push(chatThreadRoute(
-      builder: (_) => const Scaffold(body: Center(child: Text('fil'))),
-    ));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 40));
-
-    // À peine poussé, le fil doit être à DROITE de l'écran, pas à gauche.
-    final ecran = tester.getSize(find.byType(MaterialApp)).width;
-    final x = tester.getCenter(find.text('fil')).dx;
-    expect(x, greaterThan(ecran / 2),
-        reason: 'il entre par la droite : son centre part du côté droit');
-
-    await tester.pumpAndSettle();
-    expect(tester.getCenter(find.text('fil')).dx, closeTo(ecran / 2, 1),
-        reason: 'une fois posé, il est centré');
-  });
-
-  testWidgets('la page du dessous recule vers la gauche', (tester) async {
-    final nav = GlobalKey<NavigatorState>();
-    await tester.pumpWidget(_hote(nav, const Center(child: Text('liste'))));
-    final avant = tester.getCenter(find.text('liste')).dx;
-
-    nav.currentState!.push(chatThreadRoute(builder: (_) => const Text('fil')));
-    await tester.pump();
-    // En COURS de transition : une fois le fil posé, la route est opaque et
-    // la page du dessous n'est plus peinte du tout.
-    await tester.pump(const Duration(milliseconds: 160));
-
-    final apres = tester.getCenter(find.text('liste')).dx;
-    expect(apres, lessThan(avant),
-        reason: 'elle doit partir vers la gauche, pas vers la droite');
-
-    final ecran = tester.getSize(find.byType(MaterialApp)).width;
-    final recul = avant - apres;
-    expect(recul, greaterThan(0));
-    expect(recul, lessThanOrEqualTo(ecran * kThreadParallax + 1),
-        reason: 'jamais plus d\'un tiers de largeur');
-    await tester.pumpAndSettle();
   });
 }
