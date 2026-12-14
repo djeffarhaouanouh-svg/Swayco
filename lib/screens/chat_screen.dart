@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/tap_pad.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:google_fonts/google_fonts.dart';
@@ -3425,50 +3426,15 @@ class _NoFriendsEmpty extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Remonté vers le haut (et non au centre exact) : sous la barre du bas, le
-    // centre de la zone paraît trop bas.
-    return Align(
-      alignment: const Alignment(0, -0.55),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: BoxDecoration(
-                color: SC.menu,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.people_outline,
-                color: SC.textMuted,
-                size: 34,
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              AppStrings.t('chat_no_friends_title'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: SC.textPrimary,
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              AppStrings.t('chat_no_friends_body'),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                  color: SC.textMuted,
-                  fontSize: 13,
-                  height: 1.4),
-            ),
-          ],
-        ),
-      ),
+    return EmptyState(
+      icon: Icons.people_outline,
+      title: AppStrings.t('chat_no_friends_title'),
+      hint: AppStrings.t('chat_no_friends_body'),
+      // Sans ce bouton, quelqu'un qui vient de s'inscrire ouvre Messages,
+      // lit qu'il n'a personne, et n'a rien à toucher. Le libellé réutilise
+      // `discover_title`, déjà traduit dans les 13 langues.
+      actionLabel: AppStrings.t('discover_title'),
+      onAction: () => NavTab.select(NavTab.discover),
     );
   }
 }
