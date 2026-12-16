@@ -5629,6 +5629,44 @@ class _ComposerState extends State<_Composer>
     );
   }
 
+  /// « Écris en français… », centré verticalement dans le champ. S'efface (et
+  /// revient en fondu) avec le focus, disparaît dès qu'il y a du texte, ne
+  /// reçoit aucun toucher.
+  Widget _hintOverlay() {
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: ValueListenableBuilder<TextEditingValue>(
+          valueListenable: widget.controller,
+          builder: (context, value, _) {
+            if (value.text.isNotEmpty ||
+                _hintFade.value == 0 ||
+                _typedHint.isEmpty) {
+              return const SizedBox.shrink();
+            }
+            return Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4, right: 8),
+                child: Text(
+                  _typedHint,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: SC.fg.withValues(
+                      alpha: 0.55 * Curves.easeOut.transform(_hintFade.value),
+                    ),
+                    fontSize: 14,
+                    height: 1.25,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildIdleBar() {
     final holding = _voice.state == VoiceRecState.holding;
     // Lowered: use only part of the bottom safe-area inset so the bar sits a
@@ -5715,7 +5753,14 @@ class _ComposerState extends State<_Composer>
                       // plus un long message.
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: 50),
-                        child: TextField(
+                        // passthrough : le champ garde les 50 px minimum (toute
+                        // la hauteur reste tactile). Le texte d'aide est posé
+                        // PAR-DESSUS, centré à la main : celui d'InputDecoration
+                        // se collait en haut dans un champ multiligne.
+                        child: Stack(
+                          fit: StackFit.passthrough,
+                          children: [
+                        TextField(
                           controller: widget.controller,
                           focusNode: _focus,
                           enabled: !widget.sending,
@@ -5730,19 +5775,7 @@ class _ComposerState extends State<_Composer>
                           cursorColor: SC.accentFg,
                           style: TextStyle(color: SC.textPrimary),
                           decoration: InputDecoration(
-                            // Effacé dès que le champ a le focus.
-                            // S'efface / revient en fondu avec le focus.
-                            hintText: _hintFade.value == 0 ? null : _typedHint,
-                            hintStyle: TextStyle(
-                              color: SC.fg.withValues(
-                                alpha: 0.55 *
-                                    Curves.easeOut.transform(_hintFade.value),
-                              ),
-                              fontSize: 14,
-                              height: 1.25,
-                            ),
-                            // Une seule ligne : « Écris en français… ».
-                            hintMaxLines: 1,
+                            // Le texte d'aide est dessiné plus bas (_hintOverlay).
                             filled: false,
                             contentPadding: const EdgeInsets.fromLTRB(
                               4,
@@ -5755,6 +5788,9 @@ class _ComposerState extends State<_Composer>
                             focusedBorder: InputBorder.none,
                           ),
                           onSubmitted: (_) => widget.onSend(),
+                        ),
+                            _hintOverlay(),
+                          ],
                         ),
                       ),
                     ),
