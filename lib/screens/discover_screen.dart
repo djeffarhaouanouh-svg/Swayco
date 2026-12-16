@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import '../services/platform_glass.dart';
 import '../services/notif_enable_flow.dart';
 import 'dart:math' as math;
 import 'dart:math' show Random;
@@ -903,13 +902,10 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       130.0,
       GlassNavBar.totalReservedHeight + safeBottom + 24,
     );
-    // Le bas des boutons de la carte : 9 points de jour au-dessus de la barre
-    // (la valeur choisie sur capture). La barre d'iOS 26 monte une dizaine de
-    // points plus haut que sa place.
-    final buttonsBottom = safeBottom +
-        GlassNavBar.totalReservedHeight +
-        (useNativeGlass ? 10 : 0) +
-        9;
+    // Le bas des boutons de la carte : 9 points de jour au-dessus du haut
+    // VISIBLE de la barre, le même sur toutes les plateformes (la barre sait
+    // où elle est : voir [GlassNavBar.visibleTop]).
+    final buttonsBottom = GlassNavBar.visibleTop(safeBottom) + 9;
     final Widget body;
     if (_feedLoading) {
       body = Center(

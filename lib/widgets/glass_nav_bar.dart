@@ -101,6 +101,20 @@ class GlassNavBar extends StatefulWidget {
   /// Total vertical space to reserve below content (height + float gap).
   static const double totalReservedHeight = height + floatBottom;
 
+  /// De combien la barre NATIVE d'iOS 26 est dessinée plus haut que sa place
+  /// (la vue native déborde du créneau de 68 points que lui laisse Flutter).
+  /// Mesuré sur capture : les boutons d'une carte, posés à 9 points d'une barre
+  /// supposée à 68, la chevauchaient de 2,6 points ; il manquait 22 points au
+  /// total. Zéro sur la barre de l'app (web, Android, iOS plus ancien).
+  static const double nativeRise = 22.0;
+
+  /// Distance entre le bas de l'écran et le haut VISIBLE de la barre, quelle
+  /// que soit la plateforme. Une page qui pose quelque chose juste au-dessus de
+  /// la barre part de là, sans connaître la plateforme : le jour est le même
+  /// partout.
+  static double visibleTop(double safeBottom) =>
+      safeBottom + totalReservedHeight + (useNativeGlass ? nativeRise : 0);
+
   // Kept for callers that still reference hugRadius — value unused in layout.
   static const double hugRadius = 28;
 
