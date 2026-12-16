@@ -26,6 +26,26 @@ import 'profile_cache.dart';
 /// quelques clés ici est sûr — le reste (bio, is_pro, badges…) s'efface
 /// simplement le temps d'un instant, jusqu'à ce que le vrai rechargement les
 /// restaure.
+/// Parmi les lignes DÉJÀ affichées que la dernière lecture n'a pas ramenées
+/// ([carried]), celles qu'on garde.
+///
+/// [stillThere] : ce que la base répond quand on redemande ces profils, ou
+/// `null` si la lecture a échoué. Un échec garde tout (comme avant : un accroc
+/// réseau ne fait pas disparaître de conversations) ; une réponse ne garde que
+/// les profils qui existent encore, donc un compte supprimé disparaît, avec sa
+/// bulle et sa ligne. Le profil frais remplace l'ancien.
+List<RemoteProfile> rowsToCarryOver(
+  List<RemoteProfile> carried,
+  List<RemoteProfile>? stillThere,
+) {
+  if (stillThere == null) return carried;
+  final fresh = {for (final p in stillThere) p.id: p};
+  return [
+    for (final p in carried)
+      if (fresh.containsKey(p.id)) fresh[p.id]!,
+  ];
+}
+
 abstract final class ChatListCache {
   static const int _maxRows = 30;
   static String _key(String uid) => 'chat_list_cache_v1_$uid';

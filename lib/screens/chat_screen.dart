@@ -534,10 +534,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // A racy second fetch can miss a peer the list already showed (limit
       // window, fetchByIds hiccup). Keep the row the user already saw unless
       // they blocked it or deleted it.
-      for (final p in _friends) {
-        if (hiddenPeers.contains(p.id)) continue;
-        if (visible.any((v) => v.id == p.id)) continue;
-        if (isVisible(p)) visible.add(p);
+      // Mais pas un compte SUPPRIMÉ : sa ligne (et sa bulle en haut) restaient
+      // pour toujours, puisque l'instantané de la liste les remettait à chaque
+      // lancement. On redemande donc ces profils : ceux qui n'existent plus
+      // partent ; si la lecture échoue, on garde tout comme avant.
+      final carried = [
+        for (final p in _friends)
+          if (!hiddenPeers.contains(p.id) &&
+              !visible.any((v) => v.id == p.id) &&
+              isVisible(p))
+            p,
+      ];
+      if (carried.isNotEmpty) {
+        List<RemoteProfile>? stillThere;
+        try {
+          stillThere =
+              await ProfileApi.fetchByIds([for (final p in carried) p.id]);
+        } catch (_) {
+          stillThere = null;
+        }
+        visible.addAll(rowsToCarryOver(carried, stillThere));
       }
       // Tout le monde a sa ligne : un match sans message compris. Les rangées
       // muettes descendent sous les conversations, du match le plus récent au
