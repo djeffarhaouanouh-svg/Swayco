@@ -5574,52 +5574,58 @@ class _ComposerState extends State<_Composer>
         : name;
   }
 
-  /// Surface pleine du champ (maquette 1b sombre / 1c clair). Le contour est
-  /// dessiné en foregroundDecoration : il ne change PAS la taille (54 px).
+  /// Le champ de saisie, en VERRE comme celui de ChatGPT : translucide, on voit
+  /// les messages passer dessous.
+  ///
+  /// iOS 26+ : le vrai Liquid Glass d'Apple, sans fond ni ombre à nous. Ailleurs
+  /// (Android, iOS plus ancien, web) : le verre de l'app — flou, teinte, liseré
+  /// — la même recette que la pastille Traduction. Même forme et même hauteur
+  /// (54 px) des deux côtés : la mise en page ne bouge pas.
   Widget _fieldSurface({
     required double radius,
     EdgeInsetsGeometry? padding,
     required Widget child,
   }) {
+    final inner = padding == null ? child : Padding(padding: padding, child: child);
+    if (useNativeGlass) {
+      return NativeGlass(borderRadius: radius, child: inner);
+    }
     final light = SC.light;
-    return Container(
-      padding: padding,
-      clipBehavior: Clip.antiAlias,
+    final shape = BorderRadius.circular(radius);
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: light ? const Color(0xFFF7F7F8) : const Color(0xFF1F1F24),
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: shape,
         boxShadow: light
             ? const [
                 BoxShadow(
-                  color: Color(0x2904123A), // rgba(4,18,58,.16)
+                  color: Color(0x2904123A),
                   blurRadius: 28,
                   offset: Offset(0, 6),
-                ),
-                BoxShadow(
-                  color: Color(0x1A04123A), // rgba(4,18,58,.10)
-                  blurRadius: 3,
-                  offset: Offset(0, 1),
                 ),
               ]
             : const [
                 BoxShadow(
-                  color: Color(0x99000000), // noir 60 %
-                  blurRadius: 28,
+                  color: Color(0x66000000),
+                  blurRadius: 24,
                   offset: Offset(0, 6),
-                ),
-                BoxShadow(
-                  color: Color(0x66000000), // noir 40 %
-                  blurRadius: 3,
-                  offset: Offset(0, 1),
                 ),
               ],
       ),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        // SC.stroke : blanc 18 % en sombre, bleu de marque 15 % en clair.
-        border: Border.all(color: SC.stroke, width: 1),
+      child: ClipRRect(
+        borderRadius: shape,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: SC.blurRegular, sigmaY: SC.blurRegular),
+          child: Container(
+            color: light ? const Color(0xD9FFFFFF) : SC.glassStrong,
+            foregroundDecoration: BoxDecoration(
+              borderRadius: shape,
+              // SC.stroke : blanc 18 % en sombre, bleu de marque 15 % en clair.
+              border: Border.all(color: SC.stroke, width: 1),
+            ),
+            child: inner,
+          ),
+        ),
       ),
-      child: child,
     );
   }
 
@@ -6481,7 +6487,14 @@ class _PillGlass extends StatelessWidget {
       borderRadius: BorderRadius.circular(_r),
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: SC.blurThin, sigmaY: SC.blurThin),
-        child: ColoredBox(color: SC.glassStrong, child: child),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: SC.glassStrong,
+            borderRadius: BorderRadius.circular(_r),
+            border: Border.all(color: SC.stroke, width: 1),
+          ),
+          child: child,
+        ),
       ),
     );
   }
