@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:livekit_translate/screens/chat_thread_screen.dart'
-    show chatThreadRoute, chatThreadProgress, kThreadParallax;
+    show chatThreadRoute, chatThreadProgress, chatThreadSettled, kThreadParallax;
 
 /// La fermeture d'un fil : la page du dessous doit AVANCER avec lui, au tiers
 /// de sa vitesse. Sans ce décalage, le fil glisse sur une image figée — c'est
@@ -107,5 +107,29 @@ void main() {
     expect(chatThreadProgress.value, greaterThan(0),
         reason: 'la page du dessous revient depuis la droite');
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('verre natif : seulement quand le fil est posé', (tester) async {
+    // Une vue native ne suit pas une page qui glisse : elle laissait un
+    // rectangle bleu nuit sur la photo et le prénom pendant la transition.
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(_hote(nav, const Text('liste')));
+    expect(chatThreadSettled.value, isFalse);
+
+    nav.currentState!.push(chatThreadRoute(builder: (_) => const Text('fil')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(chatThreadSettled.value, isFalse, reason: 'il entre encore');
+
+    await tester.pumpAndSettle();
+    expect(chatThreadSettled.value, isTrue, reason: 'il est posé');
+
+    nav.currentState!.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(chatThreadSettled.value, isFalse, reason: 'il repart');
+
+    await tester.pumpAndSettle();
+    expect(chatThreadSettled.value, isFalse, reason: 'plus aucun fil');
   });
 }

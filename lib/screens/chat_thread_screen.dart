@@ -128,6 +128,16 @@ const Color _kMetaMuted = Color(0xFF77777D);
 /// profondeur, pas l'ombre ni la durée.
 final ValueNotifier<double> chatThreadProgress = ValueNotifier<double>(0);
 
+/// Vrai quand le fil du dessus est POSÉ : ni en train d'entrer, ni de sortir,
+/// ni sous le doigt.
+///
+/// Le verre natif d'Apple (boutons de l'en-tête, pastille, champ) est une vue
+/// iOS posée à part : elle ne suit pas la page qui glisse, et le calque
+/// qu'iOS met autour d'elle recouvrait la photo et le prénom d'un rectangle
+/// bleu nuit pendant toute la transition. Tant que ça bouge, c'est donc le
+/// verre de l'app (même forme, même taille) ; le natif revient une fois posé.
+final ValueNotifier<bool> chatThreadSettled = ValueNotifier<bool>(false);
+
 /// De combien la page du dessous suit, en fraction de largeur. Le tiers est la
 /// valeur des transitions d'iOS.
 const double kThreadParallax = 1 / 3;
@@ -156,17 +166,9 @@ Route<void> chatThreadRoute({required WidgetBuilder builder}) {
             : Curves.easeOutCubic.transform(animation.value);
         return Stack(
           children: [
-            // Le voile sur la page découverte : fort tant que le fil la
-            // couvre, levé quand il est parti. Elle sort de l'ombre au lieu
-            // d'être à pleine lumière dès le premier pixel.
-            if (v > 0)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: ColoredBox(
-                    color: Colors.black.withValues(alpha: 0.25 * v),
-                  ),
-                ),
-              ),
+            // Pas de voile sombre sur la page découverte : à 25 % de noir sur le
+            // fond bleu nuit il se lisait comme un rectangle posé sur les bulles
+            // et les prénoms de la liste, à l'ouverture comme à la fermeture.
             FractionalTranslation(
               // Entrée : depuis la droite. Sortie : vers la gauche. Les deux
               // valent zéro à v = 1, le passage de l'une à l'autre ne se voit
@@ -241,6 +243,12 @@ class _ChatThreadRoute extends PageRouteBuilder<void> {
     chatThreadProgress.value = _signedProgress;
   }
 
+  void _noteStatut(AnimationStatus s) {
+    if (_open.isNotEmpty && identical(_open.last, this)) {
+      chatThreadSettled.value = s == AnimationStatus.completed;
+    }
+  }
+
   void _noteArrivee(AnimationStatus s) {
     if (s != AnimationStatus.completed || !entering) return;
     entering = false;
@@ -253,6 +261,8 @@ class _ChatThreadRoute extends PageRouteBuilder<void> {
     _open.add(this);
     controller?.addListener(_publieProgression);
     controller?.addStatusListener(_noteArrivee);
+    controller?.addStatusListener(_noteStatut);
+    _noteStatut(controller?.status ?? AnimationStatus.dismissed);
     _publieProgression();
   }
 
@@ -260,7 +270,10 @@ class _ChatThreadRoute extends PageRouteBuilder<void> {
   void dispose() {
     controller?.removeListener(_publieProgression);
     controller?.removeStatusListener(_noteArrivee);
+    controller?.removeStatusListener(_noteStatut);
     _open.remove(this);
+    chatThreadSettled.value = _open.isNotEmpty &&
+        _open.last.controller?.status == AnimationStatus.completed;
     // Le fil du dessous reprend la main ; plus aucun fil = la page du dessous
     // revient à sa place.
     chatThreadProgress.value =
@@ -2389,10 +2402,13 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                     ),
                     Padding(
                     padding: EdgeInsets.only(top: safeTop, bottom: _kChromeFade),
-                    child: Column(
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: chatThreadSettled,
+                      builder: (context, settled, _) => Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         _ThreadHeader(
+                          nativeGlass: settled,
                           title: _isGroup
                               ? (_g?.name ?? widget.title)
                               : widget.title,
@@ -2418,6 +2434,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                                   iconSize: 21,
                                   semanticLabel: AppStrings.t('group_add'),
                                   onTap: _addGroupMembers,
+                                  allowNative: settled,
                                 )
                               : null,
                           peer: _peer,
@@ -2447,9 +2464,11 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                             fromLang: _peer?.language ?? '',
                             toLang: _myLang,
                             onTap: _toggleAutoTranslate,
+                            nativeGlass: settled,
                           ),
                         if (_error != null) _ErrorBanner(message: _error!),
                       ],
+                    ),
                     ),
                   ),
                   ],
@@ -2508,7 +2527,10 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                         child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          _Composer(
+                          ValueListenableBuilder<bool>(
+                            valueListenable: chatThreadSettled,
+                            builder: (context, settled, _) => _Composer(
+                            nativeGlass: settled,
                             focusSignal: _focusComposer,
                             controller: _inputCtrl,
                             sending: _sending,
@@ -2555,6 +2577,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
                             onCancelReply: _cancelReply,
                             editing: _editing,
                             onCancelEdit: _cancelEdit,
+                          ),
                           ),
                         ],
                       ),
@@ -3310,7 +3333,12 @@ class _ThreadHeader extends StatelessWidget {
     this.groupAvatar,
     this.subtitle,
     this.trailing,
+    this.nativeGlass = true,
   });
+
+  /// Verre natif d'Apple sur les boutons ronds — seulement quand la page est
+  /// posée (voir [chatThreadSettled]).
+  final bool nativeGlass;
 
   /// Bouton à droite quand il n'y a pas d'appel (groupe : « ajouter »).
   final Widget? trailing;
@@ -3374,6 +3402,7 @@ class _ThreadHeader extends StatelessWidget {
               iconSize: 20,
               semanticLabel: MaterialLocalizations.of(context).backButtonTooltip,
               onTap: () => Navigator.of(context).maybePop(),
+              allowNative: nativeGlass,
             ),
             const SizedBox(width: 10),
             // PDP (sans contour) + point en ligne — tap = profil du pair.
@@ -3495,6 +3524,7 @@ class _ThreadHeader extends StatelessWidget {
                 iconSize: 19,
                 semanticLabel: 'Call',
                 onTap: onCall!,
+                allowNative: nativeGlass,
               ),
           ],
         ),
@@ -5104,7 +5134,12 @@ class _Composer extends StatefulWidget {
     this.onCancelEdit,
     this.photo,
     this.onClearPhoto,
+    this.nativeGlass = true,
   });
+
+  /// Verre natif d'Apple pour le champ — seulement quand la page est posée
+  /// (voir [chatThreadSettled]).
+  final bool nativeGlass;
 
   /// La photo choisie et pas encore envoyée : vignette dans le champ, croix en
   /// haut à droite pour l'enlever, la flèche d'envoi la fait partir.
@@ -5587,7 +5622,7 @@ class _ComposerState extends State<_Composer>
     required Widget child,
   }) {
     final inner = padding == null ? child : Padding(padding: padding, child: child);
-    if (useNativeGlass) {
+    if (useNativeGlass && widget.nativeGlass) {
       return NativeGlass(borderRadius: radius, child: inner);
     }
     final light = SC.light;
@@ -6507,16 +6542,19 @@ class _CircleActionButton extends StatelessWidget {
 /// Le verre a de quoi travailler ici : la liste occupe tout l'écran et les
 /// messages passent SOUS l'en-tête quand on remonte le fil.
 class _PillGlass extends StatelessWidget {
-  const _PillGlass({required this.child});
+  const _PillGlass({required this.child, this.native = true});
 
   final Widget child;
+
+  /// Verre natif seulement quand la page est posée ([chatThreadSettled]).
+  final bool native;
 
   /// La moitié de la hauteur de la pastille : une forme de stade.
   static const double _r = 18;
 
   @override
   Widget build(BuildContext context) {
-    if (useNativeGlass) {
+    if (useNativeGlass && native) {
       return NativeGlass(borderRadius: _r, child: child);
     }
     return ClipRRect(
@@ -6542,9 +6580,13 @@ class _TranslatePill extends StatefulWidget {
     required this.fromLang,
     required this.toLang,
     required this.onTap,
+    this.nativeGlass = true,
   });
 
   final bool active;
+
+  /// Verre natif seulement quand la page est posée ([chatThreadSettled]).
+  final bool nativeGlass;
 
   /// Peer's language → mine: what the switch translates (« JA → FR »).
   final String fromLang;
@@ -6659,6 +6701,7 @@ class _TranslatePillState extends State<_TranslatePill>
                         behavior: HitTestBehavior.opaque,
                         onTap: widget.onTap,
                         child: _PillGlass(
+                          native: widget.nativeGlass,
                           child: AnimatedContainer(
                           duration: const Duration(milliseconds: 200),
                           height: 36,

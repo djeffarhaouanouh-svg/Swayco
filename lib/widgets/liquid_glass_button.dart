@@ -29,7 +29,13 @@ class LiquidGlassButton extends StatefulWidget {
     this.semanticLabel,
     this.tint,
     this.dark,
+    this.allowNative = true,
   });
+
+  /// False : toujours le verre de l'app, même sur iOS 26. Pour une page qui
+  /// glisse : une vue native ne suit pas la translation et laisse un
+  /// rectangle sur ce qui l'entoure.
+  final bool allowNative;
 
   /// Material icon for the Flutter glass.
   final IconData icon;
@@ -59,7 +65,7 @@ class _LiquidGlassButtonState extends State<LiquidGlassButton> {
   @override
   Widget build(BuildContext context) {
     final s = widget.size;
-    if (useNativeGlass) {
+    if (useNativeGlass && widget.allowNative) {
       final isDark = widget.dark ?? !SC.light;
       final iconColor = widget.iconColor ?? SC.fg;
       return Semantics(
