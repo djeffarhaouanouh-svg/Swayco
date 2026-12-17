@@ -730,6 +730,7 @@ class _FeedCard extends StatelessWidget {
               : BorderRadius.circular(_kPhotoRadius),
           child: _CardPhotos(
             blurBottom: writing,
+            blurBlock: infoBottom - 12,
             entry: entry,
             page: page,
             onPage: onPage,
@@ -854,11 +855,18 @@ class _CardPhotos extends StatefulWidget {
     required this.badges,
     this.onSideTap,
     this.blurBottom = false,
+    this.blurBlock = 0,
   });
 
   /// Mode écriture : une copie floutée de la photo remplit le fond, et la vraie
-  /// photo fond dessus sur les 20 % du bas.
+  /// photo fond dessus, derrière les réponses rapides et le champ.
   final bool blurBottom;
+
+  /// La hauteur de ce qui est posé sur le bas de la carte (réponses rapides et
+  /// champ) : le flou la couvre entièrement, et la photo nette reprend juste
+  /// au-dessus. En pixels, pas en pourcentage : la carte grandit et rétrécit
+  /// avec l'écran, le champ non.
+  final double blurBlock;
 
   /// Non nul : toucher un bord de la photo passe à la précédente / suivante
   /// (jamais le profil), et le milieu appelle ceci (le profil).
@@ -944,6 +952,7 @@ class _CardPhotosState extends State<_CardPhotos> {
           ),
         _FadeBottom(
           enabled: widget.blurBottom,
+          block: widget.blurBlock,
           child: ScrollConfiguration(
           // La souris aussi fait défiler (web).
           behavior: ScrollConfiguration.of(context).copyWith(
@@ -991,17 +1000,22 @@ class _CardPhotosState extends State<_CardPhotos> {
         // En écriture : un dégradé vers la couleur du fond, pour que le texte se
         // lise au-dessus des réponses rapides et du champ.
         if (widget.blurBottom)
-          IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    SwaycoPalette.of(context).bg.withValues(alpha: 0),
-                    SwaycoPalette.of(context).bg.withValues(alpha: 0.85),
-                  ],
-                  stops: const [0.55, 1],
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: widget.blurBlock + 24,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      SwaycoPalette.of(context).bg.withValues(alpha: 0),
+                      SwaycoPalette.of(context).bg.withValues(alpha: 0.7),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1062,22 +1076,35 @@ class _CardPhotosState extends State<_CardPhotos> {
 /// copie floutée dessous. (Pas de BackdropFilter dedans : un ShaderMask
 /// l'éteindrait.)
 class _FadeBottom extends StatelessWidget {
-  const _FadeBottom({required this.enabled, required this.child});
+  const _FadeBottom({
+    required this.enabled,
+    required this.child,
+    required this.block,
+  });
 
   final bool enabled;
   final Widget child;
+
+  /// La hauteur, en pixels, de ce qui est posé sur le bas : toute cette zone est
+  /// floue ; la photo nette reprend 44 px plus haut, en fondu.
+  final double block;
 
   @override
   Widget build(BuildContext context) {
     if (!enabled) return child;
     return ShaderMask(
       blendMode: BlendMode.dstIn,
-      shaderCallback: (rect) => const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Colors.white, Colors.white, Colors.transparent],
-        stops: [0, 0.8, 1],
-      ).createShader(rect),
+      shaderCallback: (rect) {
+        final h = rect.height <= 0 ? 1.0 : rect.height;
+        final end = ((h - block + 8) / h).clamp(0.0, 1.0);
+        final start = ((h - block - 44) / h).clamp(0.0, end);
+        return LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: const [Colors.white, Colors.white, Colors.transparent],
+          stops: [0, start, end],
+        ).createShader(rect);
+      },
       child: child,
     );
   }
@@ -1747,36 +1774,47 @@ class _QuickReplies extends StatelessWidget {
       AppStrings.t('feed_quick_1'),
       AppStrings.t('feed_quick_2'),
     ];
+    // Côte à côte, chacune à la largeur de son texte (une puce qui remplissait
+    // toute la ligne les empilait). Trop étroit : le texte se coupe avec « … ».
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      child: Row(
         children: [
-          for (final t in texts)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onPick(t),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  // Du verre blanc à 16 %, un bord à 30 %.
-                  color: const Color(0x29FFFFFF),
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(color: const Color(0x4DFFFFFF)),
-                ),
-                child: Text(
-                  t,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+          for (var i = 0; i < texts.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Flexible(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onPick(texts[i]),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(
+                    // Du verre blanc à 16 %, un bord à 30 %.
+                    color: const Color(0x29FFFFFF),
+                    borderRadius: BorderRadius.circular(99),
+                    border: Border.all(color: const Color(0x4DFFFFFF)),
+                  ),
+                  child: Center(
+                    widthFactor: 1,
+                    heightFactor: 1,
+                    child: Text(
+                      texts[i],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
+          ],
+          // Le reste de la ligne : les puces restent collées à gauche.
+          const Spacer(),
         ],
       ),
     );
