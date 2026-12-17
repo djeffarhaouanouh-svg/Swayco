@@ -182,4 +182,29 @@ void main() {
     expect(find.text(AppStrings.t('online_now')), findsOneWidget);
     expect(find.text(AppStrings.t('feed_new_badge')), findsNothing);
   });
+
+  testWidgets('écrire : la bio monte avec la carte puis s\'efface', (tester) async {
+    await pump(tester, person(bio: 'Salut'));
+    expect(find.text('Salut'), findsOneWidget);
+
+    // L'opacité de la bio de la carte d'écriture (la dernière dans l'arbre ; la
+    // carte du fil, cachée dessous, ne compte pas).
+    double bioOpacity() => tester
+        .widgetList<Opacity>(find.ancestor(
+            of: find.text('Salut').last, matching: find.byType(Opacity)))
+        .map((o) => o.opacity)
+        .reduce((a, b) => a < b ? a : b);
+
+    await tester.tap(find.text('Message'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    // En route : la bio est visible à moitié, elle ne disparaît pas d'un coup.
+    expect(find.text('Salut'), findsNWidgets(2));
+    expect(bioOpacity(), greaterThan(0));
+    expect(bioOpacity(), lessThan(1));
+
+    // Arrivée en écriture : elle est repliée et transparente.
+    await tester.pumpAndSettle();
+    expect(bioOpacity(), 0);
+  });
 }

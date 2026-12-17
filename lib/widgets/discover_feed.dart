@@ -798,7 +798,8 @@ class _FeedCard extends StatelessWidget {
             onPage: onPage,
             // En écrivant, un toucher ne fait que fermer le clavier.
             onSideTap: writing ? null : onTap,
-            badges: !writing,
+            badges: true,
+            badgeOpacity: 1 - tt,
             // On peut faire défiler les photos en partant du texte : seul le
             // lecteur audio prend le toucher.
             overlay: Positioned.fill(
@@ -814,8 +815,9 @@ class _FeedCard extends StatelessWidget {
                         : (entry.profile.hasVoiceIntro ? 35 : 42),
                     child: _CardInfo(
                       profile: entry.profile,
-                      chips: !writing,
+                      chips: true,
                       compact: writing,
+                      extrasT: 1 - tt,
                       nameSize: 26 + 2 * tt,
                       onName: writing ? null : onTap,
                     ),
@@ -954,7 +956,12 @@ class _CardPhotos extends StatefulWidget {
     this.onSideTap,
     this.blurBottom = false,
     this.blurBlock = 0,
+    this.badgeOpacity = 1,
   });
+
+  /// L'opacité des pastilles « En ligne » / « NOUVEAU » : elles s'effacent à
+  /// mesure que la carte passe en écriture (et reviennent à la fermeture).
+  final double badgeOpacity;
 
   /// Mode écriture : une copie floutée de la photo remplit le fond, et la vraie
   /// photo fond dessus, derrière les réponses rapides et le champ.
@@ -1149,19 +1156,24 @@ class _CardPhotosState extends State<_CardPhotos> {
           ),
         // En haut à gauche : « En ligne » (règle unique : [isPeerOnline],
         // réciprocité comprise), sinon « NOUVEAU ». Jamais les deux.
-        if (widget.badges && (isPeerOnline(p) || p.isNewcomer))
+        if (widget.badges &&
+            widget.badgeOpacity > 0 &&
+            (isPeerOnline(p) || p.isNewcomer))
           Positioned(
             top: 12,
             left: 12,
             child: IgnorePointer(
-              child: isPeerOnline(p)
-                  ? const _OnlinePill()
-                  : _Badge(
-                      text: AppStrings.t('feed_new_badge'),
-                      gradient:
-                          const LinearGradient(colors: [_kBlue, _kCyan]),
-                      textColor: Colors.white,
-                    ),
+              child: Opacity(
+                opacity: widget.badgeOpacity.clamp(0.0, 1.0),
+                child: isPeerOnline(p)
+                    ? const _OnlinePill()
+                    : _Badge(
+                        text: AppStrings.t('feed_new_badge'),
+                        gradient:
+                            const LinearGradient(colors: [_kBlue, _kCyan]),
+                        textColor: Colors.white,
+                      ),
+              ),
             ),
           ),
       ],
@@ -1215,8 +1227,26 @@ class _CardInfo extends StatelessWidget {
     this.chips = true,
     this.compact = false,
     this.nameSize,
+    this.extrasT = 1,
     this.onName,
   });
+
+  /// Combien de la bio et des puces reste visible : 1 sur la carte du fil, 0 en
+  /// écriture. Entre les deux elles se replient et s'effacent en montant avec le
+  /// prénom, au lieu de disparaître d'un coup (et de resurgir à la fermeture).
+  final double extrasT;
+
+  Widget _collapse(Widget w) {
+    final t = extrasT.clamp(0.0, 1.0);
+    if (t >= 1) return w;
+    return ClipRect(
+      child: Align(
+        alignment: Alignment.topLeft,
+        heightFactor: t,
+        child: Opacity(opacity: t, child: w),
+      ),
+    );
+  }
 
   /// La taille du prénom : 26 sur la carte du fil, 28 en écriture, et tout ce
   /// qu'il y a entre pendant que la carte s'ouvre.
@@ -1341,40 +1371,55 @@ class _CardInfo extends StatelessWidget {
         ],
         // Bio OU audio, jamais les deux : l'audio, quand il y en a un, prend la
         // place de la bio ET des puces. Sans audio : la bio, deux lignes au plus.
-        if (chips && !p.hasVoiceIntro && p.bio.trim().isNotEmpty) ...[
-          const SizedBox(height: 8),
-          // Directement dans la langue de l'interface, avec « voir l'original ».
-          TranslatedProfileText(
-            text: p.bio.trim(),
-            profileId: p.id,
-            field: 'bio',
-            fromLang: p.language,
-            toggle: true,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Color(0xEBFFFFFF),
-              fontSize: 13.5,
-              fontWeight: FontWeight.w500,
-              height: 1.4,
-              shadows: [
-                Shadow(
-                  color: Color(0x99000000),
-                  blurRadius: 6,
-                  offset: Offset(0, 1),
+        if (chips && !p.hasVoiceIntro && p.bio.trim().isNotEmpty)
+          _collapse(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 8),
+                // Directement dans la langue de l'interface, avec « voir
+                // l'original ».
+                TranslatedProfileText(
+                  text: p.bio.trim(),
+                  profileId: p.id,
+                  field: 'bio',
+                  fromLang: p.language,
+                  toggle: true,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xEBFFFFFF),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    height: 1.4,
+                    shadows: [
+                      Shadow(
+                        color: Color(0x99000000),
+                        blurRadius: 6,
+                        offset: Offset(0, 1),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-        ],
         // Une présentation vocale remplace les pastilles d'intérêts.
         if ((chips || compact) && p.hasVoiceIntro) ...[
           const SizedBox(height: 1),
           DiscoverVoiceMini(profile: p),
-        ] else if (chips && labels.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          IgnorePointer(child: _ChipRow(labels: labels)),
-        ],
+        ] else if (chips && labels.isNotEmpty)
+          _collapse(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 8),
+                IgnorePointer(child: _ChipRow(labels: labels)),
+              ],
+            ),
+          ),
       ],
     );
   }
