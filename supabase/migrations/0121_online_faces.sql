@@ -20,29 +20,30 @@
 -- réécrit cette fonction, sans toucher à l'app.
 --
 --   - compte IA (is_ai = true) ;
---   - EN LIGNE : vu depuis moins de 180 secondes, c'est-à-dire
---     PresenceService.onlineWindow (deux battements de 90 s) — comme le filtre du
---     fil et la pastille « En ligne » ;
 --   - une photo de carte (sinon pas de visage) ;
 --   - pas moi, pas les personnes bloquées (dans les deux sens), pas mes amis (le
 --     fil les retire) ;
 --   - dans les pays demandés, si la liste est donnée (les pays choisis dans la
 --     rangée) ;
 --   - du genre demandé, si on en donne un (le genre choisi avec les pays) ;
---   - UN HOMME, UNE FEMME, UN HOMME, UNE FEMME… (demandé le 2026-12-17) : au
---     hasard dans chaque genre, puis entrelacés en commençant par un homme.
---     Sans genre choisi, c'est ce qui donne un défilé mixte ; s'il manque un
---     genre, l'autre prend les places libres. Les comptes sans genre ferment la
---     marche ;
+--   - PAS besoin d'être en ligne à l'instant (décidé : seuls quelques comptes IA
+--     le sont à un moment donné, la bulle serait presque toujours vide). Mais
+--     ceux qui le sont VRAIMENT (vus depuis moins de 180 s, soit
+--     PresenceService.onlineWindow) passent en premier ;
+--   - UN HOMME, UNE FEMME, UN HOMME, UNE FEMME… avec « un semblant de hasard »
+--     (demandé le 2026-12-17) : au hasard dans chaque genre ; on commence tantôt
+--     par un homme, tantôt par une femme ; et l'ordre est légèrement secoué, de
+--     sorte que deux du même genre se suivent de temps en temps. Les comptes
+--     sans genre ferment la marche ;
 --   - p_limit au plus.
 --
 -- Elle rend (id, photo_url) : rien d'autre d'un profil.
 --
 -- ── VÉRIFICATION ─────────────────────────────────────────────────────────────
 --
---   select * from public.online_faces();                       -- au plus 5, H/F/H/F…
+--   select * from public.online_faces();                       -- au plus 5
 --   select * from public.online_faces(array['brésil'], 3);     -- du Brésil
---   -- vide quand aucune IA n'est en ligne : c'est normal, la bulle disparaît.
+--   -- relancée plusieurs fois : l'ordre change, avec le plus souvent H/F/H/F.
 
 create or replace function public.online_faces(
   p_countries text[] default null,
@@ -75,34 +76,50 @@ as $$
                from unnest(coalesce(p_countries, '{}'::text[])) as x
               where coalesce(x, '') <> ''
            ) as list
+  ),
+  -- Qui ouvre le défilé : tiré au sort à chaque appel.
+  flip as (
+    select case when random() < 0.5 then 'm' else 'f' end as first_gender
+  ),
+  ranked as (
+    select p.id,
+           p.discover_photo_url as photo_url,
+           p.gender,
+           -- Le rang DANS son genre : les vraiment en ligne d'abord, puis au
+           -- hasard.
+           row_number() over (
+             partition by coalesce(p.gender, '')
+             order by (coalesce(p.last_seen, '-infinity')
+                       > now() - interval '180 seconds') desc,
+                      random()
+           ) as rk
+      from public.profiles p
+      cross join countries
+     where auth.uid() is not null
+       and p.id <> auth.uid()
+       and coalesce(p.is_ai, false) = true
+       and coalesce(p.discover_photo_url, '') <> ''
+       and p.id not in (select peer from blocked)
+       and p.id not in (select peer from matched)
+       and (
+         cardinality(countries.list) = 0
+         or lower(coalesce(p.country, '')) = any (countries.list)
+       )
+       and (coalesce(p_gender, '') = '' or p.gender = p_gender)
   )
-  select picked.id, picked.photo_url
-    from (
-  select p.id, p.discover_photo_url as photo_url, p.gender,
-         -- Le rang DANS son genre, tiré au hasard : 1er homme, 1re femme, 2e
-         -- homme, 2e femme…
-         row_number() over (
-           partition by coalesce(p.gender, '')
-           order by random()
-         ) as rk
-    from public.profiles p
-    cross join countries
-   where auth.uid() is not null
-     and p.id <> auth.uid()
-     and coalesce(p.is_ai, false) = true
-     and p.last_seen > now() - interval '180 seconds'
-     and coalesce(p.hide_online_status, false) = false
-     and coalesce(p.discover_photo_url, '') <> ''
-     and p.id not in (select peer from blocked)
-     and p.id not in (select peer from matched)
-     and (
-       cardinality(countries.list) = 0
-       or lower(coalesce(p.country, '')) = any (countries.list)
-     )
-     and (coalesce(p_gender, '') = '' or p.gender = p_gender)
-    ) as picked
-   order by picked.rk,
-            case picked.gender when 'm' then 0 when 'f' then 1 else 2 end
+  select r.id, r.photo_url
+    from ranked r
+    cross join flip
+   -- 1er du genre qui ouvre, 1er de l'autre, 2e, 2e… : la place est 2 × rang (+ 1
+   -- pour l'autre genre). Le bruit (± 0,6) mélange un peu les voisins.
+   order by r.rk * 2
+            + (case r.gender
+                 when flip.first_gender then 0
+                 when 'm' then 1
+                 when 'f' then 1
+                 else 2
+               end)
+            + (random() - 0.5) * 1.2
    limit greatest(coalesce(p_limit, 5), 0);
 $$;
 
