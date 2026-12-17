@@ -578,7 +578,9 @@ class _DiscoverFeedState extends State<DiscoverFeed>
   /// cheval sur le bas de la carte ; en écriture, empilés à droite. Chacun glisse
   /// de l'une à l'autre, et grossit / rétrécit de 54 à 52.
   List<Widget> _travellingCircles(RemoteProfile p, BoxConstraints box, double t) {
-    final endBottom = box.maxHeight - (_bottomH + 12 + 36);
+    // Le bas du rond d'ami : 60 au-dessus de ce qui est posé sur le clavier
+    // (douze de marge, puis soixante pour passer au-dessus de la bio).
+    final endBottom = box.maxHeight - (_bottomH + 12 + 60);
     final endX = box.maxWidth - 16 - 26;
     final endFriend = Offset(endX, endBottom - 26);
     final endHeart = Offset(endX, endBottom - 52 - 10 - 26);
