@@ -1613,38 +1613,10 @@ class _ChipRow extends StatelessWidget {
   }
 }
 
-/// La pastille « En ligne » : verre sombre, bord vert, un point qui CLIGNOTE :
-/// il respire (de 45 % à 100 %) pendant qu'un anneau grandit de 9 à 26 en
-/// s'effaçant, 1,4 s en boucle. Figé si « réduire les animations ».
-class _OnlinePill extends StatefulWidget {
+/// La pastille « En ligne » : verre sombre, bord vert, et le point qui pulse
+/// ([_OnlineDot]).
+class _OnlinePill extends StatelessWidget {
   const _OnlinePill();
-
-  @override
-  State<_OnlinePill> createState() => _OnlinePillState();
-}
-
-class _OnlinePillState extends State<_OnlinePill>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _pulse.stop();
-    } else if (!_pulse.isAnimating) {
-      _pulse.repeat();
-    }
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -1666,49 +1638,7 @@ class _OnlinePillState extends State<_OnlinePill>
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SizedBox(
-                width: 9,
-                height: 9,
-                child: AnimatedBuilder(
-                  animation: _pulse,
-                  builder: (context, _) => Stack(
-                    clipBehavior: Clip.none,
-                    alignment: Alignment.center,
-                    children: [
-                      if (_pulse.isAnimating)
-                        Container(
-                          width: 9 + 17 * _pulse.value,
-                          height: 9 + 17 * _pulse.value,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: SC.online
-                                .withValues(alpha: 0.6 * (1 - _pulse.value)),
-                          ),
-                        ),
-                      // Le point lui-même respire : plein, puis presque éteint.
-                      Opacity(
-                        opacity: _pulse.isAnimating
-                            ? 0.45 +
-                                0.55 *
-                                    (0.5 + 0.5 * math.cos(2 * math.pi * _pulse.value))
-                            : 1,
-                        child: Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: SC.online,
-                            border: Border.all(
-                              color: const Color(0xFF070D1F),
-                              width: 1,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+              const _OnlineDot(),
               const SizedBox(width: 6),
               Text(
                 AppStrings.t('online_now'),
@@ -1722,6 +1652,76 @@ class _OnlinePillState extends State<_OnlinePill>
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Le point vert qui CLIGNOTE — la maquette CSS à l'identique :
+/// `@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(74,222,128,.7)}
+/// 70%{box-shadow:0 0 0 9px rgba(74,222,128,0)} 100%{…0}}`, 2 s, en boucle.
+/// De 0 à 70 % de la boucle un anneau grandit de 0 à 9 px en s'effaçant ; de 70
+/// à 100 %, une pause. « Réduire les animations » : point fixe, anneau déjà
+/// effacé.
+class _OnlineDot extends StatefulWidget {
+  const _OnlineDot();
+
+  /// Le diamètre du point.
+  static const double size = 9;
+
+  @override
+  State<_OnlineDot> createState() => _OnlineDotState();
+}
+
+class _OnlineDotState extends State<_OnlineDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 2),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.stop();
+      _c.value = 1; // anneau déjà effacé
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Le RepaintBoundary évite de redessiner toute la carte à chaque image.
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          // 0 → 0,7 : l'anneau grandit de 0 à 9 px et s'efface ; 0,7 → 1 : pause.
+          final t = (_c.value / 0.7).clamp(0.0, 1.0);
+          return Container(
+            width: _OnlineDot.size,
+            height: _OnlineDot.size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: SC.online,
+              border: Border.all(color: const Color(0xB3070D1F), width: 2),
+              boxShadow: [
+                BoxShadow(
+                  color: SC.online.withValues(alpha: 0.7 * (1 - t)),
+                  spreadRadius: 9 * t,
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
