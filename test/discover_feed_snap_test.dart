@@ -456,4 +456,33 @@ void main() {
     expect(sent, ['p0:${AppStrings.t('feed_quick_1')}']);
     expect(find.byType(TextField), findsNothing);
   });
+
+  testWidgets('fermer : la carte se replie, elle ne disparaît pas d\'un coup',
+      (tester) async {
+    // Ici les animations sont ACTIVES (les autres tests les coupent).
+    binding.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await pump(tester);
+    final message = find.descendant(
+        of: find.byKey(const ValueKey('card-p0')),
+        matching: find.text('Message'));
+    await tester.tap(message);
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+    Rect photo() => tester.getRect(find
+        .ancestor(of: find.text('Nom0'), matching: find.byType(ClipRRect))
+        .last);
+    final open = photo();
+
+    await tester.tapAt(photo().center);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    // À mi-fermeture : l'écriture est encore là, et la carte est en chemin.
+    expect(find.byType(TextField), findsOneWidget);
+    final mid = photo();
+    expect(mid.height, lessThan(open.height));
+    expect(mid.left, greaterThan(open.left));
+
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+  });
 }

@@ -127,7 +127,8 @@ class DiscoverFeed extends StatefulWidget {
   State<DiscoverFeed> createState() => _DiscoverFeedState();
 }
 
-class _DiscoverFeedState extends State<DiscoverFeed> {
+class _DiscoverFeedState extends State<DiscoverFeed>
+    with SingleTickerProviderStateMixin {
   final _viewportKey = GlobalKey();
   final Map<String, GlobalKey> _cardKeys = {};
   final _snap = FeedSnap();
@@ -148,6 +149,22 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
 
   FeedEntry? _writing;
   bool _sending = false;
+
+  /// La carte d'écriture qui s'ouvre (0 → 1) et se referme (1 → 0). C'est elle
+  /// qui rend la fermeture douce : sans elle, tout basculait d'un coup.
+  late final AnimationController _compose = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+    reverseDuration: const Duration(milliseconds: 380),
+  );
+  late final Animation<double> _composeT = CurvedAnimation(
+    parent: _compose,
+    curve: Curves.easeOutCubic,
+    reverseCurve: Curves.easeInOutCubic,
+  );
+
+  /// La fermeture est en cours : la carte revient à sa place.
+  bool _closing = false;
   final _draft = TextEditingController();
   final Map<String, String> _drafts = {};
   late final FocusNode _focus = FocusNode()..addListener(_onFocus);
@@ -179,7 +196,14 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
       text: text,
       selection: TextSelection.collapsed(offset: text.length),
     );
+    _closing = false;
+    final still = MediaQuery.disableAnimationsOf(context);
+    _compose
+      ..duration = still ? Duration.zero : const Duration(milliseconds: 300)
+      ..reverseDuration =
+          still ? Duration.zero : const Duration(milliseconds: 380);
     setState(() => _writing = entry);
+    _compose.forward(from: 0);
     _focus.requestFocus();
     widget.onComposing(true);
     final allowed = widget.canWrite(p);
@@ -197,11 +221,21 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
   /// Referme le champ ; ce qui est écrit reste en brouillon.
   void _closeComposer() {
     final entry = _writing;
-    if (entry == null) return;
+    if (entry == null || _closing) return;
     _drafts[entry.profile.id] = _draft.text;
-    setState(() => _writing = null);
+    _closing = true;
     _focus.unfocus();
     widget.onComposing(false);
+    // La carte d'écriture se REPLIE vers sa place dans le fil (le champ s'efface
+    // pendant que le clavier descend) ; ce n'est qu'à la fin que la liste
+    // reprend la main.
+    _compose.reverse().whenCompleteOrCancel(_finishClose);
+  }
+
+  void _finishClose() {
+    if (!mounted || !_closing) return;
+    _closing = false;
+    setState(() => _writing = null);
     // La liste revient sur la même carte.
     _snap
       ..frozen = false
@@ -229,6 +263,7 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
   @override
   void dispose() {
     _presenceTimer?.cancel();
+    _compose.dispose();
     _focus.removeListener(_onFocus);
     _focus.dispose();
     _draft.dispose();
@@ -469,15 +504,12 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
                 ),
               ),
             ),
-            // Les cartes s'estompent en glissant sous la rangée de pays. (Pas de
-            // ShaderMask : il éteindrait le verre du cœur.)
-            const Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              height: 16,
-              child: _Fade(top: true),
-            ),
+            // Pas de fondu en haut : une bande de la couleur du fond y dessinait un
+            // trait sombre en travers du halo, entre les bulles des pays et la
+            // carte (le fond y est dégradé, pas uni). La liste est coupée net sous
+            // la rangée des pays.
+            //
+            // En bas, le fond est uni : le fondu y est invisible, il reste.
             const Positioned(
               left: 0,
               right: 0,
@@ -516,6 +548,11 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
   /// du clavier ; les réponses rapides et le champ sont posés SUR sa partie
   /// floue. Le comportement ne change pas : on s'y ouvre par « Message », toucher
   /// la carte ferme, le clavier qui part ferme aussi.
+  ///
+  /// Tout dépend d'un seul nombre, `t` (0 = la carte du fil, 1 = la carte
+  /// d'écriture), qui monte à l'ouverture et redescend à la fermeture : la
+  /// taille, les marges, les coins, le contour, le flou, la place des infos, le
+  /// champ et les boutons le suivent ensemble.
   Widget _composeLayer(FeedEntry? entry, double cardHeight) {
     final p = entry?.profile;
     final first = p?.displayName.trim().split(RegExp(r'\s+')).first ?? '';
@@ -527,16 +564,16 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
           : LayoutBuilder(
               builder: (context, box) {
                 final target = math.max(0.0, box.maxHeight - _kTopPad);
-                return TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: 1),
-                  duration: MediaQuery.disableAnimationsOf(context)
-                      ? Duration.zero
-                      : const Duration(milliseconds: 300),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, t, _) {
+                return AnimatedBuilder(
+                  animation: _composeT,
+                  builder: (context, _) {
+                    final t = _composeT.value.clamp(0.0, 1.0);
                     final from = math.min(cardHeight, box.maxHeight);
                     final side = _kSide * (1 - t);
-                    final infoBottom = _bottomH + 12;
+                    // Les infos montent de leur place dans le fil jusqu'au-dessus
+                    // des réponses rapides.
+                    final listInfo = p.hasVoiceIntro ? 35.0 : 42.0;
+                    final infoBottom = listInfo + (_bottomH + 12 - listInfo) * t;
                     return Stack(
                       children: [
                         Positioned(
@@ -550,7 +587,9 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
                             onPage: (n) => _page[p.id] = n,
                             onTap: _closeComposer,
                             writing: true,
+                            writeT: t,
                             infoBottom: infoBottom,
+                            blurBlock: _bottomH * t,
                           ),
                         ),
                         // Cœur et ami : deux ronds de verre de 52, empilés, à
@@ -587,40 +626,45 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
                             ),
                           ),
                         ),
-                        // Les réponses rapides et le champ : toucher ne ferme
-                        // pas le clavier.
+                        // Les réponses rapides et le champ : ils apparaissent et
+                        // s'effacent avec la carte ; toucher ne ferme pas le
+                        // clavier.
                         Positioned(
                           left: 0,
                           right: 0,
                           bottom: 0,
-                          child: TextFieldTapRegion(
-                            child: _MeasureSize(
-                              onHeight: (h) {
-                                if ((h - _bottomH).abs() > 0.5 && mounted) {
-                                  setState(() => _bottomH = h);
-                                }
-                              },
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  // Les deux puces disparaissent dès qu'on écrit :
-                                  // elles ne remplacent pas un brouillon.
-                                  ValueListenableBuilder<TextEditingValue>(
-                                    valueListenable: _draft,
-                                    builder: (context, v, _) =>
-                                        v.text.isEmpty && !_sending
-                                            ? _QuickReplies(onPick: _sendQuick)
-                                            : const SizedBox.shrink(),
-                                  ),
-                                  _Composer(
-                                    controller: _draft,
-                                    focusNode: _focus,
-                                    name: first,
-                                    sending: _sending,
-                                    onSend: _submit,
-                                  ),
-                                ],
+                          child: Opacity(
+                            opacity: t,
+                            child: TextFieldTapRegion(
+                              child: _MeasureSize(
+                                onHeight: (h) {
+                                  if ((h - _bottomH).abs() > 0.5 && mounted) {
+                                    setState(() => _bottomH = h);
+                                  }
+                                },
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    // Les deux puces disparaissent dès qu'on
+                                    // écrit : elles ne remplacent pas un brouillon.
+                                    ValueListenableBuilder<TextEditingValue>(
+                                      valueListenable: _draft,
+                                      builder: (context, v, _) =>
+                                          v.text.isEmpty && !_sending
+                                              ? _QuickReplies(
+                                                  onPick: _sendQuick)
+                                              : const SizedBox.shrink(),
+                                    ),
+                                    _Composer(
+                                      controller: _draft,
+                                      focusNode: _focus,
+                                      name: first,
+                                      sending: _sending,
+                                      onSend: _submit,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -703,8 +747,18 @@ class _FeedCard extends StatelessWidget {
     required this.onPage,
     required this.onTap,
     this.writing = false,
+    this.writeT = 0,
     this.infoBottom = 14,
+    this.blurBlock = 0,
   });
+
+  /// En écriture : où en est la carte, de 0 (celle du fil) à 1 (pleine
+  /// largeur) : contour, coins, flou et taille du prénom la suivent.
+  final double writeT;
+
+  /// La hauteur, en pixels, de ce que la carte porte sur son bas (réponses
+  /// rapides et champ), qui grandit avec [writeT].
+  final double blurBlock;
 
   /// En écriture : la distance entre le bas de la carte et le bas des infos
   /// (la carte passe DERRIÈRE les réponses rapides et le champ).
@@ -723,14 +777,23 @@ class _FeedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 0 : la carte du fil ; 1 : pleine largeur. Le contour s'amincit et s'efface,
+    // les coins du bas s'ouvrent, à mesure.
+    final tt = writing ? writeT.clamp(0.0, 1.0) : 0.0;
+    final frame = _kFrame * (1 - tt);
+    final outerBottom = _kFrameRadius * (1 - tt);
+    final innerTop = Radius.circular(_kFrameRadius - frame);
+    final innerBottom = Radius.circular(math.max(0.0, outerBottom - frame));
     final photos = ClipRRect(
-          // Pleine largeur en écriture : seuls les coins du HAUT sont arrondis.
-          borderRadius: writing
-              ? const BorderRadius.vertical(top: Radius.circular(_kFrameRadius))
-              : BorderRadius.circular(_kPhotoRadius),
+          borderRadius: BorderRadius.only(
+            topLeft: innerTop,
+            topRight: innerTop,
+            bottomLeft: innerBottom,
+            bottomRight: innerBottom,
+          ),
           child: _CardPhotos(
             blurBottom: writing,
-            blurBlock: infoBottom - 12,
+            blurBlock: blurBlock,
             entry: entry,
             page: page,
             onPage: onPage,
@@ -754,6 +817,7 @@ class _FeedCard extends StatelessWidget {
                       profile: entry.profile,
                       chips: !writing,
                       compact: writing,
+                      nameSize: 26 + 2 * tt,
                       onName: writing ? null : onTap,
                     ),
                   ),
@@ -765,11 +829,21 @@ class _FeedCard extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      // En écriture : pleine largeur, un liseré blanc en haut, pas de contour
-      // drapeau. Sinon : le contour aux couleurs du drapeau du pays.
-      child: writing
-          ? CustomPaint(foregroundPainter: const _TopRimPainter(), child: photos)
-          : _FlagRing(profile: entry.profile, child: photos),
+      // Le contour aux couleurs du drapeau ; en écriture il s'efface à mesure
+      // que la carte passe en pleine largeur, et un liseré blanc le remplace en
+      // haut.
+      child: () {
+        final ring = _FlagRing(
+          profile: entry.profile,
+          frame: frame,
+          bottomRadius: outerBottom,
+          alpha: 1 - tt,
+          child: photos,
+        );
+        return writing
+            ? CustomPaint(foregroundPainter: _TopRimPainter(opacity: tt), child: ring)
+            : ring;
+      }(),
     );
   }
 }
@@ -777,7 +851,10 @@ class _FeedCard extends StatelessWidget {
 /// Le liseré du haut de la carte pleine largeur (mode écriture) : 1,6 px, blanc à
 /// 45 %, qui s'efface en descendant.
 class _TopRimPainter extends CustomPainter {
-  const _TopRimPainter();
+  const _TopRimPainter({this.opacity = 1});
+
+  /// Apparaît avec la carte pleine largeur (0 : invisible).
+  final double opacity;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -795,21 +872,36 @@ class _TopRimPainter extends CustomPainter {
         end: Alignment.bottomCenter,
         colors: [Color(0x73FFFFFF), Color(0x00FFFFFF)],
       ).createShader(Rect.fromLTWH(0, 0, size.width, 96));
+    if (opacity <= 0) return;
+    canvas.saveLayer(Offset.zero & size, Paint()..color = Color.fromRGBO(0, 0, 0, opacity));
     canvas.drawRRect(rrect, paint);
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_TopRimPainter old) => false;
+  bool shouldRepaint(_TopRimPainter old) => old.opacity != opacity;
 }
 
 /// Le contour de la carte : un trait de 3 points en dégradé aux couleurs du
 /// drapeau (3 à 4 couleurs si le pays est connu). Aucune lueur : le néon faisait
 /// des taches bizarres autour de la carte.
 class _FlagRing extends StatelessWidget {
-  const _FlagRing({required this.profile, required this.child});
+  const _FlagRing({
+    required this.profile,
+    required this.child,
+    this.frame = _kFrame,
+    this.bottomRadius = _kFrameRadius,
+    this.alpha = 1,
+  });
 
   final RemoteProfile profile;
   final Widget child;
+
+  /// L'épaisseur du trait, les coins du bas et l'opacité : la carte d'écriture
+  /// les fait tomber à zéro en s'ouvrant, et remonter en se refermant.
+  final double frame;
+  final double bottomRadius;
+  final double alpha;
 
   @override
   Widget build(BuildContext context) {
@@ -828,11 +920,18 @@ class _FlagRing extends StatelessWidget {
       return c;
     }
 
-    final colors = [for (final c in g.colors) legible(c)];
+    final colors = [
+      for (final c in g.colors) legible(c).withValues(alpha: alpha),
+    ];
     return Container(
-      padding: const EdgeInsets.all(_kFrame),
+      padding: EdgeInsets.all(frame),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(_kFrameRadius),
+        borderRadius: BorderRadius.only(
+          topLeft: const Radius.circular(_kFrameRadius),
+          topRight: const Radius.circular(_kFrameRadius),
+          bottomLeft: Radius.circular(bottomRadius),
+          bottomRight: Radius.circular(bottomRadius),
+        ),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -1116,8 +1215,13 @@ class _CardInfo extends StatelessWidget {
     required this.profile,
     this.chips = true,
     this.compact = false,
+    this.nameSize,
     this.onName,
   });
+
+  /// La taille du prénom : 26 sur la carte du fil, 28 en écriture, et tout ce
+  /// qu'il y a entre pendant que la carte s'ouvre.
+  final double? nameSize;
 
   final RemoteProfile profile;
   final bool chips;
@@ -1174,7 +1278,7 @@ class _CardInfo extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: compact ? 28 : 26,
+                  fontSize: nameSize ?? (compact ? 28 : 26),
                   fontWeight: FontWeight.w900,
                   letterSpacing: -0.5,
                   height: 1.15,
