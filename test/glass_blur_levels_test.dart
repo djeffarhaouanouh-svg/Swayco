@@ -18,10 +18,11 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   /// chemin relatif -> sigmas en dur autorisés, et pourquoi.
   const effetsAutorises = <String, List<double>>{
-    // Discover : le halo coloré derrière la pastille audio de la carte (7), et
-    // la copie FLOUE de la photo qui remplit le bas de la carte en mode
-    // écriture (28) — un effet photo, pas une surface en verre.
-    'lib/widgets/discover_feed.dart': [7, 28],
+    // Discover : le halo coloré derrière la pastille audio de la carte (7), la
+    // copie FLOUE de la photo qui remplit le bas de la carte en mode écriture
+    // (28), et le petit halo derrière le drapeau du pays (6) — des effets, pas
+    // des surfaces en verre.
+    'lib/widgets/discover_feed.dart': [7, 28, 6],
     // Le fond d'appel : la vidéo du correspondant, floutée et désaturée.
     'lib/screens/call_screen.dart': [36],
     // Le voile troué qui met une bulle en avant pendant la réponse.

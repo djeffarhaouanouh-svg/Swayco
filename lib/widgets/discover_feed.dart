@@ -1413,14 +1413,23 @@ class _CardInfo extends StatelessWidget {
             children: [
               // La silhouette du pays aux couleurs de son drapeau, comme dans la
               // rangée du haut ; un pays absent du globe garde le drapeau rond.
+              // Un petit halo lumineux derrière, aux couleurs du drapeau.
               if (geoKey != null)
-                CountrySilhouette(
-                  geoName: geoKey,
-                  iso2: countryIso2For(country),
-                  size: 30,
+                _GlowBehind(
+                  child: CountrySilhouette(
+                    geoName: geoKey,
+                    iso2: countryIso2For(country),
+                    size: 30,
+                  ),
                 )
               else
-                RoundFlag(country: country, language: p.language, size: 30),
+                _GlowBehind(
+                  child: RoundFlag(
+                    country: country,
+                    language: p.language,
+                    size: 30,
+                  ),
+                ),
               const SizedBox(width: 7),
               Flexible(
                 child: Text(
@@ -1485,6 +1494,30 @@ class _CardInfo extends StatelessWidget {
               ],
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// Un petit halo lumineux derrière un drapeau : une copie floue de lui-même,
+/// dessous. Il suit donc la forme du pays et prend ses couleurs (le jaune du
+/// Brésil, le rouge du Japon…), sans aucune teinte à choisir.
+class _GlowBehind extends StatelessWidget {
+  const _GlowBehind({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+          child: Opacity(opacity: 0.85, child: child),
+        ),
+        child,
       ],
     );
   }
