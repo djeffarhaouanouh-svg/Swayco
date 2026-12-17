@@ -227,4 +227,26 @@ void main() {
         onlineOnly: true);
     expect(find.text(AppStrings.t('online_now')), findsNothing);
   });
+
+  testWidgets('la pastille « En ligne » clignote', (tester) async {
+    await pump(tester, person(lastSeen: DateTime.now()));
+    await tester.pump(const Duration(milliseconds: 350));
+    // Le point respire en boucle : une animation tourne.
+    expect(tester.hasRunningAnimations, isTrue);
+    // Et elle ne s'arrête pas (on avance d'un cycle entier, elle tourne encore).
+    await tester.pump(const Duration(milliseconds: 1400));
+    expect(tester.hasRunningAnimations, isTrue);
+  });
+
+  testWidgets('« réduire les animations » : la pastille ne clignote pas',
+      (tester) async {
+    final binding = TestWidgetsFlutterBinding.ensureInitialized();
+    binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pump(tester, person(lastSeen: DateTime.now()));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text(AppStrings.t('online_now')), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
 }

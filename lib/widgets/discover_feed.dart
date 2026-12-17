@@ -1613,9 +1613,9 @@ class _ChipRow extends StatelessWidget {
   }
 }
 
-/// La pastille « En ligne » : verre sombre, bord vert, un point qui pulse (un
-/// anneau qui grandit en s'effaçant, 2 s en boucle ; figé si « réduire les
-/// animations »).
+/// La pastille « En ligne » : verre sombre, bord vert, un point qui CLIGNOTE :
+/// il respire (de 45 % à 100 %) pendant qu'un anneau grandit de 9 à 26 en
+/// s'effaçant, 1,4 s en boucle. Figé si « réduire les animations ».
 class _OnlinePill extends StatefulWidget {
   const _OnlinePill();
 
@@ -1627,7 +1627,7 @@ class _OnlinePillState extends State<_OnlinePill>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulse = AnimationController(
     vsync: this,
-    duration: const Duration(seconds: 2),
+    duration: const Duration(milliseconds: 1400),
   );
 
   @override
@@ -1677,23 +1677,31 @@ class _OnlinePillState extends State<_OnlinePill>
                     children: [
                       if (_pulse.isAnimating)
                         Container(
-                          width: 9 + 9 * _pulse.value,
-                          height: 9 + 9 * _pulse.value,
+                          width: 9 + 17 * _pulse.value,
+                          height: 9 + 17 * _pulse.value,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: SC.online
-                                .withValues(alpha: 0.45 * (1 - _pulse.value)),
+                                .withValues(alpha: 0.6 * (1 - _pulse.value)),
                           ),
                         ),
-                      Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: SC.online,
-                          border: Border.all(
-                            color: const Color(0xFF070D1F),
-                            width: 1,
+                      // Le point lui-même respire : plein, puis presque éteint.
+                      Opacity(
+                        opacity: _pulse.isAnimating
+                            ? 0.45 +
+                                0.55 *
+                                    (0.5 + 0.5 * math.cos(2 * math.pi * _pulse.value))
+                            : 1,
+                        child: Container(
+                          width: 9,
+                          height: 9,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: SC.online,
+                            border: Border.all(
+                              color: const Color(0xFF070D1F),
+                              width: 1,
+                            ),
                           ),
                         ),
                       ),
