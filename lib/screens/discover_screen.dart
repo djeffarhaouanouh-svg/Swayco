@@ -1300,6 +1300,23 @@ const double _kBubble = 55.0;
 /// Où la bande des pays commence : juste après le bouton filtre (16 + 60).
 const double _kRowStart = 80.0;
 
+/// Pour les tests : la rangée des pays toute seule.
+@visibleForTesting
+Widget buildCountryRowForTest({
+  required Set<String> selected,
+  required ValueChanged<String> onCountry,
+  required int? onlineCount,
+  required bool onlineOn,
+  required VoidCallback onOnline,
+}) =>
+    _CountryRow(
+      selected: selected,
+      onCountry: onCountry,
+      onlineCount: onlineCount,
+      onlineOn: onlineOn,
+      onOnline: onOnline,
+    );
+
 class _CountryRow extends StatefulWidget {
   const _CountryRow({
     required this.selected,
