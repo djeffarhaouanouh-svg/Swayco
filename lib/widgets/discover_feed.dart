@@ -1,4 +1,4 @@
-import 'dart:async' show unawaited;
+import 'dart:async' show Timer, unawaited;
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
@@ -14,7 +14,9 @@ import 'package:flutter/services.dart';
 import '../services/ad_service.dart';
 import '../services/app_strings.dart';
 import '../services/cached_image.dart';
+import '../services/locations.dart' show countryIso2For;
 import '../services/persona_categories.dart';
+import '../services/presence_service.dart' show isPeerOnline;
 import '../services/profile_api.dart';
 import '../services/profile_text_i18n.dart';
 import '../theme/swayco_theme.dart';
@@ -22,6 +24,8 @@ import 'discover_ad_card.dart';
 import 'feed_snap.dart';
 import 'interest_chip.dart' show interestPillText;
 import 'round_flag.dart';
+import 'country_silhouette.dart';
+import 'discover_globe.dart' show kGlobeCountries;
 import 'discover_voice_mini.dart';
 import 'swayco_animations.dart';
 import 'translated_profile_text.dart';
@@ -229,16 +233,26 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
 
   @override
   void dispose() {
+    _presenceTimer?.cancel();
     _focus.removeListener(_onFocus);
     _focus.dispose();
     _draft.dispose();
     super.dispose();
   }
 
+  /// « En ligne » se lit sur `lastSeen`, chargé avec le fil : sans relecture la
+  /// pastille resterait figée. Une minute suffit pour qu'elle disparaisse quand
+  /// la personne part (la fenêtre de [PresenceService.onlineWindow] fait le
+  /// reste).
+  Timer? _presenceTimer;
+
   @override
   void initState() {
     super.initState();
     _placeAds();
+    _presenceTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (mounted) setState(() {});
+    });
   }
 
   @override
@@ -658,8 +672,7 @@ class _FeedCard extends StatelessWidget {
                 children: [
                   Positioned(
                     left: 16,
-                    // La place de l'éventail, quand il y en a un.
-                    right: !writing && entry.photos.length > 1 ? 76 : 16,
+                    right: 16,
                     // Au-dessus des boutons qui chevauchent le bas.
                     bottom: writing
                         ? 14
@@ -671,21 +684,6 @@ class _FeedCard extends StatelessWidget {
                       onName: writing ? null : onTap,
                     ),
                   ),
-                  // « Il y a d'autres photos ».
-                  if (!writing && entry.photos.length > 1)
-                    Positioned(
-                      right: 12,
-                      bottom: 56,
-                      child: IgnorePointer(
-                        child: SizedBox(
-                          width: 66 * _kFanScale,
-                          height: 78 * _kFanScale,
-                          child: FittedBox(
-                            child: _PhotoFan(photos: entry.photos),
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -708,9 +706,9 @@ class _FeedCard extends StatelessWidget {
   }
 }
 
-/// Le contour de la carte : un dégradé aux couleurs du drapeau (3 à 4 couleurs
-/// si le pays est connu) et une lueur dessous. La lueur descend plutôt qu'elle
-/// ne monte : au repos elle ne doit pas passer sous les bulles des pays.
+/// Le contour de la carte : un trait de 3 points en dégradé aux couleurs du
+/// drapeau (3 à 4 couleurs si le pays est connu). Aucune lueur : le néon faisait
+/// des taches bizarres autour de la carte.
 class _FlagRing extends StatelessWidget {
   const _FlagRing({required this.profile, required this.child});
 
@@ -735,10 +733,6 @@ class _FlagRing extends StatelessWidget {
     }
 
     final colors = [for (final c in g.colors) legible(c)];
-    // La lueur est plus douce en clair : une grosse tache colorée sur du blanc
-    // salit la page.
-    final glowA = light ? 0.26 : 0.45;
-    final glowB = light ? 0.20 : 0.35;
     return Container(
       padding: const EdgeInsets.all(_kFrame),
       decoration: BoxDecoration(
@@ -749,26 +743,11 @@ class _FlagRing extends StatelessWidget {
           colors: colors,
           stops: g.stops,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: colors.first.withValues(alpha: glowA),
-            blurRadius: 26,
-            offset: const Offset(0, 8),
-          ),
-          BoxShadow(
-            color: colors.last.withValues(alpha: glowB),
-            blurRadius: 44,
-            offset: const Offset(0, 10),
-          ),
-        ],
       ),
       child: child,
     );
   }
 }
-
-/// La taille de l'éventail par rapport à sa maquette.
-const double _kFanScale = 0.85;
 
 /// Le carrousel : on fait défiler les photos de gauche à droite dans la carte.
 class _CardPhotos extends StatefulWidget {
@@ -918,222 +897,25 @@ class _CardPhotosState extends State<_CardPhotos> {
               ),
             ),
           ),
-        if (widget.badges && p.isNewcomer)
+        // En haut à gauche : « En ligne » (règle unique : [isPeerOnline],
+        // réciprocité comprise), sinon « NOUVEAU ». Jamais les deux.
+        if (widget.badges && (isPeerOnline(p) || p.isNewcomer))
           Positioned(
             top: 12,
             left: 12,
             child: IgnorePointer(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (p.isNewcomer)
-                    _Badge(
+              child: isPeerOnline(p)
+                  ? const _OnlinePill()
+                  : _Badge(
                       text: AppStrings.t('feed_new_badge'),
                       gradient:
                           const LinearGradient(colors: [_kBlue, _kCyan]),
                       textColor: Colors.white,
                     ),
-                ],
-              ),
             ),
           ),
       ],
       ),
-    );
-  }
-}
-
-/// L'éventail de photos en bas à droite de la carte (« Éventail » 1a) : de 2 à 5
-/// photos selon le nombre réel, celle de devant en jaune avec une pastille ↗.
-/// Il ne montre pas le nombre. Flotte 3,2 s en boucle (coupé si « réduire les
-/// animations »). Il ne prend pas le toucher : c'est le bord droit de la photo.
-class _PhotoFan extends StatefulWidget {
-  const _PhotoFan({required this.photos});
-
-  final List<String> photos;
-
-  @override
-  State<_PhotoFan> createState() => _PhotoFanState();
-}
-
-class _PhotoFanState extends State<_PhotoFan>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _float = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 3200),
-  );
-  bool _started = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final still = MediaQuery.disableAnimationsOf(context);
-    if (still) {
-      _float.stop();
-      _started = false;
-    } else if (!_started) {
-      _started = true;
-      _float.repeat(reverse: true);
-    }
-  }
-
-  @override
-  void dispose() {
-    _float.dispose();
-    super.dispose();
-  }
-
-  Widget _img(String url) => Image(
-        // Vignette de 66 × 78 points : décodée petite, pas en pleine taille.
-        image: cachedImage(url, decodeWidth: 300),
-        frameBuilder: fadeInFrameBuilder,
-        fit: BoxFit.cover,
-        gaplessPlayback: true,
-        errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF222222)),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final photos = widget.photos;
-    final shown = math.min(photos.length, 5);
-    final behind = shown - 1;
-    return AnimatedBuilder(
-        animation: _float,
-        builder: (context, child) {
-          final t = Curves.easeInOut.transform(_float.value);
-          return Transform.translate(
-            offset: Offset(0, -6 * t),
-            child: Transform.rotate(angle: 2 * t * math.pi / 180, child: child),
-          );
-        },
-        child: SizedBox(
-          width: 66,
-          height: 78,
-          child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.bottomRight,
-            children: [
-              // Lueur derrière.
-              Positioned(
-                right: -4,
-                bottom: -2,
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
-                  child: Container(
-                    width: 76,
-                    height: 76,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [
-                          Color(0x61F4FF1F),
-                          Color(0x2E18DDEA),
-                          Color(0x0018DDEA),
-                        ],
-                        stops: [0, 0.55, 0.72],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              // Les photos du dessous : photos[0..behind-1], de -30° à +10°.
-              for (var i = 0; i < behind; i++)
-                Positioned(
-                  right: ((6 + i * 3) * 0.55).round() + 4.0,
-                  bottom: 4,
-                  child: Transform.rotate(
-                    angle: (behind == 1 ? -12 : -30 + i * (40 / (behind - 1))) *
-                        math.pi /
-                        180,
-                    alignment: const Alignment(0.8, 1.0),
-                    child: Container(
-                      width: 38,
-                      height: 52,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(9),
-                        border: Border.all(
-                          color: Colors.white
-                              .withValues(alpha: (0.5 + 0.1 * i).clamp(0.0, 1.0)),
-                          width: 2,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x73000000),
-                            blurRadius: 20,
-                            offset: Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: _img(photos[i]),
-                    ),
-                  ),
-                ),
-              // Celle de devant : la 2e photo, en jaune, tournée de +14°.
-              Positioned(
-                right: 2,
-                bottom: 0,
-                child: Transform.rotate(
-                  angle: 14 * math.pi / 180,
-                  alignment: Alignment.bottomRight,
-                  child: SizedBox(
-                    width: 44,
-                    height: 58,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 54,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: SC.accent, width: 2.5),
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFFF4FF1F)
-                                    .withValues(alpha: 0.25),
-                                spreadRadius: 3,
-                              ),
-                              const BoxShadow(
-                                color: Color(0x8C000000),
-                                blurRadius: 26,
-                                offset: Offset(0, 12),
-                              ),
-                              BoxShadow(
-                                color: const Color(0xFFF4FF1F)
-                                    .withValues(alpha: 0.4),
-                                blurRadius: 24,
-                              ),
-                            ],
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: _img(photos[1]),
-                        ),
-                        Positioned(
-                          right: -4,
-                          bottom: -4,
-                          child: Container(
-                            width: 15,
-                            height: 15,
-                            decoration: BoxDecoration(
-                              color: SC.accent,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(
-                              Icons.arrow_outward_rounded,
-                              size: 11,
-                              color: SC.onAccent,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
     );
   }
 }
@@ -1165,6 +947,14 @@ class _CardInfo extends StatelessWidget {
     final name = p.displayName.trim().isEmpty ? '—' : p.displayName.trim();
     final title = p.age != null ? '$name, ${p.age}' : name;
     final country = p.country.trim();
+    // La clé anglaise du pays (celle du globe), si le globe le connaît.
+    String? geoKey;
+    for (final e in kGlobeCountries.entries) {
+      if (e.value.dbName == country) {
+        geoKey = e.key;
+        break;
+      }
+    }
     final persona = personaCategoryByLabel(p.personaCategory);
     final labels = <String>[
       if (persona != null)
@@ -1186,7 +976,7 @@ class _CardInfo extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 24,
+                  fontSize: 26,
                   fontWeight: FontWeight.w900,
                   letterSpacing: -0.5,
                   height: 1.15,
@@ -1219,7 +1009,16 @@ class _CardInfo extends StatelessWidget {
             Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              RoundFlag(country: country, language: p.language, size: 23),
+              // La silhouette du pays aux couleurs de son drapeau, comme dans la
+              // rangée du haut ; un pays absent du globe garde le drapeau rond.
+              if (geoKey != null)
+                CountrySilhouette(
+                  geoName: geoKey,
+                  iso2: countryIso2For(country),
+                  size: 30,
+                )
+              else
+                RoundFlag(country: country, language: p.language, size: 30),
               const SizedBox(width: 7),
               Flexible(
                 child: Text(
@@ -1228,8 +1027,10 @@ class _CardInfo extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
+                    fontFamily: SC.brandFont,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.3,
                     shadows: _shadow,
                   ),
                 ),
@@ -1237,8 +1038,9 @@ class _CardInfo extends StatelessWidget {
             ],
           )),
         ],
-        // La bio, deux lignes au plus.
-        if (chips && p.bio.trim().isNotEmpty) ...[
+        // Bio OU audio, jamais les deux : l'audio, quand il y en a un, prend la
+        // place de la bio ET des puces. Sans audio : la bio, deux lignes au plus.
+        if (chips && !p.hasVoiceIntro && p.bio.trim().isNotEmpty) ...[
           const SizedBox(height: 8),
           // Directement dans la langue de l'interface, avec « voir l'original ».
           TranslatedProfileText(
@@ -1340,6 +1142,112 @@ class _ChipRow extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// La pastille « En ligne » : verre sombre, bord vert, un point qui pulse (un
+/// anneau qui grandit en s'effaçant, 2 s en boucle ; figé si « réduire les
+/// animations »).
+class _OnlinePill extends StatefulWidget {
+  const _OnlinePill();
+
+  @override
+  State<_OnlinePill> createState() => _OnlinePillState();
+}
+
+class _OnlinePillState extends State<_OnlinePill>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 2),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.stop();
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(99),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: SC.blurThin, sigmaY: SC.blurThin),
+        child: Container(
+          height: 28,
+          padding: const EdgeInsets.only(left: 9, right: 11),
+          decoration: BoxDecoration(
+            color: const Color(0x8C070D1F),
+            borderRadius: BorderRadius.circular(99),
+            border: Border.all(
+              color: SC.online.withValues(alpha: 0.55),
+              width: 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 9,
+                height: 9,
+                child: AnimatedBuilder(
+                  animation: _pulse,
+                  builder: (context, _) => Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      if (_pulse.isAnimating)
+                        Container(
+                          width: 9 + 9 * _pulse.value,
+                          height: 9 + 9 * _pulse.value,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: SC.online
+                                .withValues(alpha: 0.45 * (1 - _pulse.value)),
+                          ),
+                        ),
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: SC.online,
+                          border: Border.all(
+                            color: const Color(0xFF070D1F),
+                            width: 1,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                AppStrings.t('online_now'),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

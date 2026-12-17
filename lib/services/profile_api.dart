@@ -10,6 +10,7 @@ import 'auth_service.dart';
 import 'discover_mix.dart';
 import 'debug_overlay.dart';
 import 'looking_for.dart';
+import 'presence_service.dart' show PresenceService;
 import 'profile_cache.dart';
 import 'app_settings.dart';
 import 'supabase_service.dart';
@@ -1771,13 +1772,16 @@ abstract final class ProfileApi {
     List<String>? countries,
     // Le sexe choisi avec les pays (`m` / `f`), vide : mixte.
     String onlyGender = '',
+    // Seulement les personnes EN LIGNE (bulle ⚡ de la rangée des pays).
+    bool onlineOnly = false,
   }) async {
     final warm = _prewarmedFeed;
     _prewarmedFeed = null;
     final plain = limit == kDiscoverDeckSize &&
         (languages ?? const []).isEmpty &&
         (countries ?? const []).isEmpty &&
-        onlyGender.isEmpty;
+        onlyGender.isEmpty &&
+        !onlineOnly;
     if (plain &&
         warm != null &&
         warm.myId == myId &&
@@ -1791,7 +1795,23 @@ abstract final class ProfileApi {
       languages: languages,
       countries: countries,
       onlyGender: onlyGender,
+      onlineOnly: onlineOnly,
     );
+  }
+
+  /// Combien de personnes sont en ligne en ce moment (la capsule de la bulle ⚡),
+  /// ou `null` si la lecture a échoué — la capsule est alors masquée, jamais un
+  /// faux zéro. Lu côté serveur (`online_count()`, migration 0119) : aucun
+  /// profil n'est exposé.
+  static Future<int?> fetchOnlineCount() async {
+    if (!isSupabaseReady) return null;
+    try {
+      final r = await _c.rpc('online_count').timeout(const Duration(seconds: 8));
+      return r is num ? r.toInt() : null;
+    } catch (e) {
+      debugPrint('ProfileApi.fetchOnlineCount failed: $e');
+      return null;
+    }
   }
 
   static Future<List<RemoteProfile>> _fetchDiscoverFeed({
@@ -1800,6 +1820,7 @@ abstract final class ProfileApi {
     List<String>? languages,
     List<String>? countries,
     String onlyGender = '',
+    bool onlineOnly = false,
   }) async {
     lastDiscoverFeedFailed = false;
     if (!isSupabaseReady || myId.isEmpty) return const [];
@@ -1816,7 +1837,7 @@ abstract final class ProfileApi {
           .toList();
       // Sans filtre : on demande un lot PLUS GRAND ([kDiscoverFetchSize]), dans
       // lequel [mixDiscoverDeck] compose les [limit] cartes.
-      final unfiltered = countryList.isEmpty && langs.isEmpty;
+      final unfiltered = countryList.isEmpty && langs.isEmpty && !onlineOnly;
       // Les amis à retirer du fil : demandés MAINTENANT, en même temps que le
       // fil, et plus après lui (un aller-retour de moins, bout à bout).
       final skipIdsF = _discoverSkipPeerIds(myId);
@@ -1844,17 +1865,30 @@ abstract final class ProfileApi {
       // SECURITY DEFINER, qui appelle la RPC sans `select` reçoit encore tout.
       // Le correctif de fond est côté base (voir migration 0103, section
       // « discover_feed »).
-      Future<dynamic> feedRows(int count, List<String> only) => _c
-          .rpc(
-            'discover_feed',
-            params: {
-              'p_user_id': myId,
-              'p_limit': count,
-              if (langs.isNotEmpty) 'p_languages': langs,
-              if (only.isNotEmpty) 'p_countries': only,
-            },
-          )
-          .select(RemoteProfile.columns);
+      // En ligne : la MÊME règle que la pastille ([isPeerOnline] : fenêtre de
+      // [PresenceService.onlineWindow], statut non masqué), appliquée côté
+      // serveur au résultat de la fonction, avec tous ses autres filtres
+      // (blocages, amis, pays, langue…). La fonction classe déjà les gens en
+      // ligne en premier : la coupe ne les perd pas.
+      final onlineCutoff = DateTime.now()
+          .toUtc()
+          .subtract(PresenceService.onlineWindow)
+          .toIso8601String();
+      Future<dynamic> feedRows(int count, List<String> only) {
+        var q = _c.rpc(
+          'discover_feed',
+          params: {
+            'p_user_id': myId,
+            'p_limit': count,
+            if (langs.isNotEmpty) 'p_languages': langs,
+            if (only.isNotEmpty) 'p_countries': only,
+          },
+        );
+        if (onlineOnly) {
+          q = q.gt('last_seen', onlineCutoff).eq('hide_online_status', false);
+        }
+        return q.select(RemoteProfile.columns);
+      }
       // Le lot général est tiré au hasard : pour être sûr d'avoir des personnes
       // du pays rêvé et du sien, on les demande à part. Un échec ici ne bloque
       // pas le fil.

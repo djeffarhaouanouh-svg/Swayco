@@ -31,6 +31,7 @@ import '../services/local_notifications.dart';
 import '../services/friends_changed.dart';
 import '../services/persona_categories.dart';
 import '../services/nav_chrome.dart';
+import '../services/app_settings.dart';
 import '../services/nav_tab.dart';
 import '../services/profile_api.dart';
 import '../services/supabase_service.dart';
@@ -272,7 +273,56 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   /// Qui je veux rencontrer (page 2 du globe) ; `mixte` = tout le monde.
   GenderFilter _gender = GenderFilter.mixte;
-  bool get _filtered => _countryKeys.isNotEmpty;
+  bool get _filtered => _countryKeys.isNotEmpty || _onlineOnly;
+
+  /// La bulle ⚡ : ne montrer que les personnes en ligne. Se combine avec les
+  /// pays. Éteint par défaut, jamais mémorisé.
+  bool _onlineOnly = false;
+
+  /// Combien de personnes sont en ligne (capsule de la bulle ⚡), `null` tant
+  /// qu'on ne le sait pas ou si la lecture a échoué : la capsule est masquée.
+  int? _onlineCount;
+  Timer? _onlineTimer;
+
+  Future<void> _loadOnlineCount() async {
+    if (widget.backdrop || !isSupabaseReady) return;
+    final n = await ProfileApi.fetchOnlineCount();
+    if (!mounted) return;
+    setState(() => _onlineCount = n);
+  }
+
+  /// Qui masque son propre statut ne voit pas celui des autres : la bulle
+  /// disparaît, et un filtre qu'on ne pourrait plus éteindre s'éteint seul.
+  void _onHideOnlineChanged() {
+    if (!mounted) return;
+    if (AppSettings.hideOnlineLocal.value && _onlineOnly) {
+      _clearAllFilters();
+    } else {
+      setState(() {});
+    }
+  }
+
+  Future<void> _toggleOnline() async {
+    HapticFeedback.selectionClick();
+    setState(() => _onlineOnly = !_onlineOnly);
+    Analytics.track('screen_view', props: {
+      'screen': 'discover',
+      'online_filter': _onlineOnly,
+      'source': 'row',
+    });
+    unawaited(_loadOnlineCount());
+    await _loadFeed(countries: _filterCountries);
+  }
+
+  /// Tous les filtres (pays ET en ligne) : retour au fil entier.
+  void _clearAllFilters() {
+    if (_onlineOnly) setState(() => _onlineOnly = false);
+    if (_countryKeys.isNotEmpty) {
+      _clearCountryFilter();
+    } else {
+      _loadFeed(countries: null);
+    }
+  }
 
   // Ring+Arrow transition shown while the globe-filtered feed loads — hidden
   // once BOTH the clip has played through AND the feed has actually landed,
@@ -637,6 +687,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           GenderFilter.femme => 'f',
           GenderFilter.mixte => '',
         },
+        onlineOnly: _onlineOnly,
       ).timeout(const Duration(seconds: 8));
       if (!mounted) return;
       setState(() {
@@ -703,6 +754,12 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     _bootstrap();
     discoverCountryRequest.addListener(_onCountryRequest);
     NavTab.index.addListener(_onNavTab);
+    AppSettings.hideOnlineLocal.addListener(_onHideOnlineChanged);
+    // Le nombre en ligne : à l'ouverture (voir [_markBooted]), puis chaque
+    // minute tant que l'onglet Discover est celui qu'on regarde.
+    _onlineTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (NavTab.index.value == NavTab.discover) _loadOnlineCount();
+    });
     _pollTimer = WebPoll.every(const Duration(seconds: 12), _refreshFriendships);
     friendsChanged.addListener(_refreshFriendships);
     // Warm up the "Discover" interstitial (shown when a country bubble is
@@ -714,6 +771,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   void dispose() {
     if (!widget.backdrop) NavChrome.show();
     _pollTimer?.cancel();
+    _onlineTimer?.cancel();
+    AppSettings.hideOnlineLocal.removeListener(_onHideOnlineChanged);
     friendsChanged.removeListener(_refreshFriendships);
     discoverCountryRequest.removeListener(_onCountryRequest);
     NavTab.index.removeListener(_onNavTab);
@@ -791,6 +850,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   void _markBooted() {
     _booted = true;
+    unawaited(_loadOnlineCount());
     _onCountryRequest();
   }
 
@@ -918,9 +978,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       body = const SizedBox.shrink();
     } else if (_cards.isEmpty) {
       body = _Empty(
-        onReset: _filtered ? _clearCountryFilter : _reset,
+        onReset: _filtered ? _clearAllFilters : _reset,
         onChooseCountries: _openGlobe,
-        body: _filtered ? AppStrings.t('globe_filter_empty') : null,
+        body: _onlineOnly
+            ? AppStrings.t('feed_online_empty')
+            : (_filtered ? AppStrings.t('globe_filter_empty') : null),
       );
     } else {
       body = DiscoverFeed(
@@ -992,6 +1054,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               child: _CountryRow(
                 selected: _countryKeys,
                 onCountry: _toggleCountry,
+                onlineCount: _onlineCount,
+                onlineOn: _onlineOnly,
+                onOnline: _toggleOnline,
               ),
             ),
 
@@ -1239,7 +1304,16 @@ class _CountryRow extends StatefulWidget {
   const _CountryRow({
     required this.selected,
     required this.onCountry,
+    required this.onlineCount,
+    required this.onlineOn,
+    required this.onOnline,
   });
+
+  /// La bulle ⚡ « en ligne » : le nombre (`null` : inconnu, capsule masquée),
+  /// son état, et son toucher.
+  final int? onlineCount;
+  final bool onlineOn;
+  final VoidCallback onOnline;
 
   /// Pays sélectionnés, dans l'ordre où ils l'ont été (Set à insertion
   /// ordonnée : le dernier ajouté est le dernier de l'itération).
@@ -1274,9 +1348,104 @@ class _CountryRowState extends State<_CountryRow> {
     }).then((_) {
       if (mounted) setState(() {});
     });
+    AppSettings.hideOnlineLocal.addListener(_onHide);
+  }
+
+  void _onHide() {
+    if (mounted) setState(() {});
   }
 
   int _countOf(String key) => GlobePlaces.country(key)?.count ?? 0;
+
+  /// La bulle ⚡ : rond de 55 au liseré vert → cyan, un éclair dedans, et SOUS
+  /// le rond une capsule verte TOUJOURS visible avec le nombre de personnes en
+  /// ligne (masquée si 0 ou inconnu). Allumée : une petite croix pour l'éteindre,
+  /// comme un pays choisi.
+  Widget _onlineItem() {
+    final n = widget.onlineCount;
+    final on = widget.onlineOn;
+    final circle = Container(
+      width: _kBubble,
+      height: _kBubble,
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [SC.online, SC.brandCyan],
+        ),
+      ),
+      child: Container(
+        decoration: BoxDecoration(color: _kSurface, shape: BoxShape.circle),
+        alignment: Alignment.center,
+        child: Icon(Icons.bolt_rounded, size: 28, color: SC.online),
+      ),
+    );
+    return _RowItem(
+      key: const ValueKey('online'),
+      label: n != null && n > 0
+          ? AppStrings.t('online_count', args: {'n': '$n'})
+          : AppStrings.t('online_now'),
+      onTap: () {
+        if (!on) widget.onOnline();
+      },
+      bubble: SizedBox(
+        width: _kBubble,
+        height: _kBubble,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            circle,
+            if (n != null && n > 0)
+              Positioned(
+                left: 0,
+                width: _kBubble,
+                top: _kBubble + 11 - 17,
+                height: 17,
+                child: IgnorePointer(
+                  child: Center(child: _OnlineCapsule(text: _format(n))),
+                ),
+              ),
+            if (on)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onOnline,
+                  child: Semantics(
+                    button: true,
+                    label: AppStrings.t('cancel'),
+                    child: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: Align(
+                        alignment: Alignment.topRight,
+                        child: Container(
+                          width: 17,
+                          height: 17,
+                          decoration: BoxDecoration(
+                            color: _kSurface,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: SC.accent, width: 1.5),
+                          ),
+                          child: Icon(
+                            Icons.close_rounded,
+                            color: SC.accentFg,
+                            size: 11,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   /// Le pays sous le doigt (appui) ou sous la souris (survol). Tant qu'il y en
   /// a un, TOUS les compteurs de la rangée sont visibles.
@@ -1317,6 +1486,7 @@ class _CountryRowState extends State<_CountryRow> {
     // Une sélection vient de changer : le pays choisi est passé en tête —
     // on y ramène la bande pour qu'il reste sous les yeux.
     if (old.selected.length != widget.selected.length ||
+        old.onlineOn != widget.onlineOn ||
         !old.selected.containsAll(widget.selected)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scroll.hasClients) {
@@ -1332,6 +1502,7 @@ class _CountryRowState extends State<_CountryRow> {
 
   @override
   void dispose() {
+    AppSettings.hideOnlineLocal.removeListener(_onHide);
     _scroll.dispose();
     super.dispose();
   }
@@ -1356,6 +1527,8 @@ class _CountryRowState extends State<_CountryRow> {
   @override
   Widget build(BuildContext context) {
     final keys = _orderedKeys;
+    // Qui masque son propre statut ne voit pas celui des autres : pas de bulle.
+    final showOnline = !AppSettings.hideOnlineLocal.value;
     return SizedBox(
       height: _CountryRow.height,
       // La bande commence à droite du bouton filtre : les bulles disparaissent
@@ -1366,10 +1539,12 @@ class _CountryRowState extends State<_CountryRow> {
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(88 - _kRowStart, 6, 20, 0),
-              itemCount: keys.length,
+              itemCount: keys.length + (showOnline ? 1 : 0),
               separatorBuilder: (_, _) => const SizedBox(width: 12),
               itemBuilder: (_, i) {
-                final key = keys[i];
+                // La bulle ⚡ est TOUJOURS la première, juste après le filtre.
+                if (showOnline && i == 0) return _onlineItem();
+                final key = keys[showOnline ? i - 1 : i];
                 final code = kGlobeCountries[key]!.code;
                 final on = widget.selected.contains(key);
                 // Liseré de verre (blanc 20 %) d'1 px : juste de quoi détacher
@@ -1501,6 +1676,43 @@ class _CountryRowState extends State<_CountryRow> {
                 );
               },
             ),
+      ),
+    );
+  }
+}
+
+/// Le nombre de personnes en ligne, sous la bulle ⚡ : vert plein, texte de
+/// l'encre posée sur l'accent. Même place que les compteurs des pays.
+class _OnlineCapsule extends StatelessWidget {
+  const _OnlineCapsule({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: _kBubble),
+      child: Container(
+        height: 17,
+        padding: const EdgeInsets.symmetric(horizontal: 7),
+        decoration: BoxDecoration(
+          color: SC.online,
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: SC.bgDeep, width: 1.5),
+        ),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            text,
+            maxLines: 1,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              height: 1,
+              color: SC.onAccent,
+            ),
+          ),
+        ),
       ),
     );
   }

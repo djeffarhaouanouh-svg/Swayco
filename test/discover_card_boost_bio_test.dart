@@ -12,6 +12,9 @@ void main() {
     String bio = '',
     DateTime? boostedUntil,
     String voice = '',
+    DateTime? lastSeen,
+    bool hideOnline = false,
+    DateTime? createdAt,
   }) =>
       RemoteProfile(
         id: 'p0',
@@ -25,6 +28,9 @@ void main() {
         boostedUntil: boostedUntil,
         voiceIntroUrl: voice,
         voiceIntroDurationMs: voice.isEmpty ? 0 : 8000,
+        lastSeen: lastSeen,
+        hideOnlineStatus: hideOnline,
+        createdAt: createdAt,
       );
 
   final opened = <String>[];
@@ -134,13 +140,46 @@ void main() {
     expect(opened, ['p0', 'p0']);
   });
 
-  testWidgets('avec un audio, le lecteur reste à sa place, la bio au-dessus',
+  testWidgets('bio OU audio, jamais les deux : l\'audio prend la place de la bio',
       (tester) async {
     await pump(tester, person(voice: 'https://x.test/v.m4a'));
     final before = tester.getRect(find.byType(DiscoverVoiceMini));
     await pump(tester, person(voice: 'https://x.test/v.m4a', bio: 'Salut'));
+    // Le lecteur ne bouge pas, et la bio n'est pas affichée.
     expect(tester.getRect(find.byType(DiscoverVoiceMini)), before);
-    expect(tester.getRect(find.text('Salut')).bottom,
-        lessThanOrEqualTo(before.top));
+    expect(find.text('Salut'), findsNothing);
+  });
+
+  testWidgets('sans audio, la bio s\'affiche', (tester) async {
+    await pump(tester, person(bio: 'Salut'));
+    expect(find.text('Salut'), findsOneWidget);
+  });
+
+  testWidgets('en ligne : la pastille « En ligne » s\'affiche', (tester) async {
+    await pump(tester, person(lastSeen: DateTime.now()));
+    expect(find.text(AppStrings.t('online_now')), findsOneWidget);
+  });
+
+  testWidgets('hors ligne : pas de pastille « En ligne »', (tester) async {
+    await pump(
+      tester,
+      person(lastSeen: DateTime.now().subtract(const Duration(hours: 2))),
+    );
+    expect(find.text(AppStrings.t('online_now')), findsNothing);
+  });
+
+  testWidgets('statut masqué : jamais « En ligne »', (tester) async {
+    await pump(tester, person(lastSeen: DateTime.now(), hideOnline: true));
+    expect(find.text(AppStrings.t('online_now')), findsNothing);
+  });
+
+  testWidgets('en ligne ET nouveau : seule « En ligne » s\'affiche',
+      (tester) async {
+    await pump(
+      tester,
+      person(lastSeen: DateTime.now(), createdAt: DateTime.now()),
+    );
+    expect(find.text(AppStrings.t('online_now')), findsOneWidget);
+    expect(find.text(AppStrings.t('feed_new_badge')), findsNothing);
   });
 }
