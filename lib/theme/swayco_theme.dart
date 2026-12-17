@@ -62,7 +62,7 @@ abstract final class SC {
   // Backgrounds (inchangés en sombre)
   static Color get bg => light
       ? const Color(0xFFFFFFFF)
-      : (classic ? const Color(0xFF0E0E0E) : const Color(0xFF0A0F1C));
+      : (classic ? const Color(0xFF000000) : const Color(0xFF0A0F1C));
   /// Encre posée SUR l'accent jaune (texte des badges / boutons pleins).
   static const bgDeep        = Color(0xFF04123A);
 
@@ -237,7 +237,7 @@ abstract final class SC {
   static const msgOutText    = Color(0xFFFFFFFF);
 
   static ThemeData material({bool classicBlack = false}) {
-    final dBg = classicBlack ? const Color(0xFF0E0E0E) : const Color(0xFF0A0F1C);
+    final dBg = classicBlack ? const Color(0xFF000000) : const Color(0xFF0A0F1C);
     const dText = Color(0xFFF5F7FF);
     final dMenu =
         classicBlack ? const Color(0xFF2B2B2B) : const Color(0xFF161D30);
@@ -307,9 +307,9 @@ abstract final class SC {
     );
   }
 
-  /// Palette de l'apparence « Noir » : l'ancien fond #0E0E0E, sans halo.
+  /// Palette de l'apparence « Noir » : noir pur #000000, sans halo.
   static const classicPalette = SwaycoPalette(
-    bg: Color(0xFF0E0E0E),
+    bg: Color(0xFF000000),
     halo: null,
     surface: Color(0xFF1F1F22),
     card: Color(0x0FFFFFFF),

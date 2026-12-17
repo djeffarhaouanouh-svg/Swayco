@@ -37,6 +37,7 @@ import '../services/supabase_service.dart';
 import '../services/user_prefs.dart';
 import '../services/web_poll.dart';
 import '../theme/swayco_theme.dart';
+import '../theme/swayco_palette.dart';
 import '../widgets/ad_info_sheet.dart';
 import '../widgets/country_silhouette.dart';
 import '../widgets/discover_feed.dart';
@@ -952,32 +953,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       );
     }
 
-    return Scaffold(
-      backgroundColor: SC.tabBg,
-      extendBody: true,
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          color: SC.classic ? SC.bg : null,
-          gradient: SC.classic
-              ? null
-              : LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: SC.light
-                      ? const [
-                          Color(0xFFCFE0FF),
-                          Color(0xFFE4EDFF),
-                          Color(0xFFF3F4F8),
-                        ]
-                      : const [
-                          Color(0xFF12306B),
-                          Color(0xFF0A1633),
-                          Color(0xFF070D1F),
-                        ],
-                  stops: const [0, 0.2, 0.45],
-                ),
-        ),
-        child: Stack(
+    // Plus de dégradé à nous : le fond (halo de marque en Sombre, noir pur en
+    // Noir, halo clair en Clair) vient du shell, comme les autres onglets
+    // ([SwaycoBackground], root_shell). Seul l'aperçu de l'onboarding
+    // ([widget.backdrop]), posé hors du shell, le porte lui-même.
+    final page = Stack(
           children: [
             // ── Logo + Pro ────────────────────────────────────────────────
             Positioned(
@@ -1065,8 +1045,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                 ),
               ),
           ],
-        ),
-      ),
+        );
+    return Scaffold(
+      backgroundColor: SC.tabBg,
+      extendBody: true,
+      body: widget.backdrop ? SwaycoBackground(child: page) : page,
     );
   }
 }

@@ -26,6 +26,7 @@ import 'discover_voice_mini.dart';
 import 'swayco_animations.dart';
 import 'translated_profile_text.dart';
 import 'voice_intro_player.dart';
+import '../theme/swayco_palette.dart';
 import 'flag_gradients.dart';
 import 'glass_frame.dart';
 
@@ -573,11 +574,9 @@ class _Fade extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color color = SC.classic
-        ? SC.bg
-        : (top
-            ? (SC.light ? const Color(0xFFE4EDFF) : const Color(0xFF0A1633))
-            : (SC.light ? const Color(0xFFF3F4F8) : SC.bgDeep));
+    // La couleur du fond de la page (celle du shell) : le fondu se confond avec
+    // lui, halo ou non, dans les trois apparences.
+    final Color color = SwaycoPalette.of(context).bg;
     final solid = color.withValues(alpha: top ? 0.7 : 0.85);
     final clear = color.withValues(alpha: 0);
     return IgnorePointer(

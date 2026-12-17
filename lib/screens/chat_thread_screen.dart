@@ -50,6 +50,7 @@ import '../services/voice_recorder.dart';
 import '../services/voice_wave.dart';
 import '../services/web_poll.dart';
 import '../theme/swayco_theme.dart';
+import '../theme/swayco_palette.dart';
 import '../swayco/realtime_translation_port.dart';
 import '../widgets/chat_reply_widgets.dart';
 import '../widgets/chat_video.dart';
@@ -83,6 +84,10 @@ Color get _kThreadBg => SC.bg;
 /// une bulle cyan transparaître en vert sale sous le texte.
 const double _kChromeSolid = 0.92;
 
+/// Derrière le HEADER seulement : plus transparent, pour que le halo de marque
+/// du fond reste visible en haut de la conversation.
+const double _kChromeSolidTop = 0.6;
+
 /// Hauteur du fondu qui prolonge le header (vers le bas) et le composer
 /// (vers le haut) : c'est LÀ que les messages transparaissent.
 const double _kChromeFade = 40;
@@ -97,16 +102,17 @@ LinearGradient _chromeGradient({required double solid, required bool top}) {
   final f = solid / (solid + _kChromeFade);
   final tail = 1 - f;
   final c = _kThreadBg;
+  final a = top ? _kChromeSolidTop : _kChromeSolid;
   return LinearGradient(
     begin: top ? Alignment.topCenter : Alignment.bottomCenter,
     end: top ? Alignment.bottomCenter : Alignment.topCenter,
     stops: [0, f, f + tail * 0.25, f + tail * 0.5, f + tail * 0.75, 1],
     colors: [
-      c.withValues(alpha: _kChromeSolid),
-      c.withValues(alpha: _kChromeSolid),
-      c.withValues(alpha: _kChromeSolid * 0.78),
-      c.withValues(alpha: _kChromeSolid * 0.45),
-      c.withValues(alpha: _kChromeSolid * 0.15),
+      c.withValues(alpha: a),
+      c.withValues(alpha: a),
+      c.withValues(alpha: a * 0.78),
+      c.withValues(alpha: a * 0.45),
+      c.withValues(alpha: a * 0.15),
       c.withValues(alpha: 0),
     ],
   );
@@ -2343,8 +2349,12 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
         _ThreadHeader.height +
         pillH +
         (_error != null ? 40 : 0);
-    return Scaffold(
-      backgroundColor: _kThreadBg,
+    // Le fond (halo de marque / noir pur / halo clair) est celui des onglets :
+    // le Scaffold est transparent, enveloppé dans [SwaycoBackground]. Les
+    // fondus du header et du footer vont vers la même couleur ([_kThreadBg]).
+    return SwaycoBackground(
+      child: Scaffold(
+      backgroundColor: Colors.transparent,
       // canPop:false coupe le glissement retour d'iOS (bord gauche → droite) :
       // ici on ne quitte qu'en balayant vers la gauche. Flèche, maybePop et
       // retour Android passent par onPopInvokedWithResult, qui ferme la page.
@@ -2616,6 +2626,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen>
             ],
           ),
         ),
+      ),
       ),
     );
   }
