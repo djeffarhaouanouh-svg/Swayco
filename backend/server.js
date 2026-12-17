@@ -3492,6 +3492,11 @@ require('./hostess').start({ supabase, notifyUser });
 // migration 0068). Inerte tant que AI_AGENTS_ENABLED n'est pas « 1 ».
 require('./ai_agents').start({ supabase, notifyUser });
 
+// Toujours quelques comptes IA en ligne, par pays et par genre (la bulle « En
+// ligne » de Discover et son filtre ne doivent jamais tomber sur « personne ») :
+// backend/ai_presence.js ; AI_PRESENCE_OFF=1 pour couper.
+require('./ai_presence').start({ supabase });
+
 // Rattrapage ponctuel des IA (1 message par personne). Protege par la cle
 // service-role en Bearer ; dryRun par defaut.
 app.post('/internal/ai-catchup', async (req, res) => {

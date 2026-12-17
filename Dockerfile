@@ -54,6 +54,9 @@ COPY backend/engagement.js ./engagement.js
 COPY backend/hostess.js ./hostess.js
 # Comptes IA (file d'actions, repondeur) — required by server.js (require('./ai_agents')).
 COPY backend/ai_agents.js ./ai_agents.js
+# Présence des comptes IA (toujours quelques-uns en ligne) — required by
+# server.js (require('./ai_presence')). Sans cette ligne le serveur plante au démarrage.
+COPY backend/ai_presence.js ./ai_presence.js
 # Transcription des vocaux du chat — required by server.js (require('./voice_transcribe')).
 COPY backend/voice_transcribe.js ./voice_transcribe.js
 COPY backend/auth_gate.js ./auth_gate.js
