@@ -272,9 +272,53 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   /// Qui je veux rencontrer (page 2 du globe) ; `mixte` = tout le monde.
   GenderFilter _gender = GenderFilter.mixte;
-  bool get _filtered => _countryKeys.isNotEmpty;
+  bool get _filtered => _countryKeys.isNotEmpty || _onlineOnly;
+
+  /// La bulle « En ligne » : ne montrer que les personnes en ligne. Se combine
+  /// avec les pays. Éteint par défaut, jamais mémorisé.
+  bool _onlineOnly = false;
+
+  /// Les photos qui défilent dans la bulle (comptes IA en ligne, voir
+  /// [ProfileApi.fetchOnlineFaces]). Vide : la bulle n'apparaît pas — sauf si le
+  /// filtre est allumé, pour qu'on puisse l'éteindre.
+  List<String> _onlineFaces = const [];
 
   Timer? _presenceTimer;
+
+  Future<void> _loadOnlineFaces() async {
+    if (widget.backdrop || !isSupabaseReady) return;
+    final faces = await ProfileApi.fetchOnlineFaces(
+      countries: _filterCountries,
+      gender: switch (_gender) {
+        GenderFilter.homme => 'm',
+        GenderFilter.femme => 'f',
+        GenderFilter.mixte => '',
+      },
+    );
+    if (!mounted) return;
+    setState(() => _onlineFaces = faces);
+  }
+
+  Future<void> _toggleOnline() async {
+    HapticFeedback.selectionClick();
+    setState(() => _onlineOnly = !_onlineOnly);
+    Analytics.track('screen_view', props: {
+      'screen': 'discover',
+      'online_filter': _onlineOnly,
+      'source': 'row',
+    });
+    await _loadFeed(countries: _filterCountries);
+  }
+
+  /// Tous les filtres (pays ET en ligne) : retour au fil entier.
+  void _clearAllFilters() {
+    if (_onlineOnly) setState(() => _onlineOnly = false);
+    if (_countryKeys.isNotEmpty) {
+      _clearCountryFilter();
+    } else {
+      _loadFeed(countries: null);
+    }
+  }
 
   /// Le fil est remélangé à chaque ouverture (il est relu et tiré au hasard à
   /// chaque lancement) ET toutes les deux heures si l'app reste ouverte.
@@ -685,6 +729,8 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       _composing = false;
     });
     NavChrome.show();
+    // Les pays ou le genre ont changé : d'autres visages.
+    unawaited(_loadOnlineFaces());
     try {
       final feed = await ProfileApi.fetchDiscoverFeed(
         myId: _myId,
@@ -694,6 +740,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           GenderFilter.femme => 'f',
           GenderFilter.mixte => '',
         },
+        onlineOnly: _onlineOnly,
       ).timeout(const Duration(seconds: 8));
       if (!mounted) return;
       _mixedAt = DateTime.now();
@@ -766,6 +813,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     _presenceTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       if (NavTab.index.value != NavTab.discover) return;
       _refreshPresence();
+      _loadOnlineFaces();
       _maybeRemix();
     });
     _pollTimer = WebPoll.every(const Duration(seconds: 12), _refreshFriendships);
@@ -857,6 +905,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   void _markBooted() {
     _booted = true;
+    unawaited(_loadOnlineFaces());
     _onCountryRequest();
   }
 
@@ -985,9 +1034,11 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       body = const SizedBox.shrink();
     } else if (_cards.isEmpty) {
       body = _Empty(
-        onReset: _filtered ? _clearCountryFilter : _reset,
+        onReset: _filtered ? _clearAllFilters : _reset,
         onChooseCountries: _openGlobe,
-        body: _filtered ? AppStrings.t('globe_filter_empty') : null,
+        body: _onlineOnly
+            ? AppStrings.t('feed_online_empty')
+            : (_filtered ? AppStrings.t('globe_filter_empty') : null),
       );
     } else {
       body = DiscoverFeed(
@@ -1008,6 +1059,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           child: _DiscoverDone(onRestart: _backToTop),
         ),
         bottomSpace: bottomSpace,
+        onlineOnly: _onlineOnly,
         buttonsBottom: buttonsBottom,
         // La carte descend jusqu'à ce que ses boutons soient juste au-dessus de
         // la barre : 14 de marge en haut, 27 = la moitié des boutons qui
@@ -1059,6 +1111,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
               child: _CountryRow(
                 selected: _countryKeys,
                 onCountry: _toggleCountry,
+                onlineFaces: _onlineFaces,
+                onlineOn: _onlineOnly,
+                onOnline: _toggleOnline,
               ),
             ),
 
@@ -1307,14 +1362,32 @@ const double _kRowStart = 80.0;
 Widget buildCountryRowForTest({
   required Set<String> selected,
   required ValueChanged<String> onCountry,
+  List<String> onlineFaces = const [],
+  bool onlineOn = false,
+  VoidCallback? onOnline,
 }) =>
-    _CountryRow(selected: selected, onCountry: onCountry);
+    _CountryRow(
+      selected: selected,
+      onCountry: onCountry,
+      onlineFaces: onlineFaces,
+      onlineOn: onlineOn,
+      onOnline: onOnline ?? () {},
+    );
 
 class _CountryRow extends StatefulWidget {
   const _CountryRow({
     required this.selected,
     required this.onCountry,
+    required this.onlineFaces,
+    required this.onlineOn,
+    required this.onOnline,
   });
+
+  /// La bulle « En ligne » : les photos qui y défilent (vide : pas de bulle,
+  /// sauf filtre allumé), son état, et son toucher.
+  final List<String> onlineFaces;
+  final bool onlineOn;
+  final VoidCallback onOnline;
 
   /// Pays sélectionnés, dans l'ordre où ils l'ont été (Set à insertion
   /// ordonnée : le dernier ajouté est le dernier de l'itération).
@@ -1379,6 +1452,122 @@ class _CountryRowState extends State<_CountryRow> {
 
   int _countOf(String key) => GlobePlaces.country(key)?.count ?? 0;
 
+  bool get _showOnline => widget.onlineFaces.isNotEmpty || widget.onlineOn;
+
+  /// La bulle « En ligne » : un rond de 55 à anneau « story » (bleu → cyan), un
+  /// liseré de la couleur du fond, puis les visages qui défilent. Dessous :
+  /// « En ligne », jamais un nombre. Allumée : une petite croix pour l'éteindre,
+  /// comme un pays choisi.
+  Widget _onlineItem() {
+    final on = widget.onlineOn;
+    final bg = SwaycoPalette.of(context).bg;
+    final circle = Container(
+      width: _kBubble,
+      height: _kBubble,
+      padding: const EdgeInsets.all(2.5),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [SC.brandBlueDeep, SC.brandCyan],
+        ),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(2.5),
+        decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
+        child: ClipOval(
+          child: widget.onlineFaces.isEmpty
+              // Filtre allumé, personne en ligne : pas de visage, mais la bulle
+              // reste pour qu'on puisse l'éteindre.
+              ? ColoredBox(
+                  color: _kSurface,
+                  child: Center(
+                    child: Icon(Icons.bolt_rounded,
+                        size: 24, color: SC.brandCyan),
+                  ),
+                )
+              : _OnlineFaces(urls: widget.onlineFaces),
+        ),
+      ),
+    );
+    return _RowItem(
+      key: const ValueKey('online'),
+      label: AppStrings.t('online_now'),
+      onTap: () {
+        if (!on) widget.onOnline();
+      },
+      bubble: SizedBox(
+        width: _kBubble,
+        height: _kBubble,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            circle,
+            // « En ligne » à la place du compteur des pays : toujours visible.
+            Positioned(
+              left: -8,
+              width: _kBubble + 16,
+              top: _kBubble + 11 - 17,
+              height: 17,
+              child: IgnorePointer(
+                child: Center(
+                  child: Text(
+                    AppStrings.t('online_now'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: SC.light
+                          ? const Color(0xD904123A)
+                          : const Color(0xD9FFFFFF),
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      height: 1,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            if (on)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onOnline,
+                  child: Semantics(
+                    button: true,
+                    label: AppStrings.t('cancel'),
+                    child: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: Align(
+                        alignment: Alignment.topRight,
+                        child: Container(
+                          width: 17,
+                          height: 17,
+                          decoration: BoxDecoration(
+                            color: _kSurface,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: SC.accent, width: 1.5),
+                          ),
+                          child: Icon(
+                            Icons.close_rounded,
+                            color: SC.accentFg,
+                            size: 11,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Le pays sous le doigt (appui) ou sous la souris (survol). Tant qu'il y en
   /// a un, TOUS les compteurs de la rangée sont visibles.
   String? _peek;
@@ -1418,6 +1607,7 @@ class _CountryRowState extends State<_CountryRow> {
     // Une sélection vient de changer : le pays choisi est passé en tête —
     // on y ramène la bande pour qu'il reste sous les yeux.
     if (old.selected.length != widget.selected.length ||
+        old.onlineOn != widget.onlineOn ||
         !old.selected.containsAll(widget.selected)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scroll.hasClients) {
@@ -1469,10 +1659,12 @@ class _CountryRowState extends State<_CountryRow> {
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(88 - _kRowStart, 6, 20, 0),
-              itemCount: keys.length,
+              // La bulle « En ligne » s'ajoute aux pays, TOUJOURS la première.
+              itemCount: keys.length + (_showOnline ? 1 : 0),
               separatorBuilder: (_, _) => const SizedBox(width: 12),
               itemBuilder: (_, i) {
-                final key = keys[i];
+                if (_showOnline && i == 0) return _onlineItem();
+                final key = keys[_showOnline ? i - 1 : i];
                 final code = kGlobeCountries[key]!.code;
                 final on = widget.selected.contains(key);
                 // Liseré de verre (blanc 20 %) d'1 px : juste de quoi détacher
@@ -1604,6 +1796,108 @@ class _CountryRowState extends State<_CountryRow> {
                 );
               },
             ),
+      ),
+    );
+  }
+}
+
+/// Les visages de la bulle « En ligne » : de 3 à 5 photos qui défilent en fondu,
+/// chacune ~1,8 s, fondu de 0,35 s, en boucle ; la suivante est préchargée. Une
+/// seule photo : elle ne bouge pas. « Réduire les animations » : la première
+/// reste fixe.
+class _OnlineFaces extends StatefulWidget {
+  const _OnlineFaces({required this.urls});
+
+  final List<String> urls;
+
+  @override
+  State<_OnlineFaces> createState() => _OnlineFacesState();
+}
+
+class _OnlineFacesState extends State<_OnlineFaces>
+    with SingleTickerProviderStateMixin {
+  static const Duration _period = Duration(milliseconds: 2150); // 1,8 s + fondu
+  late final AnimationController _fade = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 350),
+    value: 1,
+  );
+  Timer? _timer;
+  int _index = 0;
+  int _prev = -1;
+
+  ImageProvider<Object> _provider(String url) =>
+      cachedImage(url, decodeWidth: decodeWidthFor(context, _kBubble));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _restart();
+  }
+
+  @override
+  void didUpdateWidget(_OnlineFaces old) {
+    super.didUpdateWidget(old);
+    if (old.urls.join('|') != widget.urls.join('|')) {
+      _index = 0;
+      _prev = -1;
+      _fade.value = 1;
+      _restart();
+    }
+  }
+
+  void _restart() {
+    _timer?.cancel();
+    _timer = null;
+    if (widget.urls.length < 2 || MediaQuery.disableAnimationsOf(context)) {
+      return;
+    }
+    _precacheNext();
+    _timer = Timer.periodic(_period, (_) {
+      if (!mounted) return;
+      setState(() {
+        _prev = _index;
+        _index = (_index + 1) % widget.urls.length;
+      });
+      _fade.forward(from: 0);
+      _precacheNext();
+    });
+  }
+
+  void _precacheNext() {
+    final next = widget.urls[(_index + 1) % widget.urls.length];
+    precacheImage(_provider(next), context).catchError((_) {});
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _fade.dispose();
+    super.dispose();
+  }
+
+  Widget _photo(String url) => Image(
+        image: _provider(url),
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => ColoredBox(color: _kSurface),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final urls = widget.urls;
+    if (urls.isEmpty) return ColoredBox(color: _kSurface);
+    final i = _index.clamp(0, urls.length - 1);
+    return AnimatedBuilder(
+      animation: _fade,
+      builder: (context, _) => Stack(
+        fit: StackFit.expand,
+        children: [
+          // La précédente reste dessous le temps du fondu : pas de flash.
+          if (_prev >= 0 && _prev < urls.length && _fade.value < 1)
+            _photo(urls[_prev]),
+          Opacity(opacity: _fade.value, child: _photo(urls[i])),
+        ],
       ),
     );
   }

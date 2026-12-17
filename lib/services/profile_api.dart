@@ -1799,18 +1799,32 @@ abstract final class ProfileApi {
     );
   }
 
-  /// Combien de personnes sont en ligne en ce moment (la capsule de la bulle ⚡),
-  /// ou `null` si la lecture a échoué — la capsule est alors masquée, jamais un
-  /// faux zéro. Lu côté serveur (`online_count()`, migration 0119) : aucun
-  /// profil n'est exposé.
-  static Future<int?> fetchOnlineCount() async {
-    if (!isSupabaseReady) return null;
+  /// Les photos de la bulle « En ligne » de la rangée des pays : quelques comptes
+  /// IA en ligne en ce moment (`online_faces()`, migration 0121 — c'est elle qui
+  /// décide QUI peut y figurer : seulement des IA), dans les [countries] choisis
+  /// et du genre [gender] si on en donne un. Liste vide si personne, si la
+  /// fonction n'existe pas encore ou si la lecture a échoué : la bulle disparaît.
+  static Future<List<String>> fetchOnlineFaces({
+    List<String>? countries,
+    String gender = '',
+    int limit = 5,
+  }) async {
+    if (!isSupabaseReady) return const [];
     try {
-      final r = await _c.rpc('online_count').timeout(const Duration(seconds: 8));
-      return r is num ? r.toInt() : null;
+      final r = await _c.rpc('online_faces', params: {
+        if (countries != null && countries.isNotEmpty) 'p_countries': countries,
+        'p_limit': limit,
+        if (gender.isNotEmpty) 'p_gender': gender,
+      }).timeout(const Duration(seconds: 8));
+      if (r is! List) return const [];
+      return [
+        for (final row in r)
+          if (row is Map && (row['photo_url'] as String? ?? '').isNotEmpty)
+            row['photo_url'] as String,
+      ];
     } catch (e) {
-      debugPrint('ProfileApi.fetchOnlineCount failed: $e');
-      return null;
+      debugPrint('ProfileApi.fetchOnlineFaces failed: $e');
+      return const [];
     }
   }
 
