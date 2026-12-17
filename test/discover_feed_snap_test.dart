@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_translate/services/app_strings.dart';
 import 'package:livekit_translate/services/profile_api.dart';
 import 'package:livekit_translate/widgets/discover_feed.dart';
 
@@ -323,18 +324,26 @@ void main() {
     // Le clavier monte : la liste perd 290 px, la carte rétrécit.
     tester.view.viewInsets = const FakeViewPadding(bottom: 290);
     await tester.pumpAndSettle();
-    expect(photo().height, lessThan(before - 80));
-    expect(photo().bottom,
-        lessThan(tester.getRect(find.byType(TextField)).top));
-    expect(find.byIcon(Icons.favorite_border_rounded).hitTestable(),
-        findsNothing);
+    expect(photo().height, lessThan(before));
+    // La carte passe DERRIÈRE le champ (le bas flou), mais le prénom reste
+    // au-dessus des réponses rapides et du champ.
+    final field = tester.getRect(find.byType(TextField));
+    expect(photo().bottom, greaterThan(field.top));
+    final name = find.text('Nom1').last;
+    expect(tester.getRect(name).bottom, lessThan(field.top));
+    // Les deux réponses rapides sont là tant que rien n'est écrit.
+    expect(find.text(AppStrings.t('feed_quick_1')), findsOneWidget);
+    expect(find.text(AppStrings.t('feed_quick_2')), findsOneWidget);
 
-    final one = photo().height;
     await tester.enterText(find.byType(TextField),
         'Salut !\nUne deuxième ligne\nune troisième\nune quatrième\ncinq');
     await tester.pumpAndSettle();
-    // Le champ grandit (4 lignes au plus), la carte rétrécit encore.
-    expect(photo().height, lessThan(one - 40));
+    // Le champ grandit (4 lignes au plus), les réponses rapides s'effacent, et
+    // le prénom reste au-dessus du champ.
+    final grown = tester.getRect(find.byType(TextField));
+    expect(grown.height, greaterThan(field.height + 20));
+    expect(tester.getRect(find.text('Nom1').last).bottom, lessThan(grown.top));
+    expect(find.text(AppStrings.t('feed_quick_1')), findsNothing);
 
     // Toucher la carte referme ; le brouillon revient.
     await tester.tapAt(photo().center);
@@ -350,7 +359,7 @@ void main() {
     expect(find.textContaining('une quatrième'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Salut !');
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.arrow_upward_rounded));
+    await tester.tap(find.byIcon(Icons.send_rounded));
     await tester.pumpAndSettle();
     expect(sent, ['p1:Salut !']);
     expect(find.byType(TextField), findsNothing);
@@ -433,5 +442,18 @@ void main() {
     expect(find.byKey(const ValueKey('dots-p0-1')), findsOneWidget);
     expect(c.offset, 0);
     expect(opened, isEmpty);
+  });
+
+  testWidgets('une réponse rapide part comme un message normal', (tester) async {
+    await pump(tester);
+    final message = find.descendant(
+        of: find.byKey(const ValueKey('card-p0')),
+        matching: find.text('Message'));
+    await tester.tap(message);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(AppStrings.t('feed_quick_1')));
+    await tester.pumpAndSettle();
+    expect(sent, ['p0:${AppStrings.t('feed_quick_1')}']);
+    expect(find.byType(TextField), findsNothing);
   });
 }

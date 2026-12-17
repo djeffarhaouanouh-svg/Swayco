@@ -32,13 +32,11 @@ import 'translated_profile_text.dart';
 import 'voice_intro_player.dart';
 import '../theme/swayco_palette.dart';
 import 'flag_gradients.dart';
-import 'glass_frame.dart';
 
 /// Une carte du fil : la personne et ses photos (au moins une).
 typedef FeedEntry = ({RemoteProfile profile, List<String> photos});
 
 const Color _kInk = Color(0xFF04123A);
-const Color _kYellow = Color(0xFFF4FF1F);
 const Color _kBlue = Color(0xFF1F5EFF);
 const Color _kCyan = Color(0xFF18DDEA);
 
@@ -48,9 +46,6 @@ const double _kFrame = 3;
 const double _kFrameRadius = 32;
 const double _kPhotoRadius = 29;
 
-/// En écriture, la carte garde son cadre de verre de 6 (photo à coins de 26).
-const double _kGlassFrame = 6;
-const double _kGlassPhotoRadius = 26;
 const double _kSide = 14;
 const double _kGap = 40;
 const double _kTopPad = 14;
@@ -508,23 +503,30 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
     );
   }
 
-  /// Écrire : la carte rétrécit au-dessus du champ posé sur le clavier. Elle
-  /// prend la place qui reste, donc rapetisse encore quand le message grandit.
+  /// La hauteur de ce qui est posé sur le clavier (réponses rapides + champ),
+  /// mesurée : la carte passe DERRIÈRE, et ses infos se posent au-dessus.
+  double _bottomH = 150;
+
+  void _sendQuick(String text) {
+    _draft.text = text;
+    unawaited(_submit());
+  }
+
+  /// Écrire : la carte passe en pleine largeur et prend toute la place au-dessus
+  /// du clavier ; les réponses rapides et le champ sont posés SUR sa partie
+  /// floue. Le comportement ne change pas : on s'y ouvre par « Message », toucher
+  /// la carte ferme, le clavier qui part ferme aussi.
   Widget _composeLayer(FeedEntry? entry, double cardHeight) {
     final p = entry?.profile;
     final first = p?.displayName.trim().split(RegExp(r'\s+')).first ?? '';
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _closeComposer,
-      child: Column(
-        children: [
-          Expanded(
-            child: entry == null || p == null
-                ? const SizedBox.expand()
-                : LayoutBuilder(
+      child: entry == null || p == null
+          ? const SizedBox.expand()
+          : LayoutBuilder(
               builder: (context, box) {
-                final room = math.max(0.0, box.maxHeight - 2 * _kTopPad);
-                final small = math.min(cardHeight, room);
+                final target = math.max(0.0, box.maxHeight - _kTopPad);
                 return TweenAnimationBuilder<double>(
                   tween: Tween(begin: 0, end: 1),
                   duration: MediaQuery.disableAnimationsOf(context)
@@ -533,19 +535,94 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
                   curve: Curves.easeOutCubic,
                   builder: (context, t, _) {
                     final from = math.min(cardHeight, box.maxHeight);
+                    final side = _kSide * (1 - t);
+                    final infoBottom = _bottomH + 12;
                     return Stack(
                       children: [
                         Positioned(
-                          left: _kSide,
-                          right: _kSide,
+                          left: side,
+                          right: side,
                           top: _fromTop + (_kTopPad - _fromTop) * t,
-                          height: from + (small - from) * t,
+                          height: from + (target - from) * t,
                           child: _FeedCard(
                             entry: entry,
                             page: _page[p.id] ?? 0,
                             onPage: (n) => _page[p.id] = n,
                             onTap: _closeComposer,
                             writing: true,
+                            infoBottom: infoBottom,
+                          ),
+                        ),
+                        // Cœur et ami : deux ronds de verre de 52, empilés, à
+                        // droite, à hauteur du prénom.
+                        Positioned(
+                          right: 16,
+                          bottom: infoBottom + 36,
+                          child: Opacity(
+                            opacity: t,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _HeartButton(
+                                  size: 52,
+                                  liked: widget.likedIds.contains(p.id),
+                                  onTap: () => widget.onToggleLike(p),
+                                ),
+                                const SizedBox(height: 10),
+                                _GlassButton(
+                                  size: 52,
+                                  label: AppStrings.t('add_friend_short'),
+                                  selected: widget.requestedIds.contains(p.id),
+                                  onTap: () => (widget.onAddFriend ??
+                                      widget.onToggleLike)(p),
+                                  child: Icon(
+                                    widget.requestedIds.contains(p.id)
+                                        ? Icons.how_to_reg_rounded
+                                        : Icons.person_add_rounded,
+                                    size: 23,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // Les réponses rapides et le champ : toucher ne ferme
+                        // pas le clavier.
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: TextFieldTapRegion(
+                            child: _MeasureSize(
+                              onHeight: (h) {
+                                if ((h - _bottomH).abs() > 0.5 && mounted) {
+                                  setState(() => _bottomH = h);
+                                }
+                              },
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  // Les deux puces disparaissent dès qu'on écrit :
+                                  // elles ne remplacent pas un brouillon.
+                                  ValueListenableBuilder<TextEditingValue>(
+                                    valueListenable: _draft,
+                                    builder: (context, v, _) =>
+                                        v.text.isEmpty && !_sending
+                                            ? _QuickReplies(onPick: _sendQuick)
+                                            : const SizedBox.shrink(),
+                                  ),
+                                  _Composer(
+                                    controller: _draft,
+                                    focusNode: _focus,
+                                    name: first,
+                                    sending: _sending,
+                                    onSend: _submit,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -554,19 +631,6 @@ class _DiscoverFeedState extends State<DiscoverFeed> {
                 );
               },
             ),
-          ),
-          // Toucher le champ ou l'envoi ne ferme pas le clavier.
-          TextFieldTapRegion(
-            child: _Composer(
-              controller: _draft,
-              focusNode: _focus,
-              name: first,
-              sending: _sending,
-              onSend: _submit,
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -639,7 +703,12 @@ class _FeedCard extends StatelessWidget {
     required this.onPage,
     required this.onTap,
     this.writing = false,
+    this.infoBottom = 14,
   });
+
+  /// En écriture : la distance entre le bas de la carte et le bas des infos
+  /// (la carte passe DERRIÈRE les réponses rapides et le champ).
+  final double infoBottom;
 
   final FeedEntry entry;
   final int page;
@@ -654,11 +723,13 @@ class _FeedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final light = SC.light;
     final photos = ClipRRect(
-          borderRadius:
-              BorderRadius.circular(writing ? _kGlassPhotoRadius : _kPhotoRadius),
+          // Pleine largeur en écriture : seuls les coins du HAUT sont arrondis.
+          borderRadius: writing
+              ? const BorderRadius.vertical(top: Radius.circular(_kFrameRadius))
+              : BorderRadius.circular(_kPhotoRadius),
           child: _CardPhotos(
+            blurBottom: writing,
             entry: entry,
             page: page,
             onPage: onPage,
@@ -675,12 +746,13 @@ class _FeedCard extends StatelessWidget {
                     right: 16,
                     // Au-dessus des boutons qui chevauchent le bas.
                     bottom: writing
-                        ? 14
+                        ? infoBottom
                         // La zone tactile du lecteur déborde de 7 sous lui.
                         : (entry.profile.hasVoiceIntro ? 35 : 42),
                     child: _CardInfo(
                       profile: entry.profile,
                       chips: !writing,
+                      compact: writing,
                       onName: writing ? null : onTap,
                     ),
                   ),
@@ -692,18 +764,41 @@ class _FeedCard extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      // En écriture : le cadre de verre. Sinon : le contour aux couleurs du
-      // drapeau du pays.
+      // En écriture : pleine largeur, un liseré blanc en haut, pas de contour
+      // drapeau. Sinon : le contour aux couleurs du drapeau du pays.
       child: writing
-          ? GlassFrame(
-              radius: _kFrameRadius,
-              padding: _kGlassFrame,
-              light: light,
-              child: photos,
-            )
+          ? CustomPaint(foregroundPainter: const _TopRimPainter(), child: photos)
           : _FlagRing(profile: entry.profile, child: photos),
     );
   }
+}
+
+/// Le liseré du haut de la carte pleine largeur (mode écriture) : 1,6 px, blanc à
+/// 45 %, qui s'efface en descendant.
+class _TopRimPainter extends CustomPainter {
+  const _TopRimPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const r = Radius.circular(_kFrameRadius);
+    final rrect = RRect.fromRectAndCorners(
+      Offset.zero & size,
+      topLeft: r,
+      topRight: r,
+    ).deflate(0.8);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0x73FFFFFF), Color(0x00FFFFFF)],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, 96));
+    canvas.drawRRect(rrect, paint);
+  }
+
+  @override
+  bool shouldRepaint(_TopRimPainter old) => false;
 }
 
 /// Le contour de la carte : un trait de 3 points en dégradé aux couleurs du
@@ -758,7 +853,12 @@ class _CardPhotos extends StatefulWidget {
     required this.overlay,
     required this.badges,
     this.onSideTap,
+    this.blurBottom = false,
   });
+
+  /// Mode écriture : une copie floutée de la photo remplit le fond, et la vraie
+  /// photo fond dessus sur les 20 % du bas.
+  final bool blurBottom;
 
   /// Non nul : toucher un bord de la photo passe à la précédente / suivante
   /// (jamais le profil), et le milieu appelle ceci (le profil).
@@ -825,7 +925,26 @@ class _CardPhotosState extends State<_CardPhotos> {
       fit: StackFit.expand,
       children: [
         const ColoredBox(color: Color(0xFF26304F)),
-        ScrollConfiguration(
+        if (widget.blurBottom && photos.isNotEmpty)
+          Positioned.fill(
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: 28,
+                sigmaY: 28,
+                tileMode: TileMode.clamp,
+              ),
+              child: Image(
+                image: cachedImage(photos[index], decodeWidth: 240),
+                fit: BoxFit.cover,
+                alignment: const Alignment(0, -0.55),
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        _FadeBottom(
+          enabled: widget.blurBottom,
+          child: ScrollConfiguration(
           // La souris aussi fait défiler (web).
           behavior: ScrollConfiguration.of(context).copyWith(
             dragDevices: PointerDeviceKind.values.toSet(),
@@ -851,6 +970,7 @@ class _CardPhotosState extends State<_CardPhotos> {
             ),
           ),
         ),
+        ),
         const IgnorePointer(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -868,6 +988,24 @@ class _CardPhotosState extends State<_CardPhotos> {
             ),
           ),
         ),
+        // En écriture : un dégradé vers la couleur du fond, pour que le texte se
+        // lise au-dessus des réponses rapides et du champ.
+        if (widget.blurBottom)
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    SwaycoPalette.of(context).bg.withValues(alpha: 0),
+                    SwaycoPalette.of(context).bg.withValues(alpha: 0.85),
+                  ],
+                  stops: const [0.55, 1],
+                ),
+              ),
+            ),
+          ),
         widget.overlay,
         if (dots > 1)
           Positioned(
@@ -920,12 +1058,45 @@ class _CardPhotosState extends State<_CardPhotos> {
   }
 }
 
+/// La vraie photo fond sur les 20 % du bas (mode écriture), laissant voir la
+/// copie floutée dessous. (Pas de BackdropFilter dedans : un ShaderMask
+/// l'éteindrait.)
+class _FadeBottom extends StatelessWidget {
+  const _FadeBottom({required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!enabled) return child;
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (rect) => const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Colors.white, Colors.white, Colors.transparent],
+        stops: [0, 0.8, 1],
+      ).createShader(rect),
+      child: child,
+    );
+  }
+}
+
 /// « Prénom, âge », le drapeau et le pays, puis les puces qui tiennent.
 class _CardInfo extends StatelessWidget {
-  const _CardInfo({required this.profile, this.chips = true, this.onName});
+  const _CardInfo({
+    required this.profile,
+    this.chips = true,
+    this.compact = false,
+    this.onName,
+  });
 
   final RemoteProfile profile;
   final bool chips;
+
+  /// Mode écriture : prénom à 28, l'audio s'il y en a un, ni bio ni puces.
+  final bool compact;
 
   /// Toucher le prénom ou le pays ouvre le profil. Sans ça, sur une carte à
   /// plusieurs photos, ils tombaient dans la zone « photo précédente ».
@@ -974,9 +1145,9 @@ class _CardInfo extends StatelessWidget {
                 title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: Colors.white,
-                  fontSize: 26,
+                  fontSize: compact ? 28 : 26,
                   fontWeight: FontWeight.w900,
                   letterSpacing: -0.5,
                   height: 1.15,
@@ -1067,7 +1238,7 @@ class _CardInfo extends StatelessWidget {
           ),
         ],
         // Une présentation vocale remplace les pastilles d'intérêts.
-        if (chips && p.hasVoiceIntro) ...[
+        if ((chips || compact) && p.hasVoiceIntro) ...[
           const SizedBox(height: 1),
           DiscoverVoiceMini(profile: p),
         ] else if (chips && labels.isNotEmpty) ...[
@@ -1398,8 +1569,11 @@ class _GlassButton extends StatelessWidget {
     required this.selected,
     required this.onTap,
     required this.child,
+    this.size = _kButton,
   });
 
+  /// Le diamètre : 54 sous la carte, 52 en mode écriture.
+  final double size;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -1431,8 +1605,8 @@ class _GlassButton extends StatelessWidget {
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: SC.blurRegular, sigmaY: SC.blurRegular),
               child: Container(
-                width: _kButton,
-                height: _kButton,
+                width: size,
+                height: size,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   // Le reflet du haut.
@@ -1456,8 +1630,13 @@ class _GlassButton extends StatelessWidget {
 
 /// Le cœur : en contour au repos, il se remplit au toucher, avec un « pop ».
 class _HeartButton extends StatefulWidget {
-  const _HeartButton({required this.liked, required this.onTap});
+  const _HeartButton({
+    required this.liked,
+    required this.onTap,
+    this.size = _kButton,
+  });
 
+  final double size;
   final bool liked;
   final VoidCallback onTap;
 
@@ -1495,6 +1674,7 @@ class _HeartButtonState extends State<_HeartButton>
   Widget build(BuildContext context) {
     final liked = widget.liked;
     return _GlassButton(
+      size: widget.size,
       label: AppStrings.t('discover_like_label'),
       selected: liked,
       onTap: widget.onTap,
@@ -1517,7 +1697,95 @@ class _HeartButtonState extends State<_HeartButton>
   }
 }
 
-/// La barre posée sur le clavier : le champ (jusqu'à 4 lignes) et l'envoi.
+/// Mesure la hauteur de son enfant, à chaque changement (le champ grandit avec
+/// le texte) : la carte posée derrière en a besoin pour placer ses infos.
+class _MeasureSize extends StatefulWidget {
+  const _MeasureSize({required this.child, required this.onHeight});
+
+  final Widget child;
+  final ValueChanged<double> onHeight;
+
+  @override
+  State<_MeasureSize> createState() => _MeasureSizeState();
+}
+
+class _MeasureSizeState extends State<_MeasureSize> {
+  void _report() {
+    if (!mounted) return;
+    final size = context.size;
+    if (size != null && size.height > 0) widget.onHeight(size.height);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _report());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => _report());
+        return true;
+      },
+      child: SizeChangedLayoutNotifier(child: widget.child),
+    );
+  }
+}
+
+/// Deux réponses rapides au-dessus du champ : toucher envoie le texte comme un
+/// message normal (traduit comme les autres).
+class _QuickReplies extends StatelessWidget {
+  const _QuickReplies({required this.onPick});
+
+  final ValueChanged<String> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = [
+      AppStrings.t('feed_quick_1'),
+      AppStrings.t('feed_quick_2'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final t in texts)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onPick(t),
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 44),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  // Du verre blanc à 16 %, un bord à 30 %.
+                  color: const Color(0x29FFFFFF),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(color: const Color(0x4DFFFFFF)),
+                ),
+                child: Text(
+                  t,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Le champ posé sur le clavier : une pilule de 58 au bord en dégradé de marque,
+/// transparente tout autour (la photo et le fond passent), et l'envoi — un rond
+/// de 46 en dégradé de marque, grisé tant que le champ est vide.
 class _Composer extends StatelessWidget {
   const _Composer({
     required this.controller,
@@ -1541,93 +1809,104 @@ class _Composer extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {},
-      child: Container(
-        color: light ? const Color(0xF7F3F4F8) : const Color(0xF50E0E0E),
+      child: Padding(
         padding: EdgeInsets.fromLTRB(
-            12, 10, 12, 10 + MediaQuery.paddingOf(context).bottom),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Expanded(
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 48),
-                alignment: Alignment.centerLeft,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                decoration: BoxDecoration(
-                  color: light ? Colors.white : const Color(0x1AFFFFFF),
-                  borderRadius: BorderRadius.circular(26),
-                  border: Border.all(color: _kYellow, width: 1.5),
-                ),
-                child: TextField(
-                  controller: controller,
-                  focusNode: focusNode,
-                  minLines: 1,
-                  maxLines: 4,
-                  textCapitalization: TextCapitalization.sentences,
-                  keyboardType: TextInputType.multiline,
-                  cursorColor: light ? _kBlue : _kYellow,
-                  style: TextStyle(color: ink, fontSize: 15, height: 1.4),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    filled: false,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    hintText: AppStrings.t('feed_write_to',
-                        args: {'name': name}),
-                    hintMaxLines: 1,
-                    hintStyle: TextStyle(
-                      color: ink.withValues(alpha: 0.5),
+            12, 0, 12, 10 + MediaQuery.paddingOf(context).bottom),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 58),
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            gradient: SC.brandGradient,
+            borderRadius: BorderRadius.circular(29),
+          ),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(18, 4, 6, 4),
+            decoration: BoxDecoration(
+              color: light ? Colors.white : const Color(0xFF0D1A3A),
+              borderRadius: BorderRadius.circular(27),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: controller,
+                    focusNode: focusNode,
+                    minLines: 1,
+                    maxLines: 4,
+                    textCapitalization: TextCapitalization.sentences,
+                    keyboardType: TextInputType.multiline,
+                    cursorColor: light ? _kBlue : Colors.white,
+                    style: TextStyle(
+                      color: ink,
                       fontSize: 15,
+                      fontWeight: FontWeight.w600,
                       height: 1.4,
                     ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: controller,
-              builder: (context, value, _) {
-                final ready = value.text.trim().isNotEmpty;
-                return Semantics(
-                  button: true,
-                  label: AppStrings.t('send_emoji'),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: ready && !sending ? onSend : null,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 180),
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: ready
-                            ? _kYellow
-                            : ink.withValues(alpha: light ? 0.1 : 0.14),
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      filled: false,
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      hintText:
+                          AppStrings.t('feed_write_to', args: {'name': name}),
+                      hintMaxLines: 1,
+                      hintStyle: TextStyle(
+                        color: ink.withValues(alpha: 0.5),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        height: 1.4,
                       ),
-                      child: sending
-                          ? const Padding(
-                              padding: EdgeInsets.all(14),
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: _kInk,
-                              ),
-                            )
-                          : Icon(
-                              Icons.arrow_upward_rounded,
-                              size: 24,
-                              color: ready
-                                  ? _kInk
-                                  : ink.withValues(alpha: light ? 0.4 : 0.5),
-                            ),
                     ),
                   ),
-                );
-              },
+                ),
+                const SizedBox(width: 8),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: controller,
+                  builder: (context, value, _) {
+                    final ready = value.text.trim().isNotEmpty;
+                    return Semantics(
+                      button: true,
+                      label: AppStrings.t('send_emoji'),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: ready && !sending ? onSend : null,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: ready ? SC.brandGradient : null,
+                            color: ready
+                                ? null
+                                : ink.withValues(alpha: light ? 0.1 : 0.14),
+                          ),
+                          child: sending
+                              ? const Padding(
+                                  padding: EdgeInsets.all(13),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Icon(
+                                  Icons.send_rounded,
+                                  size: 22,
+                                  color: ready
+                                      ? Colors.white
+                                      : ink.withValues(
+                                          alpha: light ? 0.4 : 0.5),
+                                ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
