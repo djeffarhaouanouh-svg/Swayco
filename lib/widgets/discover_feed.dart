@@ -40,11 +40,10 @@ const Color _kInk = Color(0xFF04123A);
 const Color _kBlue = Color(0xFF1F5EFF);
 const Color _kCyan = Color(0xFF18DDEA);
 
-/// Le cadre en verre (maquette 5a) : 6 px autour d'une photo 4:5.
-/// Le contour aux couleurs du drapeau : un trait de 3, des coins de 32.
+/// Le contour aux couleurs du drapeau : un trait de 3, des coins de 32 (la
+/// photo dedans a donc des coins de 29).
 const double _kFrame = 3;
 const double _kFrameRadius = 32;
-const double _kPhotoRadius = 29;
 
 const double _kSide = 14;
 const double _kGap = 40;
