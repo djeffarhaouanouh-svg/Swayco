@@ -2081,18 +2081,21 @@ class _QuickReplies extends StatelessWidget {
       AppStrings.t('feed_quick_1'),
       AppStrings.t('feed_quick_2'),
     ];
-    // Côte à côte, chacune à la largeur de son texte (une puce qui remplissait
-    // toute la ligne les empilait). Trop étroit : le texte se coupe avec « … ».
+    // Côte à côte quand ça tient, chacune à la largeur de son texte — et le
+    // texte EN ENTIER : sur un écran étroit, la seconde passe à la ligne au lieu
+    // d'être coupée avec « … ».
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      child: Row(
-        children: [
-          for (var i = 0; i < texts.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            Flexible(
-              child: GestureDetector(
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final t in texts)
+              GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: () => onPick(texts[i]),
+                onTap: () => onPick(t),
                 child: Container(
                   constraints: const BoxConstraints(minHeight: 44),
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -2106,9 +2109,7 @@ class _QuickReplies extends StatelessWidget {
                     widthFactor: 1,
                     heightFactor: 1,
                     child: Text(
-                      texts[i],
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      t,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 13,
@@ -2118,11 +2119,8 @@ class _QuickReplies extends StatelessWidget {
                   ),
                 ),
               ),
-            ),
           ],
-          // Le reste de la ligne : les puces restent collées à gauche.
-          const Spacer(),
-        ],
+        ),
       ),
     );
   }
