@@ -147,6 +147,32 @@ FlagCountry? flagCountryForLanguage(String langCode) {
   return kFlagCountryForLanguage[primary];
 }
 
+/// Le contour d'une carte : le dégradé RICHE du drapeau (3 ou 4 couleurs) quand
+/// le pays est dans [kFlagGradients] (Brésil : vert, jaune, bleu), sinon les
+/// deux couleurs de [flagRingColors].
+FlagGradient flagRingGradient({required String country, required String language}) {
+  const byCountry = <String, FlagCountry>{
+    'Portugal': FlagCountry.portugal,
+    'France': FlagCountry.france,
+    'Japon': FlagCountry.japan,
+    'Italie': FlagCountry.italy,
+    'Brésil': FlagCountry.brazil,
+    'Espagne': FlagCountry.spain,
+    'Corée du Sud': FlagCountry.southKorea,
+    'États-Unis': FlagCountry.unitedStates,
+    'Royaume-Uni': FlagCountry.unitedKingdom,
+    'Belgique': FlagCountry.belgium,
+    'Allemagne': FlagCountry.germany,
+    'Pays-Bas': FlagCountry.netherlands,
+    'Russie': FlagCountry.russia,
+    'Chine': FlagCountry.china,
+  };
+  final known = byCountry[country.trim()];
+  if (known != null) return kFlagGradients[known]!;
+  final two = flagRingColors(country: country, language: language);
+  return FlagGradient(colors: two, stops: const [0.0, 1.0], glow: two.first);
+}
+
 /// The two dominant flag colours used for the round photo ring on the match
 /// card. Keyed by the stored French country label; falls back to the
 /// language-based gradient, then to the cyan house pair.

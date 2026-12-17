@@ -260,7 +260,7 @@ void main() {
       // Petit écran : posée juste au-dessus de la barre du bas, une fois la
       // liste agrandie (haut à 50), et non à l'ancienne place.
       // (la photo est 7 px à l'intérieur du cadre).
-      expect(card.bottom, closeTo(view.height - bottom - 4 - 27 - 7, 2));
+      expect(card.bottom, closeTo(view.height - bottom - 4 - 27 - 4, 2));
       expect(card.top, greaterThan(50));
     }
     expect(toggles, 1);
@@ -290,8 +290,9 @@ void main() {
             of: find.byIcon(Icons.chat_bubble_rounded).first,
             matching: find.byType(Container))
         .first);
-    // Le bas de la carte : 7 px sous la photo ; le bouton est à cheval dessus.
-    expect(message.center.dy, closeTo(photo.bottom + 7, 1));
+    // Le bas de la carte : 4 px sous la photo (3 de contour, 1 de trait) ; le
+    // bouton est à cheval dessus.
+    expect(message.center.dy, closeTo(photo.bottom + 4, 1));
     expect(message.height, 54);
     expect(tester.getRect(find.text('Nom0')).bottom, lessThan(message.top));
   });

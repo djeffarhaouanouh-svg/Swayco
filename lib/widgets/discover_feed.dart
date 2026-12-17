@@ -26,6 +26,7 @@ import 'discover_voice_mini.dart';
 import 'swayco_animations.dart';
 import 'translated_profile_text.dart';
 import 'voice_intro_player.dart';
+import 'flag_gradients.dart';
 import 'glass_frame.dart';
 
 /// Une carte du fil : la personne et ses photos (au moins une).
@@ -37,9 +38,14 @@ const Color _kBlue = Color(0xFF1F5EFF);
 const Color _kCyan = Color(0xFF18DDEA);
 
 /// Le cadre en verre (maquette 5a) : 6 px autour d'une photo 4:5.
-const double _kFrame = 6;
+/// Le contour aux couleurs du drapeau : un trait de 3, des coins de 32.
+const double _kFrame = 3;
 const double _kFrameRadius = 32;
-const double _kPhotoRadius = 26;
+const double _kPhotoRadius = 29;
+
+/// En écriture, la carte garde son cadre de verre de 6 (photo à coins de 26).
+const double _kGlassFrame = 6;
+const double _kGlassPhotoRadius = 26;
 const double _kSide = 14;
 const double _kGap = 40;
 const double _kTopPad = 14;
@@ -636,16 +642,9 @@ class _FeedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final light = SC.light;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      // Le cadre de la photo, en verre.
-      child: GlassFrame(
-        radius: _kFrameRadius,
-        padding: _kFrame,
-        light: light,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(_kPhotoRadius),
+    final photos = ClipRRect(
+          borderRadius:
+              BorderRadius.circular(writing ? _kGlassPhotoRadius : _kPhotoRadius),
           child: _CardPhotos(
             entry: entry,
             page: page,
@@ -692,8 +691,79 @@ class _FeedCard extends StatelessWidget {
               ),
             ),
           ),
+        );
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      // En écriture : le cadre de verre. Sinon : le contour aux couleurs du
+      // drapeau du pays.
+      child: writing
+          ? GlassFrame(
+              radius: _kFrameRadius,
+              padding: _kGlassFrame,
+              light: light,
+              child: photos,
+            )
+          : _FlagRing(profile: entry.profile, child: photos),
+    );
+  }
+}
+
+/// Le contour de la carte : un dégradé aux couleurs du drapeau (3 à 4 couleurs
+/// si le pays est connu) et une lueur dessous. La lueur descend plutôt qu'elle
+/// ne monte : au repos elle ne doit pas passer sous les bulles des pays.
+class _FlagRing extends StatelessWidget {
+  const _FlagRing({required this.profile, required this.child});
+
+  final RemoteProfile profile;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = flagRingGradient(
+      country: profile.country,
+      language: profile.language,
+    );
+    final light = SC.light;
+    // Un blanc disparaît sur un fond clair, un noir sur un fond noir : ces
+    // couleurs-là prennent un gris bleuté qui reste lisible dans les deux
+    // modes. Les autres gardent leur valeur.
+    Color legible(Color c) {
+      final l = c.computeLuminance();
+      if (light && l > 0.85) return const Color(0xFFB4C0DA);
+      if (!light && l < 0.03) return const Color(0xFF59627A);
+      return c;
+    }
+
+    final colors = [for (final c in g.colors) legible(c)];
+    // La lueur est plus douce en clair : une grosse tache colorée sur du blanc
+    // salit la page.
+    final glowA = light ? 0.26 : 0.45;
+    final glowB = light ? 0.20 : 0.35;
+    return Container(
+      padding: const EdgeInsets.all(_kFrame),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(_kFrameRadius),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: colors,
+          stops: g.stops,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: colors.first.withValues(alpha: glowA),
+            blurRadius: 26,
+            offset: const Offset(0, 8),
+          ),
+          BoxShadow(
+            color: colors.last.withValues(alpha: glowB),
+            blurRadius: 44,
+            offset: const Offset(0, 10),
+          ),
+        ],
       ),
+      child: child,
     );
   }
 }
