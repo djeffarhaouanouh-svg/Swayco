@@ -3293,6 +3293,45 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 });
 attachGrokSttWs(server);
 
+// Un créneau (langue + jour + heure locale) ne part qu'UNE fois, même si le
+// serveur redémarre dans l'heure. `lastSlot` (ci-dessous) vit en mémoire : chaque
+// déploiement le remettait à zéro, et la diffusion repartait au premier tick —
+// deux « 6 Colombiennes en ligne » à une demi-heure d'écart le 2026-12-17, après
+// des déploiements. Le créneau est donc aussi écrit dans analytics_events
+// (event 'broadcast_slot'), et relu avant d'envoyer.
+async function broadcastSlotAlreadyFired(lang, slot) {
+  const sb = supabase();
+  if (!sb) return false;
+  try {
+    const since = new Date(Date.now() - 3 * 3600e3).toISOString();
+    const { data, error } = await sb
+      .from('analytics_events')
+      .select('id')
+      .eq('event', 'broadcast_slot')
+      .eq('props->>slot', `${lang}:${slot}`)
+      .gte('created_at', since)
+      .limit(1);
+    // Impossible de savoir : on garde l'ancien comportement (envoyer) plutôt
+    // que de faire taire la diffusion pour de bon.
+    if (error) return false;
+    return (data || []).length > 0;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function markBroadcastSlot(lang, slot) {
+  const sb = supabase();
+  if (!sb) return;
+  try {
+    await sb
+      .from('analytics_events')
+      .insert({ event: 'broadcast_slot', props: { slot: `${lang}:${slot}` } });
+  } catch (_) {
+    /* au pire, le créneau n'est pas retenu : même comportement qu'avant */
+  }
+}
+
 // In-process per-market scheduler for the "X en ligne" broadcast. Zero-dep:
 // every minute, for each market, it checks the market's LOCAL hour (DST-correct)
 // and fires once per matching local hour, nudging only that market's language.
@@ -3307,11 +3346,19 @@ if (activeMarkets.length > 0) {
       const slot = `${p.day}-${p.hour}`;
       if (lastSlot[m.lang] === slot) continue; // already fired this local hour
       lastSlot[m.lang] = slot;
-      runOnlineBroadcast({ recipientLang: m.lang })
-        .then((out) =>
-          console.log(`[broadcast] auto ${m.lang}`, JSON.stringify(out)))
-        .catch((e) =>
-          console.error(`[broadcast] auto ${m.lang} error`, e?.message || e));
+      (async () => {
+        // Déjà parti dans cette heure (avant un redémarrage) : on ne renvoie pas.
+        if (await broadcastSlotAlreadyFired(m.lang, slot)) {
+          console.log(`[broadcast] auto ${m.lang} skipped: slot ${slot} already fired`);
+          return;
+        }
+        // Marqué AVANT l'envoi : si le serveur redémarre pendant la diffusion,
+        // la suivante ne repart pas.
+        await markBroadcastSlot(m.lang, slot);
+        const out = await runOnlineBroadcast({ recipientLang: m.lang });
+        console.log(`[broadcast] auto ${m.lang}`, JSON.stringify(out));
+      })().catch((e) =>
+        console.error(`[broadcast] auto ${m.lang} error`, e?.message || e));
     }
   }, 60 * 1000);
   timer.unref?.();
