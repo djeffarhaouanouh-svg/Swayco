@@ -188,6 +188,18 @@ class _DiscoverFeedState extends State<DiscoverFeed>
     _fromTop = viewport is RenderBox && card is RenderBox && card.attached
         ? card.localToGlobal(Offset.zero, ancestor: viewport).dy
         : _kTopPad;
+    Rect? rectOf(GlobalKey key) {
+      final ro = key.currentContext?.findRenderObject();
+      if (viewport is RenderBox && ro is RenderBox && ro.attached && ro.hasSize) {
+        return ro.localToGlobal(Offset.zero, ancestor: viewport) & ro.size;
+      }
+      return null;
+    }
+
+    final keys = _buttonKeysOf(p.id);
+    _fromMessage = rectOf(keys[0]);
+    _fromFriend = rectOf(keys[1]);
+    _fromHeart = rectOf(keys[2]);
     _heldItem = item;
     _snap.frozen = true;
     final text = _drafts[p.id] ?? '';
@@ -308,6 +320,22 @@ class _DiscoverFeedState extends State<DiscoverFeed>
   }
 
   GlobalKey _keyOf(String id) => _cardKeys.putIfAbsent(id, GlobalKey.new);
+
+  /// Les trois boutons de la carte du fil (Message, ami, cœur) : leur place est
+  /// lue à l'ouverture de l'écriture, pour que les deux ronds de verre VOYAGENT
+  /// de leur place à leur place d'écriture (et reviennent à la fermeture) au lieu
+  /// de s'effacer.
+  final Map<String, List<GlobalKey>> _btnKeys = {};
+  List<GlobalKey> _buttonKeysOf(String id) => _btnKeys.putIfAbsent(
+        id,
+        () => [GlobalKey(), GlobalKey(), GlobalKey()],
+      );
+
+  /// Leur place dans le fil quand on a ouvert l'écriture, dans le repère de
+  /// la zone du fil. `null` : on ne sait pas, ils se contentent d'apparaître.
+  Rect? _fromMessage;
+  Rect? _fromFriend;
+  Rect? _fromHeart;
 
   // ── Molette / pavé tactile ─────────────────────────────────────────────────
 
@@ -472,6 +500,9 @@ class _DiscoverFeedState extends State<DiscoverFeed>
                                         top: height - _kOverhang,
                                         height: _kButton,
                                         child: _Actions(
+                                          messageKey: _buttonKeysOf(p.id)[0],
+                                          friendKey: _buttonKeysOf(p.id)[1],
+                                          heartKey: _buttonKeysOf(p.id)[2],
                                           liked:
                                               widget.likedIds.contains(p.id),
                                           onMessage: () =>
@@ -543,6 +574,62 @@ class _DiscoverFeedState extends State<DiscoverFeed>
     unawaited(_submit());
   }
 
+  /// Le cœur et l'ami : au repos du fil ils sont dans la rangée de boutons à
+  /// cheval sur le bas de la carte ; en écriture, empilés à droite. Chacun glisse
+  /// de l'une à l'autre, et grossit / rétrécit de 54 à 52.
+  List<Widget> _travellingCircles(RemoteProfile p, BoxConstraints box, double t) {
+    final endBottom = box.maxHeight - (_bottomH + 12 + 36);
+    final endX = box.maxWidth - 16 - 26;
+    final endFriend = Offset(endX, endBottom - 26);
+    final endHeart = Offset(endX, endBottom - 52 - 10 - 26);
+
+    Widget place(Rect? from, Offset end, Widget Function(double size) build) {
+      // Sans place d'origine : il apparaît en fondu, comme avant.
+      final centre = from == null ? end : Offset.lerp(from.center, end, t)!;
+      final size = from == null ? 52.0 : 54 + (52 - 54) * t;
+      return Positioned(
+        left: centre.dx - size / 2,
+        top: centre.dy - size / 2,
+        width: size,
+        height: size,
+        // Dans la zone du champ : toucher un de ces ronds ne retire pas le
+        // focus (sur le web et le bureau, un toucher HORS du champ ferme le
+        // clavier, donc l'écriture — le cœur et l'ami ne répondaient pas).
+        child: TextFieldTapRegion(
+          child: Opacity(opacity: from == null ? t : 1, child: build(size)),
+        ),
+      );
+    }
+
+    final requested = widget.requestedIds.contains(p.id);
+    return [
+      place(
+        _fromHeart,
+        endHeart,
+        (size) => _HeartButton(
+          size: size,
+          liked: widget.likedIds.contains(p.id),
+          onTap: () => widget.onToggleLike(p),
+        ),
+      ),
+      place(
+        _fromFriend,
+        endFriend,
+        (size) => _GlassButton(
+          size: size,
+          label: AppStrings.t('add_friend_short'),
+          selected: requested,
+          onTap: () => (widget.onAddFriend ?? widget.onToggleLike)(p),
+          child: Icon(
+            requested ? Icons.how_to_reg_rounded : Icons.person_add_rounded,
+            size: 23,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    ];
+  }
+
   /// Écrire : la carte passe en pleine largeur et prend toute la place au-dessus
   /// du clavier ; les réponses rapides et le champ sont posés SUR sa partie
   /// floue. Le comportement ne change pas : on s'y ouvre par « Message », toucher
@@ -591,40 +678,24 @@ class _DiscoverFeedState extends State<DiscoverFeed>
                             blurBlock: _bottomH * t,
                           ),
                         ),
-                        // Cœur et ami : deux ronds de verre de 52, empilés, à
-                        // droite, à hauteur du prénom.
-                        Positioned(
-                          right: 16,
-                          bottom: infoBottom + 36,
-                          child: Opacity(
-                            opacity: t,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _HeartButton(
-                                  size: 52,
-                                  liked: widget.likedIds.contains(p.id),
-                                  onTap: () => widget.onToggleLike(p),
-                                ),
-                                const SizedBox(height: 10),
-                                _GlassButton(
-                                  size: 52,
-                                  label: AppStrings.t('add_friend_short'),
-                                  selected: widget.requestedIds.contains(p.id),
-                                  onTap: () => (widget.onAddFriend ??
-                                      widget.onToggleLike)(p),
-                                  child: Icon(
-                                    widget.requestedIds.contains(p.id)
-                                        ? Icons.how_to_reg_rounded
-                                        : Icons.person_add_rounded,
-                                    size: 23,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ],
+                        // Message : il s'efface en se laissant quitter par la carte (il
+                        // n'existe pas en écriture).
+                        if (_fromMessage != null && t < 0.56)
+                          Positioned(
+                            left: _fromMessage!.left,
+                            top: _fromMessage!.top,
+                            child: IgnorePointer(
+                              child: Opacity(
+                                opacity: (1 - t * 1.8).clamp(0.0, 1.0),
+                                child: _MessageButton(onTap: () {}),
+                              ),
                             ),
                           ),
-                        ),
+                        // Cœur et ami : deux ronds de verre empilés à droite, à
+                        // hauteur du prénom (52). Ils VOYAGENT depuis leur place
+                        // dans la rangée du fil (54) et y reviennent à la
+                        // fermeture.
+                        ..._travellingCircles(p, box, t),
                         // Les réponses rapides et le champ : ils apparaissent et
                         // s'effacent avec la carte ; toucher ne ferme pas le
                         // clavier.
@@ -1630,12 +1701,20 @@ class _Badge extends StatelessWidget {
 /// carte.
 class _Actions extends StatelessWidget {
   const _Actions({
+    this.messageKey,
+    this.friendKey,
+    this.heartKey,
     required this.liked,
     required this.onMessage,
     required this.onLike,
     required this.requested,
     required this.onFriend,
   });
+
+  /// Pour lire leur place à l'ouverture de l'écriture.
+  final GlobalKey? messageKey;
+  final GlobalKey? friendKey;
+  final GlobalKey? heartKey;
 
   /// Demande d'ami envoyée (ou déjà amis) : le bouton ami.
   final bool requested;
@@ -1651,9 +1730,16 @@ class _Actions extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Flexible(child: _MessageButton(onTap: onMessage)),
+        Flexible(
+          child: KeyedSubtree(
+            key: messageKey,
+            child: _MessageButton(onTap: onMessage),
+          ),
+        ),
         const SizedBox(width: 10),
-        _GlassButton(
+        KeyedSubtree(
+          key: friendKey,
+          child: _GlassButton(
           label: AppStrings.t('add_friend_short'),
           selected: requested,
           onTap: onFriend,
@@ -1663,8 +1749,12 @@ class _Actions extends StatelessWidget {
             color: Colors.white,
           ),
         ),
+        ),
         const SizedBox(width: 10),
-        _HeartButton(liked: liked, onTap: onLike),
+        KeyedSubtree(
+          key: heartKey,
+          child: _HeartButton(liked: liked, onTap: onLike),
+        ),
       ],
     );
   }

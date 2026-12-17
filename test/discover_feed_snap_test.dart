@@ -1,4 +1,6 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_translate/services/app_strings.dart';
@@ -484,5 +486,66 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('écriture : le cœur et l\'ami voyagent à la fermeture',
+      (tester) async {
+    binding.platformDispatcher.clearAccessibilityFeaturesTestValue();
+    await pump(tester);
+    final heart = find.byIcon(Icons.favorite_border_rounded);
+    final friend = find.byIcon(Icons.person_add_rounded);
+    // Le fil : la carte [0] est la première ; son cœur est le premier trouvé.
+    final listHeart = tester.getCenter(heart.first);
+    final listFriend = tester.getCenter(friend.first);
+
+    await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('card-p0')),
+        matching: find.text('Message')));
+    await tester.pumpAndSettle();
+    // En écriture : empilés à droite (le dernier trouvé est celui de la carte
+    // d'écriture, posée après la liste cachée).
+    final writeHeart = tester.getCenter(heart.last);
+    final writeFriend = tester.getCenter(friend.last);
+    expect(writeHeart.dx, greaterThan(listHeart.dx));
+    expect(writeFriend.dy, greaterThan(writeHeart.dy), reason: 'ami sous le cœur');
+
+    // La fermeture : à mi-chemin, ils ne sont ni à l'un ni à l'autre.
+    await tester.tapAt(const Offset(60, 60));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
+    final midHeart = tester.getCenter(heart.last);
+    final midFriend = tester.getCenter(friend.last);
+    expect(midHeart, isNot(writeHeart));
+    expect(midHeart, isNot(listHeart));
+    expect(midFriend, isNot(writeFriend));
+    expect(midFriend, isNot(listFriend));
+    // Et ils sont sur le chemin : entre les deux positions, à la verticale.
+    expect(midHeart.dy,
+        inInclusiveRange(<double>[listHeart.dy, writeHeart.dy].reduce((a, b) => a < b ? a : b),
+            <double>[listHeart.dy, writeHeart.dy].reduce((a, b) => a > b ? a : b)));
+
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('écriture : le cœur et l\'ami répondent, sans fermer le champ',
+      (tester) async {
+    // Sur le web et le bureau, un toucher hors du champ lui retire le focus.
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    final (_, _, liked) = await pump(tester);
+    await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('card-p0')),
+        matching: find.text('Message')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.favorite_border_rounded).last);
+    await tester.pumpAndSettle();
+    expect(liked, ['p0']);
+    // Le champ est toujours là : l'écriture n'a pas été fermée.
+    expect(find.byType(TextField), findsOneWidget);
+    // À remettre AVANT la fin du test : le banc vérifie qu'aucune variable de
+    // debug n'est restée posée.
+    debugDefaultTargetPlatformOverride = null;
   });
 }
