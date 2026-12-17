@@ -1231,7 +1231,7 @@ class _CardInfo extends StatelessWidget {
     this.onName,
   });
 
-  /// Combien de la bio et des puces reste visible : 1 sur la carte du fil, 0 en
+  /// Combien des puces d'intérêts reste visible : 1 sur la carte du fil, 0 en
   /// écriture. Entre les deux elles se replient et s'effacent en montant avec le
   /// prénom, au lieu de disparaître d'un coup (et de resurgir à la fermeture).
   final double extrasT;
@@ -1371,40 +1371,34 @@ class _CardInfo extends StatelessWidget {
         ],
         // Bio OU audio, jamais les deux : l'audio, quand il y en a un, prend la
         // place de la bio ET des puces. Sans audio : la bio, deux lignes au plus.
-        if (chips && !p.hasVoiceIntro && p.bio.trim().isNotEmpty)
-          _collapse(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: 8),
-                // Directement dans la langue de l'interface, avec « voir
-                // l'original ».
-                TranslatedProfileText(
-                  text: p.bio.trim(),
-                  profileId: p.id,
-                  field: 'bio',
-                  fromLang: p.language,
-                  toggle: true,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xEBFFFFFF),
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w500,
-                    height: 1.4,
-                    shadows: [
-                      Shadow(
-                        color: Color(0x99000000),
-                        blurRadius: 6,
-                        offset: Offset(0, 1),
-                      ),
-                    ],
-                  ),
+        // La bio reste (deux lignes au plus) : en écriture elle MONTE avec le
+        // prénom et le pays, au-dessus des réponses rapides.
+        if (chips && !p.hasVoiceIntro && p.bio.trim().isNotEmpty) ...[
+          const SizedBox(height: 8),
+          // Directement dans la langue de l'interface, avec « voir l'original ».
+          TranslatedProfileText(
+            text: p.bio.trim(),
+            profileId: p.id,
+            field: 'bio',
+            fromLang: p.language,
+            toggle: true,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xEBFFFFFF),
+              fontSize: 13.5,
+              fontWeight: FontWeight.w500,
+              height: 1.4,
+              shadows: [
+                Shadow(
+                  color: Color(0x99000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 1),
                 ),
               ],
             ),
           ),
+        ],
         // Une présentation vocale remplace les pastilles d'intérêts.
         if ((chips || compact) && p.hasVoiceIntro) ...[
           const SizedBox(height: 1),
