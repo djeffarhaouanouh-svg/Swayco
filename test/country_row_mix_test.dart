@@ -81,7 +81,7 @@ void main() {
 
     testWidgets('une seule photo : elle ne défile pas', (tester) async {
       await opened(tester, faces: const ['https://x.test/a.jpg']);
-      await tester.pump(const Duration(milliseconds: 2300));
+      await tester.pump(const Duration(milliseconds: 3700));
       await tester.pump(const Duration(milliseconds: 100));
       // Rien ne bouge (aucun fondu en cours).
       expect(tester.hasRunningAnimations, isFalse);
@@ -89,12 +89,16 @@ void main() {
 
     testWidgets('plusieurs photos : elles défilent en fondu', (tester) async {
       await opened(tester, faces: faces);
-      // Chaque photo reste ~1,8 s, puis un fondu de 0,35 s.
-      await tester.pump(const Duration(milliseconds: 2200));
+      // Chaque photo reste ~3 s, puis un fondu de 0,5 s (ralenti le
+      // 2026-12-17 : 1,8 s était trop rapide).
+      await tester.pump(const Duration(milliseconds: 2000));
+      // Pas encore de fondu : la première photo est toujours seule.
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.pump(const Duration(milliseconds: 1550));
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.hasRunningAnimations, isTrue);
       await tester.pumpAndSettle(const Duration(milliseconds: 100),
-          EnginePhase.sendSemanticsUpdate, const Duration(milliseconds: 600));
+          EnginePhase.sendSemanticsUpdate, const Duration(milliseconds: 800));
     });
 
     testWidgets('« réduire les animations » : la première photo reste fixe',
@@ -104,7 +108,7 @@ void main() {
           const FakeAccessibilityFeatures(disableAnimations: true);
       addTearDown(binding.platformDispatcher.clearAccessibilityFeaturesTestValue);
       await opened(tester, faces: faces);
-      await tester.pump(const Duration(milliseconds: 2300));
+      await tester.pump(const Duration(milliseconds: 3700));
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.hasRunningAnimations, isFalse);
     });

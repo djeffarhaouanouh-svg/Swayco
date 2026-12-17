@@ -1802,7 +1802,8 @@ class _CountryRowState extends State<_CountryRow> {
 }
 
 /// Les visages de la bulle « En ligne » : de 3 à 5 photos qui défilent en fondu,
-/// chacune ~1,8 s, fondu de 0,35 s, en boucle ; la suivante est préchargée. Une
+/// chacune ~3 s, fondu de 0,5 s, en boucle ; la suivante est préchargée (la
+/// maquette disait 1,8 s : trop rapide à l'œil, ralenti le 2026-12-17). Une
 /// seule photo : elle ne bouge pas. « Réduire les animations » : la première
 /// reste fixe.
 class _OnlineFaces extends StatefulWidget {
@@ -1816,10 +1817,10 @@ class _OnlineFaces extends StatefulWidget {
 
 class _OnlineFacesState extends State<_OnlineFaces>
     with SingleTickerProviderStateMixin {
-  static const Duration _period = Duration(milliseconds: 2150); // 1,8 s + fondu
+  static const Duration _period = Duration(milliseconds: 3500); // 3 s + fondu
   late final AnimationController _fade = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 350),
+    duration: const Duration(milliseconds: 500),
     value: 1,
   );
   Timer? _timer;
