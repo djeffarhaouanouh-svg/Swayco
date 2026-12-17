@@ -276,6 +276,24 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
 
   Timer? _presenceTimer;
 
+  /// Le fil est remélangé à chaque ouverture (il est relu et tiré au hasard à
+  /// chaque lancement) ET toutes les deux heures si l'app reste ouverte.
+  static const Duration _kRemixEvery = Duration(hours: 2);
+
+  /// Quand le fil affiché a été tiré.
+  DateTime _mixedAt = DateTime.now();
+
+  /// Deux heures passées sur le même tirage : on en tire un autre, sans rien
+  /// demander — mais jamais pendant qu'on écrit, ni quand l'onglet n'est pas
+  /// celui qu'on regarde.
+  void _maybeRemix() {
+    if (widget.backdrop || _composing || _feedLoading || _myId.isEmpty) return;
+    if (NavTab.index.value != NavTab.discover) return;
+    if (DateTime.now().difference(_mixedAt) < _kRemixEvery) return;
+    _mixedAt = DateTime.now();
+    unawaited(_loadFeed(countries: _filterCountries));
+  }
+
   /// `last_seen` vient du chargement du fil : au bout de trois minutes, tout le
   /// monde aurait l'air parti. Une fois par minute (onglet visible), on relit
   /// seulement l'état de présence des premières cartes, et la pastille « En
@@ -635,6 +653,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (NavTab.index.value != NavTab.discover) {
       NavChrome.show();
       VoiceIntroPlayer.stopActive();
+    } else {
+      // De retour sur Discover après deux heures ou plus : un nouveau tirage.
+      _maybeRemix();
     }
   }
 
@@ -675,6 +696,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         },
       ).timeout(const Duration(seconds: 8));
       if (!mounted) return;
+      _mixedAt = DateTime.now();
       setState(() {
         _profiles = feed;
         _rebuildCards();
@@ -742,7 +764,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     // La présence des cartes : chaque minute tant que l'onglet Discover est
     // celui qu'on regarde (voir [_refreshPresence]).
     _presenceTimer = Timer.periodic(const Duration(seconds: 60), (_) {
-      if (NavTab.index.value == NavTab.discover) _refreshPresence();
+      if (NavTab.index.value != NavTab.discover) return;
+      _refreshPresence();
+      _maybeRemix();
     });
     _pollTimer = WebPoll.every(const Duration(seconds: 12), _refreshFriendships);
     friendsChanged.addListener(_refreshFriendships);
@@ -857,6 +881,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
       // La limite par jour n’existe plus : un ancien rappel encore programmé
       // sur ce téléphone est annulé.
       unawaited(LocalNotifications.cancelSwipesBackReminder());
+      _mixedAt = DateTime.now();
       setState(() {
         _myFriendships = friendships;
         _profiles = feed;
@@ -1277,6 +1302,14 @@ const double _kBubble = 55.0;
 /// Où la bande des pays commence : juste après le bouton filtre (16 + 60).
 const double _kRowStart = 80.0;
 
+/// Pour les tests : la rangée des pays toute seule.
+@visibleForTesting
+Widget buildCountryRowForTest({
+  required Set<String> selected,
+  required ValueChanged<String> onCountry,
+}) =>
+    _CountryRow(selected: selected, onCountry: onCountry);
+
 class _CountryRow extends StatefulWidget {
   const _CountryRow({
     required this.selected,
@@ -1298,6 +1331,17 @@ class _CountryRow extends StatefulWidget {
 class _CountryRowState extends State<_CountryRow> {
   final _scroll = ScrollController();
 
+  /// L'ordre des bulles est TIRÉ AU SORT à chaque ouverture (la rangée est
+  /// recréée à chaque lancement de l'app) et toutes les deux heures si elle reste
+  /// ouverte : plus jamais les mêmes pays au même endroit.
+  static const Duration _kMixEvery = Duration(hours: 2);
+  final math.Random _rng = math.Random();
+  late List<String> _mix = _freshMix();
+  DateTime _mixedAt = DateTime.now();
+  Timer? _mixTimer;
+
+  List<String> _freshMix() => kGlobeCountries.keys.toList()..shuffle(_rng);
+
   /// Les pays dans l'ordre de leur DERNIER TOUCHER (choix ou retrait), le plus
   /// récent en tête. Un pays décoché reste donc en tête — là où on vient de le
   /// toucher — au lieu de retomber à sa place d'origine. Les pays jamais
@@ -1315,6 +1359,21 @@ class _CountryRowState extends State<_CountryRow> {
       for (final e in kGlobeCountries.entries) e.value.dbName: e.key,
     }).then((_) {
       if (mounted) setState(() {});
+    });
+    // Deux heures passées sur le même ordre : on le tire de nouveau (la sélection
+    // en cours reste en tête).
+    _mixTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      if (DateTime.now().difference(_mixedAt) < _kMixEvery) return;
+      setState(() {
+        _mix = _freshMix();
+        _mixedAt = DateTime.now();
+        _recent
+          ..clear()
+          ..addAll(
+            widget.selected.where(kGlobeCountries.containsKey).toList().reversed,
+          );
+      });
+      if (_scroll.hasClients) _scroll.jumpTo(0);
     });
   }
 
@@ -1374,6 +1433,7 @@ class _CountryRowState extends State<_CountryRow> {
 
   @override
   void dispose() {
+    _mixTimer?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -1382,8 +1442,9 @@ class _CountryRowState extends State<_CountryRow> {
   static const _kMinCountryCount = 15;
 
   List<String> get _orderedKeys {
+    // Dans l'ordre du tirage ([_mix]), pas dans celui du globe.
     final rest = [
-      for (final k in kGlobeCountries.keys)
+      for (final k in _mix)
         if (!_recent.contains(k)) k,
     ];
     return [

@@ -109,15 +109,17 @@ void main() {
       ...japan,
     ];
 
-    test('une vraie inactive passe après les IA, avant l\'autre sexe', () {
+    test('une vraie inactive n\'est plus dans le fil, l\'homme reste en dernier',
+        () {
       for (var seed = 0; seed < 50; seed++) {
         final ids = [
           for (final p in mix(withDormant, online: {'ligne'}, seed: seed)) p.id,
         ];
-        // Neuf femmes qui répondent (3 vraies, 6 IA), puis les deux inactives,
-        // puis l'homme.
-        expect(ids.length, withDormant.length);
-        expect(ids.sublist(9, 11).toSet(), {'partie', 'jamais'});
+        // Neuf femmes qui répondent (3 vraies, 6 IA), puis l'homme : les deux
+        // inactives ont disparu.
+        expect(ids.length, withDormant.length - 2);
+        expect(ids, isNot(contains('partie')));
+        expect(ids, isNot(contains('jamais')));
         expect(ids.last, 'homme');
         for (var i = 0; i < 6; i++) {
           expect(ids.indexOf('ia$i'), lessThan(9));
@@ -137,8 +139,7 @@ void main() {
       }
     });
 
-    test('plusieurs pays : les inactifs d\'un pays après les actifs de tous',
-        () {
+    test('plusieurs pays : les inactifs d\'un pays ne sont pas dans le fil', () {
       final people = [
         _p('j-active', 'f', 'Japon'),
         for (var i = 0; i < 3; i++)
@@ -147,22 +148,17 @@ void main() {
       ];
       for (var seed = 0; seed < 50; seed++) {
         final ids = [for (final p in mix(people, seed: seed)) p.id];
-        expect(ids.length, 10);
-        expect(
-          ids.sublist(7).toSet(),
-          {'j-partie0', 'j-partie1', 'j-partie2'},
-        );
+        expect(ids.length, 7);
+        expect(ids.where((id) => id.startsWith('j-partie')), isEmpty);
       }
     });
 
-    test('que des inactifs : ils sont tous là, et l\'un d\'eux ouvre', () {
+    test('que des inactifs : le fil est vide', () {
       final people = [
         for (var i = 0; i < 5; i++)
           _p('p$i', 'f', 'Japon', seen: Duration(days: 20 + i)),
       ];
-      final deck = mix(people);
-      expect(deck.length, 5);
-      expect(deck.map((p) => p.id).toSet().length, 5);
+      expect(mix(people), isEmpty);
     });
 
     test('en ligne à l\'instant vaut actif', () {

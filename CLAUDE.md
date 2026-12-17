@@ -184,8 +184,10 @@ Décidé le 2026-12-08 : **mieux vaut un compte IA qui répond qu'une vraie
 personne qui ne vient plus.** L'ordre n'est plus « les vrais comptes avant
 les IA » mais :
 
-1. boostés, 2. vrais comptes **actifs**, 3. comptes IA, 4. vrais comptes
-inactifs — tout à la fin du fil (personne ne disparaît).
+1. boostés, 2. vrais comptes **actifs**, 3. comptes IA. **Les vrais comptes
+inactifs ne sont plus montrés du tout** (décidé le 2026-12-17 : « n'affiche
+plus les personnes pas connectées depuis une semaine » ; ils étaient d'abord
+relégués à la fin du fil).
 
 « Actif » (`isDiscoverActive`, `lib/services/discover_mix.dart`) : vu dans les
 7 derniers jours, **ou** inscrit depuis moins de 3 jours, **ou** statut en
@@ -194,13 +196,14 @@ n'écrit jamais `last_seen` (`ProfileApi.touchLastSeen`), donc on ne peut pas
 savoir — ne pas le traiter d'inactif.
 
 La même règle est écrite en SQL dans `discover_feed`
-(`supabase/migrations/0117_discover_feed_once_per_row.sql`, qui reprend et
-remplace `0116`). **Les deux doivent rester d'accord** : changer le seuil d'un
-côté, c'est le changer de l'autre.
+(`supabase/migrations/0120_discover_hide_dormant_mix_2h.sql`, qui reprend et
+remplace `0117`, elle-même héritière de `0116`). **Les deux doivent rester
+d'accord** : changer le seuil d'un côté, c'est le changer de l'autre.
 
-Le reste du mélange ne bouge pas : toujours un tirage au sort, jamais un ordre
-fixe — la fin du fil comprise (les inactifs y sont tirés au sort, les plus
-récemment vus sortant le plus souvent en premier).
+Le reste du mélange : toujours un tirage au sort, jamais un ordre fixe. Il est
+refait **à chaque ouverture et toutes les deux heures** (si l'app reste
+ouverte), pour les cartes — la tranche de deux heures entre dans le hachage de
+`discover_feed` — comme pour l'ordre des bulles pays.
 
 ## i18n
 

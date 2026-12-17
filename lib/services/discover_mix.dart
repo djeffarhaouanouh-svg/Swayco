@@ -52,7 +52,9 @@ const List<DiscoverSlot> kDiscoverBlock = [
 const double kDiscoverFirstRealShare = 0.5;
 const double kDiscoverRealShare = 0.65;
 
-/// Sans connexion depuis plus longtemps, un vrai compte est tenu pour inactif.
+/// Sans connexion depuis plus longtemps, un vrai compte est tenu pour inactif :
+/// il ne s'affiche PLUS dans le fil (décidé le 2026-12-17 : « n'affiche plus les
+/// personnes pas connectées depuis une semaine »).
 const Duration kDiscoverActiveWindow = Duration(days: 7);
 
 /// Cette personne se connecte-t-elle encore ?
@@ -61,8 +63,9 @@ const Duration kDiscoverActiveWindow = Duration(days: 7);
 /// regarder s'ils venaient encore : on tombait sans cesse sur des gens qui
 /// n'ont pas ouvert l'app depuis des mois, à qui écrire ne mène à rien. Or
 /// mieux vaut un compte IA qui répond qu'une vraie personne qui ne viendra
-/// pas. L'ordre est donc désormais : les vrais comptes ACTIFS, puis les
-/// comptes IA, et les vrais comptes inactifs tout à la fin.
+/// pas. Le fil montre donc les vrais comptes ACTIFS et les comptes IA ; les
+/// vrais comptes inactifs n'y sont plus (ils étaient d'abord relégués à la fin,
+/// puis retirés).
 ///
 /// Actif veut dire :
 ///  * vu dans les [kDiscoverActiveWindow] derniers jours ;
@@ -81,42 +84,6 @@ bool isDiscoverActive(RemoteProfile p, {DateTime? now}) {
       (now ?? DateTime.now()).difference(seen) <= kDiscoverActiveWindow;
 }
 
-/// Range des comptes inactifs pour la FIN du fil : toujours un tirage au sort
-/// (jamais un ordre fixe), mais qui favorise ceux qu'on a vus le plus
-/// récemment — parti depuis dix jours passe le plus souvent avant parti
-/// depuis six mois, et avant jamais venu. [prefer] double les chances (le sexe
-/// cherché).
-List<RemoteProfile> _orderDormant(
-  List<RemoteProfile> people,
-  Random random, {
-  bool Function(RemoteProfile)? prefer,
-}) {
-  final now = DateTime.now();
-  double weight(RemoteProfile p) {
-    final seen = p.lastSeen;
-    var w = seen == null ? 1.0 : 1 + 60 / max(1, now.difference(seen).inDays);
-    if (prefer != null && prefer(p)) w *= 2;
-    return w;
-  }
-
-  final left = [...people];
-  final out = <RemoteProfile>[];
-  while (left.isNotEmpty) {
-    var at = random.nextDouble() *
-        left.fold<double>(0, (sum, p) => sum + weight(p));
-    var pick = left.length - 1;
-    for (var i = 0; i < left.length; i++) {
-      at -= weight(left[i]);
-      if (at <= 0) {
-        pick = i;
-        break;
-      }
-    }
-    out.add(left.removeAt(pick));
-  }
-  return out;
-}
-
 /// Compose le paquet de [limit] cartes à partir de [scored] (profil, score).
 ///
 /// * La première carte est nouvelle ; la suite est un mélange au
@@ -131,10 +98,8 @@ List<RemoteProfile> _orderDormant(
 ///   précédentes) tant qu'il y a quelqu'un d'autre.
 /// * Sans personne pour une place, elle revient au sexe opposé, sinon à
 ///   n'importe qui.
-/// * Les vrais comptes INACTIFS ([isDiscoverActive]) ne prennent aucune de ces
-///   places : ils viennent tout à la fin, une fois les actifs et les comptes
-///   IA passés. Personne ne disparaît du fil ; on arrête seulement de les
-///   montrer avant des gens qui répondent.
+/// * Les vrais comptes INACTIFS ([isDiscoverActive], pas vus depuis une semaine)
+///   ne sont PAS dans le fil : ni au milieu, ni à la fin.
 List<RemoteProfile> mixDiscoverDeck(
   List<(RemoteProfile, double)> scored, {
   required int limit,
@@ -166,17 +131,9 @@ List<RemoteProfile> mixDiscoverDeck(
 
   final deck = <RemoteProfile>[];
 
-  // Les vrais comptes inactifs sortent du tirage : ils ne prennent la place de
-  // personne et reviennent tout à la fin. (En ligne à l'instant vaut actif,
+  // Les vrais comptes inactifs sortent du fil. (En ligne à l'instant vaut actif,
   // quoi que dise la date.)
-  final dormant = [
-    for (final p in pool)
-      if (!p.isAi && !online.contains(p.id) && !isActive(p)) p,
-  ];
-  if (dormant.isNotEmpty) {
-    final out = {for (final p in dormant) p.id};
-    pool.removeWhere((p) => out.contains(p.id));
-  }
+  pool.removeWhere((p) => !p.isAi && !online.contains(p.id) && !isActive(p));
 
   bool isTop(RemoteProfile p) => p.isNewcomer;
   bool isDream(RemoteProfile p) => dream.isNotEmpty && norm(p.country) == dream;
@@ -255,10 +212,6 @@ List<RemoteProfile> mixDiscoverDeck(
     deck.add(next);
     place++;
   }
-  // La fin du fil : les inactifs, s'il reste de la place.
-  if (deck.length < limit && dormant.isNotEmpty) {
-    deck.addAll(_orderDormant(dormant, random, prefer: isOpposite));
-  }
   return List<RemoteProfile>.unmodifiable(deck.take(limit));
 }
 
@@ -270,12 +223,11 @@ List<RemoteProfile> mixDiscoverDeck(
 ///   inscrits, puis le reste au hasard (plutôt un vrai compte actif,
 ///   [kDiscoverRealShare], sinon un compte IA). À chaque rang, l'ordre est
 ///   tiré au sort.
-/// * Les vrais comptes INACTIFS ([isDiscoverActive]) ferment chaque groupe :
-///   après les actifs et les comptes IA de tous les pays choisis.
+/// * Les vrais comptes INACTIFS ([isDiscoverActive], pas vus depuis une
+///   semaine) n'y sont pas.
 /// * Avec plusieurs pays, on alterne entre eux ; un pays épuisé sort du tour.
 /// * La première carte change : celle qui n'a pas été en tête depuis le plus
-///   longtemps ([recentTops], la plus récente d'abord) parmi le sexe cherché —
-///   jamais un compte inactif tant qu'il y a quelqu'un d'autre.
+///   longtemps ([recentTops], la plus récente d'abord) parmi le sexe cherché.
 List<RemoteProfile> mixCountryDeck(
   List<(RemoteProfile, double)> scored, {
   String myGender = '',
@@ -346,20 +298,15 @@ List<RemoteProfile> mixCountryDeck(
     return out;
   }
 
-  /// Un groupe (le sexe cherché, ou les autres) : d'abord ceux qui répondent —
-  /// vrais comptes actifs et comptes IA, pays alternés —, puis les vrais
-  /// comptes inactifs, pays alternés eux aussi. [live] : combien sont dans la
-  /// première partie.
+  /// Un groupe (le sexe cherché, ou les autres) : ceux qui répondent — vrais
+  /// comptes actifs et comptes IA, pays alternés. Les vrais comptes inactifs
+  /// (pas vus depuis une semaine) n'y sont pas.
   ({List<RemoteProfile> all, int live}) alternate(
     Iterable<RemoteProfile> people,
   ) {
     bool dormant(RemoteProfile p) => !p.isAi && !isOnline(p) && !isActive(p);
     final live = rotate(people.where((p) => !dormant(p)), ranked);
-    final asleep = rotate(
-      people.where(dormant),
-      (list) => _orderDormant(list, random),
-    );
-    return (all: [...live, ...asleep], live: live.length);
+    return (all: live, live: live.length);
   }
 
   final wantedGroup = alternate(pool.where((p) => p.gender == wanted));
@@ -371,8 +318,7 @@ List<RemoteProfile> mixCountryDeck(
     ..addAll(others);
 
   // La première carte : jamais la même d'un clic à l'autre tant qu'il y a le
-  // choix. Elle se choisit parmi ceux qui répondent ; un compte inactif ne
-  // prend la tête que s'il n'y a personne d'autre.
+  // choix.
   final head = first.isEmpty ? otherGroup : wantedGroup;
   final end = head.live > 0 ? head.live : head.all.length;
   if (end > 1) {

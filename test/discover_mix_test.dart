@@ -205,7 +205,7 @@ void main() {
       expect(isDiscoverActive(_p('g', 'f', 'Japon')), isTrue);
     });
 
-    test('un vrai compte inactif passe après tous les actifs et toutes les IA',
+    test('un vrai compte inactif n\'est plus dans le fil, même très populaire',
         () {
       final pool = [
         (_p('partie', 'f', 'Japon', ai: false, seen: const Duration(days: 40)),
@@ -216,18 +216,14 @@ void main() {
         (_p('active', 'f', 'Espagne', ai: false), 0.0),
       ];
       for (var seed = 0; seed < 100; seed++) {
-        // Le fil entier : 201 qui répondent, puis les deux inactives — malgré
-        // leur score, le pays rêvé et le badge populaire.
+        // Tout le fil : les 200 IA et la vraie active. Aucune des deux
+        // inactives — ni au début, ni au milieu, ni à la fin.
         final deck = mix(pool, seed: seed, limit: 400);
-        expect(deck.length, 203);
-        expect(
-          deck.skip(201).map((p) => p.id).toSet(),
-          {'partie', 'jamais'},
-        );
-        // Et dans les cinquante premières cartes : aucune des deux.
-        final head = mix(pool, seed: seed).map((p) => p.id);
-        expect(head, isNot(contains('partie')));
-        expect(head, isNot(contains('jamais')));
+        expect(deck.length, 201);
+        final ids = deck.map((p) => p.id).toSet();
+        expect(ids, isNot(contains('partie')));
+        expect(ids, isNot(contains('jamais')));
+        expect(ids, contains('active'));
       }
     });
 
@@ -260,31 +256,21 @@ void main() {
       expect(seenIn(pool, 'discrete'), greaterThan(150));
     });
 
-    test('que des inactifs : le fil se remplit quand même, sans doublon', () {
+    test('que des inactifs : le fil est vide', () {
       final pool = [
         for (var i = 0; i < 12; i++)
           (_p('p$i', i.isEven ? 'f' : 'm', countries[i % 5],
               ai: false, seen: Duration(days: 10 + i)), 0.0),
       ];
-      final deck = mix(pool);
-      expect(deck.length, 12);
-      expect(deck.map((p) => p.id).toSet().length, 12);
+      expect(mix(pool), isEmpty);
     });
 
-    test('la fin du fil reste un tirage, qui favorise les plus récents', () {
+    test('une semaine pile : encore là ; au-delà : parti', () {
       final pool = [
-        (_p('recente', 'f', 'Japon', ai: false, seen: const Duration(days: 8)),
-            0.0),
-        (_p('ancienne', 'f', 'Japon',
-            ai: false, seen: const Duration(days: 300)), 0.0),
+        (_p('six', 'f', 'Japon', ai: false, seen: const Duration(days: 6)), 0.0),
+        (_p('huit', 'f', 'Japon', ai: false, seen: const Duration(days: 8)), 0.0),
       ];
-      var recentFirst = 0;
-      for (var seed = 0; seed < 200; seed++) {
-        if (mix(pool, seed: seed).first.id == 'recente') recentFirst++;
-      }
-      // Le plus souvent — mais pas toujours : jamais un ordre fixe.
-      expect(recentFirst, greaterThan(140));
-      expect(recentFirst, lessThan(200));
+      expect(mix(pool).map((p) => p.id), ['six']);
     });
   });
 }
