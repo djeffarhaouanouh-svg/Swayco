@@ -56,9 +56,9 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('qui masque son statut : pas de bulle', (tester) async {
+  testWidgets('même en masquant son statut : la bulle reste', (tester) async {
     AppSettings.hideOnlineLocal.value = true;
     await pump(tester, count: 12);
-    expect(find.byIcon(Icons.bolt_rounded), findsNothing);
+    expect(find.byIcon(Icons.bolt_rounded), findsOneWidget);
   });
 }

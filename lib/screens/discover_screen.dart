@@ -31,7 +31,6 @@ import '../services/local_notifications.dart';
 import '../services/friends_changed.dart';
 import '../services/persona_categories.dart';
 import '../services/nav_chrome.dart';
-import '../services/app_settings.dart';
 import '../services/nav_tab.dart';
 import '../services/profile_api.dart';
 import '../services/supabase_service.dart';
@@ -289,17 +288,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     final n = await ProfileApi.fetchOnlineCount();
     if (!mounted) return;
     setState(() => _onlineCount = n);
-  }
-
-  /// Qui masque son propre statut ne voit pas celui des autres : la bulle
-  /// disparaît, et un filtre qu'on ne pourrait plus éteindre s'éteint seul.
-  void _onHideOnlineChanged() {
-    if (!mounted) return;
-    if (AppSettings.hideOnlineLocal.value && _onlineOnly) {
-      _clearAllFilters();
-    } else {
-      setState(() {});
-    }
   }
 
   Future<void> _toggleOnline() async {
@@ -754,7 +742,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     _bootstrap();
     discoverCountryRequest.addListener(_onCountryRequest);
     NavTab.index.addListener(_onNavTab);
-    AppSettings.hideOnlineLocal.addListener(_onHideOnlineChanged);
     // Le nombre en ligne : à l'ouverture (voir [_markBooted]), puis chaque
     // minute tant que l'onglet Discover est celui qu'on regarde.
     _onlineTimer = Timer.periodic(const Duration(seconds: 60), (_) {
@@ -772,7 +759,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     if (!widget.backdrop) NavChrome.show();
     _pollTimer?.cancel();
     _onlineTimer?.cancel();
-    AppSettings.hideOnlineLocal.removeListener(_onHideOnlineChanged);
     friendsChanged.removeListener(_refreshFriendships);
     discoverCountryRequest.removeListener(_onCountryRequest);
     NavTab.index.removeListener(_onNavTab);
@@ -1365,11 +1351,6 @@ class _CountryRowState extends State<_CountryRow> {
     }).then((_) {
       if (mounted) setState(() {});
     });
-    AppSettings.hideOnlineLocal.addListener(_onHide);
-  }
-
-  void _onHide() {
-    if (mounted) setState(() {});
   }
 
   int _countOf(String key) => GlobePlaces.country(key)?.count ?? 0;
@@ -1519,7 +1500,6 @@ class _CountryRowState extends State<_CountryRow> {
 
   @override
   void dispose() {
-    AppSettings.hideOnlineLocal.removeListener(_onHide);
     _scroll.dispose();
     super.dispose();
   }
@@ -1544,8 +1524,6 @@ class _CountryRowState extends State<_CountryRow> {
   @override
   Widget build(BuildContext context) {
     final keys = _orderedKeys;
-    // Qui masque son propre statut ne voit pas celui des autres : pas de bulle.
-    final showOnline = !AppSettings.hideOnlineLocal.value;
     return SizedBox(
       height: _CountryRow.height,
       // La bande commence à droite du bouton filtre : les bulles disparaissent
@@ -1556,12 +1534,15 @@ class _CountryRowState extends State<_CountryRow> {
               controller: _scroll,
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(88 - _kRowStart, 6, 20, 0),
-              itemCount: keys.length + (showOnline ? 1 : 0),
+              // La bulle ⚡ s'ajoute aux pays. Toujours là, même quand on masque son
+              // propre statut : elle ne dit rien de moi, elle filtre les personnes
+              // en ligne (le serveur les trie).
+              itemCount: keys.length + 1,
               separatorBuilder: (_, _) => const SizedBox(width: 12),
               itemBuilder: (_, i) {
                 // La bulle ⚡ est TOUJOURS la première, juste après le filtre.
-                if (showOnline && i == 0) return _onlineItem();
-                final key = keys[showOnline ? i - 1 : i];
+                if (i == 0) return _onlineItem();
+                final key = keys[i - 1];
                 final code = kGlobeCountries[key]!.code;
                 final on = widget.selected.contains(key);
                 // Liseré de verre (blanc 20 %) d'1 px : juste de quoi détacher
