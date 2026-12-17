@@ -1775,20 +1775,21 @@ class _Actions extends StatelessWidget {
         KeyedSubtree(
           key: friendKey,
           child: _GlassButton(
+            onPage: true,
           label: AppStrings.t('add_friend_short'),
           selected: requested,
           onTap: onFriend,
           child: Icon(
             requested ? Icons.how_to_reg_rounded : Icons.person_add_rounded,
             size: 23,
-            color: Colors.white,
+            color: SC.light ? _kInk : Colors.white,
           ),
         ),
         ),
         const SizedBox(width: 10),
         KeyedSubtree(
           key: heartKey,
-          child: _HeartButton(liked: liked, onTap: onLike),
+          child: _HeartButton(liked: liked, onTap: onLike, onPage: true),
         ),
       ],
     );
@@ -1864,10 +1865,16 @@ class _GlassButton extends StatelessWidget {
     required this.onTap,
     required this.child,
     this.size = _kButton,
+    this.onPage = false,
   });
 
   /// Le diamètre : 54 sous la carte, 52 en mode écriture.
   final double size;
+
+  /// Posé sur la PAGE (la rangée du bas du fil, qui dépasse de la carte) et non
+  /// sur la photo. En mode clair, un verre blanc y disparaît : il prend alors
+  /// une teinte d'encre.
+  final bool onPage;
   final String label;
   final bool selected;
   final VoidCallback onTap;
@@ -1904,13 +1911,19 @@ class _GlassButton extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   // Le reflet du haut.
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0x3DFFFFFF), Color(0x24FFFFFF)],
-                    stops: [0, 0.5],
+                    colors: onPage && SC.light
+                        ? const [Color(0x2904123A), Color(0x1A04123A)]
+                        : const [Color(0x3DFFFFFF), Color(0x24FFFFFF)],
+                    stops: const [0, 0.5],
                   ),
-                  border: Border.all(color: const Color(0x4DFFFFFF)),
+                  border: Border.all(
+                    color: onPage && SC.light
+                        ? const Color(0x4D04123A)
+                        : const Color(0x4DFFFFFF),
+                  ),
                 ),
                 child: Center(child: child),
               ),
@@ -1928,9 +1941,11 @@ class _HeartButton extends StatefulWidget {
     required this.liked,
     required this.onTap,
     this.size = _kButton,
+    this.onPage = false,
   });
 
   final double size;
+  final bool onPage;
   final bool liked;
   final VoidCallback onTap;
 
@@ -1969,6 +1984,7 @@ class _HeartButtonState extends State<_HeartButton>
     final liked = widget.liked;
     return _GlassButton(
       size: widget.size,
+      onPage: widget.onPage,
       label: AppStrings.t('discover_like_label'),
       selected: liked,
       onTap: widget.onTap,
@@ -1982,8 +1998,11 @@ class _HeartButtonState extends State<_HeartButton>
             liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             key: ValueKey(liked),
             size: 24,
-            // Liké : rouge, dans les deux thèmes.
-            color: liked ? const Color(0xFFFF3B5C) : Colors.white,
+            // Liké : rouge, dans les deux thèmes. Sinon blanc, ou l'encre sur la
+            // page en mode clair.
+            color: liked
+                ? const Color(0xFFFF3B5C)
+                : (widget.onPage && SC.light ? _kInk : Colors.white),
           ),
         ),
       ),
