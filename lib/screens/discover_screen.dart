@@ -283,6 +283,40 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   int? _onlineCount;
   Timer? _onlineTimer;
 
+  /// `last_seen` vient du chargement du fil : au bout de trois minutes, tout le
+  /// monde aurait l'air parti. Une fois par minute (onglet visible), on relit
+  /// seulement l'état de présence des premières cartes, et la pastille « En
+  /// ligne » reste vraie — elle disparaît quand la personne part vraiment.
+  Future<void> _refreshPresence() async {
+    if (widget.backdrop || !isSupabaseReady || _cards.isEmpty || _composing) {
+      return;
+    }
+    final ids = [for (final c in _cards.take(40)) c.profile.id];
+    try {
+      final fresh = await ProfileApi.fetchByIds(ids);
+      if (!mounted || fresh.isEmpty) return;
+      final byId = {for (final p in fresh) p.id: p};
+      RemoteProfile seen(RemoteProfile p) {
+        final f = byId[p.id];
+        return f == null
+            ? p
+            : p.copyWith(
+                lastSeen: f.lastSeen,
+                hideOnlineStatus: f.hideOnlineStatus,
+              );
+      }
+
+      setState(() {
+        _profiles = [for (final p in _profiles) seen(p)];
+        for (var i = 0; i < _cards.length; i++) {
+          _cards[i] = (profile: seen(_cards[i].profile), photos: _cards[i].photos);
+        }
+      });
+    } catch (_) {
+      // La présence est un confort : un échec réseau ne casse rien.
+    }
+  }
+
   Future<void> _loadOnlineCount() async {
     if (widget.backdrop || !isSupabaseReady) return;
     final n = await ProfileApi.fetchOnlineCount();
@@ -745,7 +779,9 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     // Le nombre en ligne : à l'ouverture (voir [_markBooted]), puis chaque
     // minute tant que l'onglet Discover est celui qu'on regarde.
     _onlineTimer = Timer.periodic(const Duration(seconds: 60), (_) {
-      if (NavTab.index.value == NavTab.discover) _loadOnlineCount();
+      if (NavTab.index.value != NavTab.discover) return;
+      _loadOnlineCount();
+      _refreshPresence();
     });
     _pollTimer = WebPoll.every(const Duration(seconds: 12), _refreshFriendships);
     friendsChanged.addListener(_refreshFriendships);
@@ -989,6 +1025,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
           child: _DiscoverDone(onRestart: _backToTop),
         ),
         bottomSpace: bottomSpace,
+        onlineOnly: _onlineOnly,
         buttonsBottom: buttonsBottom,
         // La carte descend jusqu'à ce que ses boutons soient juste au-dessus de
         // la barre : 14 de marge en haut, 27 = la moitié des boutons qui

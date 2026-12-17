@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livekit_translate/services/app_settings.dart';
 import 'package:livekit_translate/services/app_strings.dart';
 import 'package:livekit_translate/services/profile_api.dart';
 import 'package:livekit_translate/services/profile_text_i18n.dart';
@@ -37,7 +38,8 @@ void main() {
   setUp(opened.clear);
 
   Future<void> pump(WidgetTester tester, RemoteProfile p,
-      {List<String> photos = const ['https://x.test/a.jpg']}) async {
+      {List<String> photos = const ['https://x.test/a.jpg'],
+      bool onlineOnly = false}) async {
     tester.view.physicalSize = const Size(375, 667);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -56,6 +58,7 @@ void main() {
           nextAdGap: () => 100,
           footer: const SizedBox(height: 100),
           bottomSpace: 100,
+          onlineOnly: onlineOnly,
           maxCardHeight: 389,
         ),
       ),
@@ -200,5 +203,28 @@ void main() {
     final bio = tester.getRect(find.text('Salut').last);
     final field = tester.getRect(find.byType(TextField));
     expect(bio.bottom, lessThan(field.top));
+  });
+
+  testWidgets('fil « en ligne » : la pastille s\'affiche même si MON statut est masqué',
+      (tester) async {
+    AppSettings.hideOnlineLocal.value = true;
+    addTearDown(() => AppSettings.hideOnlineLocal.value = false);
+    await pump(tester, person(lastSeen: DateTime.now()), onlineOnly: true);
+    expect(find.text(AppStrings.t('online_now')), findsOneWidget);
+  });
+
+  testWidgets('fil normal, statut masqué : toujours pas de pastille',
+      (tester) async {
+    AppSettings.hideOnlineLocal.value = true;
+    addTearDown(() => AppSettings.hideOnlineLocal.value = false);
+    await pump(tester, person(lastSeen: DateTime.now()));
+    expect(find.text(AppStrings.t('online_now')), findsNothing);
+  });
+
+  testWidgets('fil « en ligne » : celui qui masque SON statut n\'a pas de pastille',
+      (tester) async {
+    await pump(tester, person(lastSeen: DateTime.now(), hideOnline: true),
+        onlineOnly: true);
+    expect(find.text(AppStrings.t('online_now')), findsNothing);
   });
 }

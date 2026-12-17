@@ -16,7 +16,7 @@ import '../services/app_strings.dart';
 import '../services/cached_image.dart';
 import '../services/locations.dart' show countryIso2For;
 import '../services/persona_categories.dart';
-import '../services/presence_service.dart' show isPeerOnline;
+import '../services/presence_service.dart' show isPeerOnline, peerLooksOnline;
 import '../services/profile_api.dart';
 import '../services/profile_text_i18n.dart';
 import '../theme/swayco_theme.dart';
@@ -77,7 +77,12 @@ class DiscoverFeed extends StatefulWidget {
     required this.bottomSpace,
     this.buttonsBottom,
     required this.maxCardHeight,
+    this.onlineOnly = false,
   });
+
+  /// Le fil « en ligne » (bulle ⚡ allumée) : chaque carte porte la pastille «
+  /// En ligne », même si MON statut est masqué (je l'ai demandé).
+  final bool onlineOnly;
 
   final ScrollController controller;
   final List<FeedEntry> entries;
@@ -486,6 +491,7 @@ class _DiscoverFeedState extends State<DiscoverFeed>
                                         child: KeyedSubtree(
                                           key: _keyOf(p.id),
                                           child: _FeedCard(
+                                            forceOnline: widget.onlineOnly,
                                             entry: entry,
                                             page: _page[p.id] ?? 0,
                                             onPage: (n) => _page[p.id] = n,
@@ -670,6 +676,7 @@ class _DiscoverFeedState extends State<DiscoverFeed>
                           top: _fromTop + (_kTopPad - _fromTop) * t,
                           height: from + (target - from) * t,
                           child: _FeedCard(
+                            forceOnline: widget.onlineOnly,
                             entry: entry,
                             page: _page[p.id] ?? 0,
                             onPage: (n) => _page[p.id] = n,
@@ -822,7 +829,11 @@ class _FeedCard extends StatelessWidget {
     this.writeT = 0,
     this.infoBottom = 14,
     this.blurBlock = 0,
+    this.forceOnline = false,
   });
+
+  /// Voir [DiscoverFeed.onlineOnly].
+  final bool forceOnline;
 
   /// En écriture : où en est la carte, de 0 (celle du fil) à 1 (pleine
   /// largeur) : contour, coins, flou et taille du prénom la suivent.
@@ -864,6 +875,7 @@ class _FeedCard extends StatelessWidget {
             bottomRight: innerBottom,
           ),
           child: _CardPhotos(
+            forceOnline: forceOnline,
             blurBottom: writing,
             blurBlock: blurBlock,
             entry: entry,
@@ -1030,7 +1042,11 @@ class _CardPhotos extends StatefulWidget {
     this.blurBottom = false,
     this.blurBlock = 0,
     this.badgeOpacity = 1,
+    this.forceOnline = false,
   });
+
+  /// Voir [DiscoverFeed.onlineOnly].
+  final bool forceOnline;
 
   /// L'opacité des pastilles « En ligne » / « NOUVEAU » : elles s'effacent à
   /// mesure que la carte passe en écriture (et reviennent à la fermeture).
@@ -1071,6 +1087,11 @@ class _CardPhotosState extends State<_CardPhotos> {
     _pages.dispose();
     super.dispose();
   }
+
+  /// En ligne ? Règle unique ([isPeerOnline]) ; dans le fil « en ligne » on ne
+  /// regarde que l'autre ([peerLooksOnline]) : c'est ce que j'ai demandé.
+  bool _online(RemoteProfile p) =>
+      widget.forceOnline ? peerLooksOnline(p) : isPeerOnline(p);
 
   /// La part de la largeur, de chaque côté, qui change de photo.
   static const double _side = 0.3;
@@ -1231,14 +1252,14 @@ class _CardPhotosState extends State<_CardPhotos> {
         // réciprocité comprise), sinon « NOUVEAU ». Jamais les deux.
         if (widget.badges &&
             widget.badgeOpacity > 0 &&
-            (isPeerOnline(p) || p.isNewcomer))
+            (_online(p) || p.isNewcomer))
           Positioned(
             top: 12,
             left: 12,
             child: IgnorePointer(
               child: Opacity(
                 opacity: widget.badgeOpacity.clamp(0.0, 1.0),
-                child: isPeerOnline(p)
+                child: _online(p)
                     ? const _OnlinePill()
                     : _Badge(
                         text: AppStrings.t('feed_new_badge'),

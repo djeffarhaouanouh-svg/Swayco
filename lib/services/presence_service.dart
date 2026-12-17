@@ -19,6 +19,14 @@ bool isPeerOnline(RemoteProfile profile) {
   // Réciproque : masquer son statut, c'est aussi renoncer à voir celui des
   // autres. Sinon le réglage n'est plus de la discrétion, c'est du guet.
   if (AppSettings.hideOnlineLocal.value) return false;
+  return peerLooksOnline(profile);
+}
+
+/// L'état de l'AUTRE, sans tenir compte de MON réglage : vu depuis moins de
+/// [PresenceService.onlineWindow] et statut non masqué. Pour le seul cas où on
+/// l'a DEMANDÉ : le fil « en ligne » de la bulle ⚡ (le serveur les a déjà
+/// triés ; la pastille ne dit rien de plus que le filtre).
+bool peerLooksOnline(RemoteProfile profile) {
   final ls = profile.lastSeen;
   return !profile.hideOnlineStatus &&
       ls != null &&
