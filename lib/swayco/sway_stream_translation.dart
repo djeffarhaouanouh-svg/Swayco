@@ -318,6 +318,7 @@ class SwayStreamTranslation extends ChangeNotifier
           'orig': orig,
           'trans': transToSend,
           'lang': lang,
+          kSpokenLangKey: route?.sourceBcp47 ?? '',
           'audio': audioB64,
         };
       } else {
@@ -327,6 +328,7 @@ class SwayStreamTranslation extends ChangeNotifier
           'orig': orig,
           'trans': transToSend,
           'lang': lang,
+          kSpokenLangKey: route?.sourceBcp47 ?? '',
         };
       }
       DebugOverlay.log('publishData type=${payload.containsKey(kLocalTtsFlag) ? 'localTts' : 'voiceOnly'} trans="${transToSend.substring(0, transToSend.length.clamp(0, 40))}"');

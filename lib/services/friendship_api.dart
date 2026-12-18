@@ -221,6 +221,25 @@ abstract final class FriendshipApi {
         .toList(growable: false);
   }
 
+  /// Sommes-nous amis (demande acceptée, dans un sens ou dans l'autre) ?
+  /// `null` : lecture ratée, on ne sait pas.
+  static Future<bool?> areFriends(String meId, String peerId) async {
+    if (!isSupabaseReady) return null;
+    try {
+      final rows = await _c
+          .from('friendships')
+          .select('id')
+          .eq('status', 'accepted')
+          .or('and(requester.eq.$meId,addressee.eq.$peerId),'
+              'and(requester.eq.$peerId,addressee.eq.$meId)')
+          .limit(1);
+      return (rows as List).isNotEmpty;
+    } catch (e) {
+      debugPrint('FriendshipApi.areFriends failed: $e');
+      return null;
+    }
+  }
+
   /// Like [peerId] — the Tinder move. Two outcomes:
   ///   * they had already liked me (a `pending` row the other way) → the two
   ///     likes meet, the row flips to `accepted` and it's a MATCH on the spot;

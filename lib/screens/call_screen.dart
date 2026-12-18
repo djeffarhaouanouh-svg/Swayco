@@ -714,7 +714,7 @@ class _CallScreenState extends State<CallScreen> {
   static const String _kListenLangKey = 'listenLang';
 
   /// Data-channel key carrying "translation is on/off". Shared state: either side
-  /// can cut it, and both pipelines stop — see [_toggleTranslation].
+  /// can cut it, and both pipelines stop — see [_setTranslationSound].
   static const String _kTranslationOnKey = 'xlateOn';
   final AudioPlayer _ttsPlayer = AudioPlayer();
   final FlutterTts _deviceTts = FlutterTts();
@@ -916,14 +916,14 @@ class _CallScreenState extends State<CallScreen> {
       // La voix part : le texte s'écrit maintenant.
       reveal(capped: false);
       if (synth == null) {
-        await _speakOsVoice(text, lang);
+        await _speakOsVoice(text, lang, generation);
         return;
       }
       final path = await synth.timeout(_kSynthCap, onTimeout: () {
         DebugOverlay.log('tts: synthesis over ${_kSynthCap.inSeconds}s — OS voice');
         return null;
       });
-      await _speakPremium(path, text, lang);
+      await _speakPremium(path, text, lang, generation);
     }).catchError((Object e) {
       DebugOverlay.log('tts queue error: $e');
       reveal(capped: false);
@@ -994,7 +994,7 @@ class _CallScreenState extends State<CallScreen> {
   /// `stop()` remet `speaking = false`. On le passe sur les deux sorties
   /// anormales — le garde-fou de temps, et le `0` de refus. Dans ce second cas
   /// la phrase est REDITE : le refus n'a rien joué, il n'y a rien à couper.
-  Future<void> _speakOsVoice(String text, String lang) async {
+  Future<void> _speakOsVoice(String text, String lang, int generation) async {
     // La liste des voix peut être partielle. Si elle ne connaît pas la langue,
     // on interroge le moteur lui-même avant de renoncer — voir [_probeVoiceTag].
     var tag = _voiceTagFor(lang);
@@ -1025,11 +1025,16 @@ class _CallScreenState extends State<CallScreen> {
       // Mobile Chrome auto-pauses speechSynthesis after a stretch of inactivity;
       // speak() then plays nothing and fires no event.
       resumeSpeechSynthesisIfPaused();
+      // Coupée pendant les réglages ci-dessus : le `stop()` est déjà passé, il
+      // n'arrêterait pas une phrase qui n'a pas encore commencé.
+      if (generation != _ttsGeneration) return;
       final res = await _deviceTts.speak(text).timeout(_speakCap(text));
       if (res == 0) {
         DebugOverlay.log('speak REFUSED (engine still marked speaking) — '
             'unlocking and saying it again');
         await _unlockDeviceTts();
+        // Coupée entre-temps : ne pas la redire.
+        if (generation != _ttsGeneration) return;
         final retry = await _deviceTts.speak(text).timeout(_speakCap(text));
         DebugOverlay.log('speak retry → $retry');
         if (retry == 0) await _unlockDeviceTts();
@@ -1074,10 +1079,12 @@ class _CallScreenState extends State<CallScreen> {
   /// playback that never announces its end would wedge every remaining
   /// translation of the call behind it. Subscribe before playing — a short clip
   /// can finish before the await returns.
-  Future<void> _speakPremium(String? wavPath, String text, String lang) async {
+  Future<void> _speakPremium(
+      String? wavPath, String text, String lang, int generation) async {
+    if (generation != _ttsGeneration) return;
     if (wavPath == null) {
       DebugOverlay.log('premium synthesis empty — OS voice');
-      await _speakOsVoice(text, lang);
+      await _speakOsVoice(text, lang, generation);
       return;
     }
     final speech = SpeechService.instance;
@@ -1515,7 +1522,7 @@ class _CallScreenState extends State<CallScreen> {
   }
 
   /// Whether WE want to hear the peer translated. Toggle via
-  /// [_toggleTranslation]; purely our own ear — the peer keeps hearing us
+  /// [_setTranslationSound]; purely our own ear — the peer keeps hearing us
   /// translated unless they cut it on their side.
   bool _translationEnabled = true;
 
@@ -2484,8 +2491,11 @@ class _CallScreenState extends State<CallScreen> {
         // Avec le son, la phrase s'écrit AU MOMENT où la voix démarre, pas à
         // l'arrivée du message : sinon le texte précède la voix de plusieurs
         // secondes (file d'attente, silence du pair) et on croit à une panne.
-        // Son coupé : la phrase s'écrit tout de suite, elle ne se dit pas.
-        if (trans.isNotEmpty && _translationEnabled) {
+        // Son coupé, ou phrase déjà dite dans la langue que j'écoute : elle
+        // s'écrit tout de suite, elle ne se dit pas.
+        if (trans.isNotEmpty &&
+            _translationEnabled &&
+            !spokenInListenedLanguage(m[kSpokenLangKey], lang)) {
           unawaited(_enqueueSpeak(trans, lang, onVoiceStart: () => _addTurn(turn)));
         } else {
           _addTurn(turn);
@@ -2498,7 +2508,9 @@ class _CallScreenState extends State<CallScreen> {
         DebugOverlay.log('caption voiceOnly audio=${audioB64.length}b web=$kIsWeb');
         // On web: play via <audio> element so browser AEC can cancel the echo.
         // On native: audioplayers handles it.
-        if (audioB64.isNotEmpty && _translationEnabled) {
+        if (audioB64.isNotEmpty &&
+            _translationEnabled &&
+            !spokenInListenedLanguage(m[kSpokenLangKey], m['lang'])) {
           unawaited(_playTranslatedAudio(audioB64));
         }
         return;
@@ -2523,9 +2535,11 @@ class _CallScreenState extends State<CallScreen> {
   /// ce qu'on entend chez soi ne le regarde pas, et lui couper sa traduction à
   /// distance rendait le retour en arrière lent (il fallait qu'il redémarre son
   /// moteur). Ici, reprendre est instantané : on remet le son.
-  Future<void> _toggleTranslation() async {
-    final want = !_translationEnabled;
+  Future<void> _setTranslationSound(bool want) async {
+    if (want == _translationEnabled) return;
     setState(() => _translationEnabled = want);
+    // Pour pouvoir vérifier, après un appel, quand la voix a été coupée.
+    Analytics.track('translation_sound', props: {'on': want});
     if (!want) {
       // La phrase en cours de lecture s'arrête avec le reste : on a demandé le
       // silence, pas «le silence après celle-ci».
@@ -2806,7 +2820,7 @@ class _CallScreenState extends State<CallScreen> {
       (ctx) => _AudioSettingsSheet(
         controller: _audio,
         translationOn: _translationEnabled,
-        onToggleTranslation: () => unawaited(_toggleTranslation()),
+        onToggleTranslation: (on) => unawaited(_setTranslationSound(on)),
       ),
     ));
   }
@@ -6253,7 +6267,7 @@ class _AudioSettingsSheet extends StatefulWidget {
   /// La traduction tourne à l'ouverture du panneau (interrupteur coché). Le
   /// galet n'est plus cliquable : couper / reprendre la traduction se fait ici.
   final bool translationOn;
-  final VoidCallback onToggleTranslation;
+  final ValueChanged<bool> onToggleTranslation;
 
   @override
   State<_AudioSettingsSheet> createState() => _AudioSettingsSheetState();
@@ -6292,7 +6306,7 @@ class _AudioSettingsSheetState extends State<_AudioSettingsSheet> {
                   activeTrackColor: SC.accent,
                   onChanged: (v) {
                     setState(() => _on = v);
-                    widget.onToggleTranslation();
+                    widget.onToggleTranslation(v);
                   },
                 ),
               ],

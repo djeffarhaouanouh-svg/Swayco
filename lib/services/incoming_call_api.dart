@@ -415,7 +415,12 @@ abstract final class IncomingCallApi {
           callback: (payload) {
             debugPrint('[ring] received realtime insert: ${payload.newRecord}');
             final row = payload.newRecord;
-            onCall(IncomingCall.fromMap(Map<String, dynamic>.from(row)));
+            final call = IncomingCall.fromMap(Map<String, dynamic>.from(row));
+            // Après la distribution du message, pas pendant : `onCall` ouvre
+            // aussitôt un canal (attente de l'annulation), et realtime_client
+            // parcourt alors encore sa liste de canaux — il levait un
+            // ConcurrentModificationError à chaque appel reçu sur iPhone.
+            scheduleMicrotask(() => onCall(call));
           },
         );
     channel.subscribe((status, error) {

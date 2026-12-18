@@ -16,6 +16,7 @@ import 'app_strings.dart';
 import 'device_id.dart';
 import 'last_interaction.dart';
 import 'chat_api.dart';
+import 'friendship_api.dart';
 import 'incoming_call_api.dart';
 import 'profile_api.dart';
 import 'supabase_service.dart';
@@ -124,9 +125,10 @@ abstract final class CallLauncher {
       // de la liste Messages, même si aucun message n'est échangé.
       unawaited(LastInteraction.touch(peerDeviceId));
 
-      // Sécurité : on n'appelle que quelqu'un qui m'a déjà écrit au moins une
-      // fois — ni depuis un profil, ni depuis une conversation, tant qu'il n'a
-      // pas répondu.
+      // Sécurité : on n'appelle que quelqu'un qui est mon ami (demande
+      // acceptée) ou qui m'a déjà écrit au moins une fois. L'amitié compte
+      // depuis le 2026-12-18 : « j'ai accepté sa demande et je ne pouvais pas
+      // l'appeler ».
       final ids = [myId, peerDeviceId]..sort();
       // Le profil de la personne (pour l'heure qu'il est chez elle) part EN
       // MÊME TEMPS que la vérification ci-dessous, au lieu d'attendre sa
@@ -135,16 +137,17 @@ abstract final class CallLauncher {
       // inconnue », comme avant.
       final peerF = ProfileApi.fetchById(peerDeviceId)
           .then<RemoteProfile?>((p) => p, onError: (_) => null);
-      final replied = await ChatApi.hasMessage(
-        'dm-${ids[0]}-${ids[1]}',
-        from: peerDeviceId,
-      );
-      if (replied != true) {
+      final checks = await Future.wait([
+        ChatApi.hasMessage('dm-${ids[0]}-${ids[1]}', from: peerDeviceId),
+        FriendshipApi.areFriends(myId, peerDeviceId),
+      ]);
+      if (!checks.contains(true)) {
         if (!context.mounted) return false;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppStrings.t(
-                replied == null ? 'login_err_network' : 'call_needs_reply')),
+            content: Text(AppStrings.t(checks.contains(null)
+                ? 'login_err_network'
+                : 'call_needs_reply')),
           ),
         );
         return false;

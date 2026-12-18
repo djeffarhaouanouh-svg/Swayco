@@ -59,6 +59,11 @@ abstract final class IosCallKit {
           default:
             break;
         }
+      }, onError: (Object e) {
+        // Le greffon lève sur des événements iOS qu'on n'écoute pas (la session
+        // audio, sans `isActive`) : sans ce garde-fou, chaque appel laissait
+        // une erreur « fatale » dans les rapports.
+        debugPrint('IosCallKit event ignored: $e');
       });
       // Cold-launch race: `onEvent` is a plain EventChannel broadcast stream
       // — it does NOT replay events sent before we subscribed. When the app
