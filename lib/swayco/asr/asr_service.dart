@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../services/debug_overlay.dart';
 import 'android_asr_engine.dart';
 import 'apple_asr_engine.dart';
+import 'apple_stt_channel.dart';
 import 'asr_catalogue.dart';
 import 'asr_engine.dart';
 import 'asr_downloader.dart';
@@ -111,6 +112,17 @@ class AsrService {
           _loadedLang = lang;
           await old?.dispose();
           DebugOverlay.log('stt engine=apple locale=${apple.locale} for "$lang"');
+          return;
+        }
+        // Reconnaissance vocale non autorisée : aucun appel ne se connecte sans
+        // elle sur iPhone (voir call_screen), donc les ~244 Mo du modèle de
+        // secours ne serviraient jamais. Une fois l'autorisation donnée, le
+        // prochain passage ici charge le moteur d'Apple.
+        final auth = await AppleSttChannel.instance.authStatus();
+        if (auth == AppleSttAuth.denied ||
+            auth == AppleSttAuth.restricted ||
+            auth == AppleSttAuth.notDetermined) {
+          DebugOverlay.log('stt Apple auth=${auth.name} — no model download');
           return;
         }
         DebugOverlay.log('stt Apple unavailable for "$lang" — using Whisper');

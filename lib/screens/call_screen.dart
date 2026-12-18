@@ -1583,6 +1583,10 @@ class _CallScreenState extends State<CallScreen> {
   /// analytics event so the admin can cost the live engine against actual
   /// translation time rather than whole-call time.
   final Stopwatch _translationLive = Stopwatch();
+
+  /// Raccroché : le compteur ne repart plus. Il tournait jusqu'à la fermeture
+  /// de l'écran (41 minutes comptées pour un appel de 4, le 2026-12-18).
+  bool _translationMeterClosed = false;
   /// Set to true the first time any RemoteParticipant joins the room.
   /// Used by the ParticipantDisconnectedEvent handler to distinguish
   /// "caller waiting alone before pickup" (empty + !_hadRemote â†’ keep
@@ -1651,7 +1655,7 @@ class _CallScreenState extends State<CallScreen> {
   void _syncUsageMeter() {
     final live = widget.translation.translationFeedbackPhase ==
         TranslationFeedbackPhase.live;
-    if (live) {
+    if (live && !_translationMeterClosed) {
       _translationLive.start();
     } else {
       _translationLive.stop();
@@ -2949,6 +2953,8 @@ class _CallScreenState extends State<CallScreen> {
         });
       }));
     }
+    _translationMeterClosed = true;
+    _translationLive.stop();
     // EN PREMIER : iOS doit savoir tout de suite que l'appel est fini.
     //
     // CallKit n'était démonté qu'au retour de `nav.push`, dans root_shell —

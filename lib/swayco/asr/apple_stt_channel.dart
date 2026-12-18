@@ -11,9 +11,9 @@ AppleSttAuth _authFrom(int? raw) {
     case 0:
       return AppleSttAuth.notDetermined;
     case 1:
-      return AppleSttAuth.restricted; // blocked by policy/MDM — no prompt possible
-    case 2:
       return AppleSttAuth.denied;
+    case 2:
+      return AppleSttAuth.restricted; // blocked by policy/MDM — no prompt possible
     case 3:
       return AppleSttAuth.authorized;
     default:

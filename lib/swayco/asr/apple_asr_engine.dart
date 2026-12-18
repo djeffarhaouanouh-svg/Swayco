@@ -65,9 +65,14 @@ class AppleSttEngine extends AsrEngine {
   static Future<AppleSttEngine?> tryLoad(String lang) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return null;
 
-    final auth = await AppleSttChannel.instance.requestAuth();
+    // Lire l'autorisation, ne JAMAIS la demander ici : ce chargement part dès
+    // la fin de l'inscription, et iOS ne montre sa demande qu'une fois. Posée
+    // là, sans un mot d'explication, elle était refusée par réflexe et le
+    // premier appel échouait (2026-12-18). C'est l'écran d'appel qui la
+    // demande, après avoir dit à quoi elle sert.
+    final auth = await AppleSttChannel.instance.authStatus();
     if (auth != AppleSttAuth.authorized) {
-      DebugOverlay.log('stt Apple auth=${auth.name} — falling back to Whisper');
+      DebugOverlay.log('stt Apple auth=${auth.name} — not usable');
       return null;
     }
 
