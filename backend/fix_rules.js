@@ -32,4 +32,21 @@ const FR_HINT =
   + '(ouais, bah, hein, mdr) and OK/okay/top/cool exactly as said; never refuse '
   + 'a short sentence because of such a word. Fix only what the recogniser misheard.';
 
-module.exports = { isBareOk, FR_HINT };
+/**
+ * Quel compte journaliser pour cette phrase d'appel, ou '' pour aucun.
+ *
+ *   log === true   la personne a vu la ligne qui le dit (versions depuis le
+ *                  2026-12-19) : le compte du JETON, jamais celui du corps de la
+ *                  requête, qu'on peut inventer ;
+ *   log === false  elle l'a coupé dans ses réglages : jamais rien ;
+ *   absent         ancienne version, ou pas encore prévenue : seulement les
+ *                  comptes de test (call_debug_users).
+ */
+function phraseLogUid({ log, callerUid, bodyUid, debugIds }) {
+  if (log === false) return '';
+  if (log === true && callerUid) return callerUid;
+  const uid = callerUid || bodyUid || '';
+  return uid && debugIds && debugIds.has(uid) ? uid : '';
+}
+
+module.exports = { isBareOk, FR_HINT, phraseLogUid };

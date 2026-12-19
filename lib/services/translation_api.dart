@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../config/app_config.dart';
+import 'call_text_log.dart';
 
 /// The signed-in user's Supabase JWT, or null for guests / when Supabase isn't
 /// initialised. Attached to the translation-session request so the backend can
@@ -521,8 +522,11 @@ Future<TranscriptFix> fetchTranscriptFix({
   try {
     final body = <String, dynamic>{'text': text, 'from': from};
     if (to != null && to.isNotEmpty) body['to'] = to;
-    // Le serveur ne journalise les phrases que pour les comptes de test (0076).
     if (uid != null && uid.isNotEmpty) body['uid'] = uid;
+    // Garder le texte 7 jours : seulement si la personne a été prévenue, jamais
+    // si elle l'a coupé (voir [CallTextLog]).
+    final keep = CallTextLog.flag;
+    if (keep != null) body['log'] = keep;
     final ctx = <String, dynamic>{};
     if (authorGender != null && authorGender.isNotEmpty) {
       ctx['authorGender'] = authorGender;
@@ -595,8 +599,11 @@ Future<TranscriptFix> fetchTranscriptFixStream({
   try {
     final body = <String, dynamic>{'text': text, 'from': from, 'stream': true};
     if (to != null && to.isNotEmpty) body['to'] = to;
-    // Le serveur ne journalise les phrases que pour les comptes de test (0076).
     if (uid != null && uid.isNotEmpty) body['uid'] = uid;
+    // Garder le texte 7 jours : seulement si la personne a été prévenue, jamais
+    // si elle l'a coupé (voir [CallTextLog]).
+    final keep = CallTextLog.flag;
+    if (keep != null) body['log'] = keep;
     // What the recogniser ranked BELOW [text], and the words it scored lowest.
     // Sent only when there is something to send: on a clean phrase the OS
     // returns one hypothesis, and an empty field every utterance would be pure

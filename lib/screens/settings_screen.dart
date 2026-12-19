@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -21,6 +22,7 @@ import '../services/presence_service.dart';
 import '../services/swayco_sounds.dart';
 import '../services/auth_service.dart';
 import '../services/block_api.dart';
+import '../services/call_text_log.dart';
 import '../services/device_id.dart';
 import '../services/ios_callkit.dart';
 import '../services/languages.dart';
@@ -92,6 +94,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.initState();
     _loadPrefs();
     _loadVersion();
+    CallTextLog.load().then((_) {
+      if (mounted) setState(() {});
+    });
     AccountSwitcher.available().then((ok) {
       if (mounted && ok) setState(() => _canSwitchAccount = true);
     });
@@ -813,6 +818,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       value: _hideFromCountry,
                       onChanged: _setHideFromCountry,
                     ),
+                    if (!kIsWeb)
+                      _SettingsToggleRow(
+                        icon: Icons.notes_rounded,
+                        label: AppStrings.t('settings_call_text_log'),
+                        value: CallTextLog.enabled,
+                        onChanged: (v) async {
+                          await CallTextLog.setEnabled(v);
+                          if (mounted) setState(() {});
+                        },
+                      ),
                   ],
                 ),
 

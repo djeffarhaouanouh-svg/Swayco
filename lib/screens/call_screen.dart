@@ -35,6 +35,7 @@ import '../swayco/asr/asr_service.dart';
 import '../services/audio_controller.dart';
 import '../services/call_audio.dart';
 import '../services/call_alert.dart';
+import '../services/call_text_log.dart';
 import '../services/incoming_call_api.dart';
 import '../services/local_notifications.dart';
 import '../services/ios_callkit.dart';
@@ -1820,6 +1821,13 @@ class _CallScreenState extends State<CallScreen> {
   /// « Quelle langue vas-tu parler ? » déjà posé pendant cet appel décroché.
   bool _langAskShown = false;
 
+  /// Appel décroché : d'abord la ligne sur le texte gardé (une seule fois,
+  /// l'appel sortant l'a montrée avant de sonner), puis la langue.
+  Future<void> _promptAnswered() async {
+    await CallTextLog.showNoticeIfNeeded(context);
+    if (mounted) await _promptCallLanguage();
+  }
+
   /// Appel DÉCROCHÉ avec une langue connue : le pop-up « Quelle langue vas-tu
   /// parler ? », présélectionné sur la langue du compte, par-dessus les caméras
   /// (l'autre est déjà en ligne, on ne le fait pas attendre avant). Rien si
@@ -2010,6 +2018,8 @@ class _CallScreenState extends State<CallScreen> {
   }
 
   Future<void> _start() async {
+    await CallTextLog.load();
+    if (!mounted) return;
     // Pre-permission priming: the mic is essential to a call, so we never
     // fire the OS prompt cold. Explain why first; if the user declines the
     // rationale we abort without burning the one-shot iOS prompt.
@@ -2076,7 +2086,11 @@ class _CallScreenState extends State<CallScreen> {
           context,
           icon: Icons.record_voice_over_rounded,
           title: AppStrings.t('speech_prime_title'),
-          body: AppStrings.t('speech_prime_body'),
+          // La même page dit que le texte des phrases est gardé 7 jours.
+          body: CallTextLog.enabled
+              ? '${AppStrings.t('speech_prime_body')}\n\n'
+                  '${AppStrings.t('call_text_notice')}'
+              : AppStrings.t('speech_prime_body'),
           confirmLabel: AppStrings.t('speech_prime_enable'),
         );
         if (!ok) {
@@ -2088,6 +2102,7 @@ class _CallScreenState extends State<CallScreen> {
           }
           return;
         }
+        if (CallTextLog.enabled) await CallTextLog.markSeen();
         speechAuth = await AppleSttChannel.instance.requestAuth();
       } else if (speechAuth != AppleSttAuth.authorized) {
         if (!mounted) return;
@@ -4110,7 +4125,7 @@ class _CallScreenState extends State<CallScreen> {
       // Décroché : l'appel sortant, lui, a posé la question avant de partir.
       _langAskShown = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_promptCallLanguage());
+        if (mounted) unawaited(_promptAnswered());
       });
     }
 

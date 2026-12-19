@@ -235,3 +235,10 @@ Copie complète (avec simulateur) sauvegardée hors dépôt ; `setup.sh` la rég
 **Observabilité :** `DebugOverlay.log` est muet en release. Les lignes de choix du moteur STT
 (`stt engine…`, `stt fallback…`, `stt VAD…`) partent vers `analytics_events`, événement
 `stt_debug`, sans aucune phrase dite.
+
+**Texte des appels gardé 7 jours (2026-12-19)** : table `call_phrase_log`, pour tout le
+monde, activé par défaut. Condition : la personne a vu la ligne `call_text_notice`
+(page « Reconnaissance vocale » ou petite feuille, une fois par compte) et ne l'a pas
+coupé dans Réglages > Confidentialité. `CallTextLog.flag` part avec chaque phrase ; la
+règle serveur est `phraseLogUid` (`backend/fix_rules.js`). Ne jamais garder sans cette
+ligne, ni allonger la durée sans changer aussi `legal-site/privacy.html`.

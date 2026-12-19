@@ -143,6 +143,9 @@ abstract final class AppStrings {
     'speech_prime_title': 'Reconnaissance vocale',
     'speech_prime_body':
         'On a besoin de la reconnaissance vocale pour traduire ce que tu dis pendant l\'appel.',
+    'call_text_notice':
+        'Le texte de tes phrases est gardé 7 jours pour améliorer la traduction. Jamais ta voix ni ta vidéo. Tu peux le couper dans les réglages.',
+    'settings_call_text_log': 'Garder 7 jours le texte de mes appels',
     'speech_prime_enable': 'Autoriser',
     'speech_prime_settings_body':
         'Active la reconnaissance vocale dans les Réglages pour pouvoir appeler.',
@@ -1360,6 +1363,9 @@ abstract final class AppStrings {
     'speech_prime_title': 'Speech recognition',
     'speech_prime_body':
         'We need speech recognition to translate what you say during the call.',
+    'call_text_notice':
+        'The text of what you say is kept for 7 days to improve the translation. Never your voice or your video. You can turn this off in settings.',
+    'settings_call_text_log': 'Keep the text of my calls for 7 days',
     'speech_prime_enable': 'Allow',
     'speech_prime_settings_body':
         'Enable speech recognition in Settings to be able to call.',
@@ -2558,6 +2564,9 @@ abstract final class AppStrings {
     'speech_prime_title': 'Reconocimiento de voz',
     'speech_prime_body':
         'Necesitamos el reconocimiento de voz para traducir lo que dices durante la llamada.',
+    'call_text_notice':
+        'El texto de lo que dices se guarda 7 días para mejorar la traducción. Nunca tu voz ni tu vídeo. Puedes desactivarlo en los ajustes.',
+    'settings_call_text_log': 'Guardar 7 días el texto de mis llamadas',
     'speech_prime_enable': 'Permitir',
     'speech_prime_settings_body':
         'Activa el reconocimiento de voz en Ajustes para poder llamar.',
@@ -3755,6 +3764,9 @@ abstract final class AppStrings {
     'speech_prime_title': 'Spracherkennung',
     'speech_prime_body':
         'Wir brauchen die Spracherkennung, um zu übersetzen, was du im Anruf sagst.',
+    'call_text_notice':
+        'Der Text deiner Sätze wird 7 Tage gespeichert, um die Übersetzung zu verbessern. Nie deine Stimme oder dein Video. Du kannst das in den Einstellungen ausschalten.',
+    'settings_call_text_log': 'Text meiner Anrufe 7 Tage speichern',
     'speech_prime_enable': 'Erlauben',
     'speech_prime_settings_body':
         'Aktiviere die Spracherkennung in den Einstellungen, um anrufen zu können.',
@@ -4958,6 +4970,9 @@ abstract final class AppStrings {
     'speech_prime_title': 'Riconoscimento vocale',
     'speech_prime_body':
         'Ci serve il riconoscimento vocale per tradurre quello che dici durante la chiamata.',
+    'call_text_notice':
+        'Il testo delle tue frasi viene conservato 7 giorni per migliorare la traduzione. Mai la tua voce o il tuo video. Puoi disattivarlo nelle impostazioni.',
+    'settings_call_text_log': 'Conserva per 7 giorni il testo delle mie chiamate',
     'speech_prime_enable': 'Consenti',
     'speech_prime_settings_body':
         'Attiva il riconoscimento vocale nelle Impostazioni per poter chiamare.',
@@ -6153,6 +6168,9 @@ abstract final class AppStrings {
     'speech_prime_title': 'Reconhecimento de voz',
     'speech_prime_body':
         'Precisamos do reconhecimento de voz para traduzir o que dizes durante a chamada.',
+    'call_text_notice':
+        'O texto das tuas frases é guardado 7 dias para melhorar a tradução. Nunca a tua voz nem o teu vídeo. Podes desativar isto nas definições.',
+    'settings_call_text_log': 'Guardar 7 dias o texto das minhas chamadas',
     'speech_prime_enable': 'Permitir',
     'speech_prime_settings_body':
         'Ativa o reconhecimento de voz nas Definições para poderes ligar.',
@@ -7345,6 +7363,9 @@ abstract final class AppStrings {
     'location_prime_enable': 'Permitir',
     'speech_prime_title': 'Reconhecimento de voz',
     'speech_prime_body': 'Precisamos do reconhecimento de voz para traduzir o que você diz durante a chamada.',
+    'call_text_notice':
+        'O texto das suas frases fica guardado por 7 dias para melhorar a tradução. Nunca sua voz nem seu vídeo. Você pode desativar isso nas configurações.',
+    'settings_call_text_log': 'Guardar por 7 dias o texto das minhas chamadas',
     'speech_prime_enable': 'Permitir',
     'speech_prime_settings_body': 'Ative o reconhecimento de voz em Configurações para poder ligar.',
     'notif_banner_text': 'Notificações desativadas — você está perdendo mensagens e chamadas.',
@@ -8498,6 +8519,9 @@ abstract final class AppStrings {
     'speech_prime_title': 'Spraakherkenning',
     'speech_prime_body':
         'We hebben spraakherkenning nodig om te vertalen wat je tijdens het gesprek zegt.',
+    'call_text_notice':
+        'De tekst van je zinnen wordt 7 dagen bewaard om de vertaling te verbeteren. Nooit je stem of je video. Je kunt dit uitzetten in de instellingen.',
+    'settings_call_text_log': 'Tekst van mijn gesprekken 7 dagen bewaren',
     'speech_prime_enable': 'Toestaan',
     'speech_prime_settings_body':
         'Zet spraakherkenning aan in Instellingen om te kunnen bellen.',
@@ -9692,6 +9716,9 @@ abstract final class AppStrings {
     'location_prime_enable': 'السماح',
     'speech_prime_title': 'التعرف على الصوت',
     'speech_prime_body': 'نحتاج إلى التعرف على الصوت لترجمة ما تقوله أثناء المكالمة.',
+    'call_text_notice':
+        'نحتفظ بنص ما تقوله لمدة 7 أيام لتحسين الترجمة. لا نحتفظ أبدًا بصوتك ولا بالفيديو. يمكنك إيقاف ذلك من الإعدادات.',
+    'settings_call_text_log': 'الاحتفاظ بنص مكالماتي لمدة 7 أيام',
     'speech_prime_enable': 'السماح',
     'speech_prime_settings_body': 'فعّل التعرف على الصوت من الإعدادات حتى تتمكن من الاتصال.',
     'notif_banner_text': 'الإشعارات معطّلة — أنت تفوّت رسائل ومكالمات.',
@@ -10874,6 +10901,9 @@ abstract final class AppStrings {
     'speech_prime_title': 'Распознавание речи',
     'speech_prime_body':
         'Распознавание речи нужно, чтобы переводить то, что ты говоришь во время звонка.',
+    'call_text_notice':
+        'Текст твоих фраз хранится 7 дней, чтобы улучшать перевод. Голос и видео не сохраняются никогда. Это можно отключить в настройках.',
+    'settings_call_text_log': 'Хранить текст моих звонков 7 дней',
     'speech_prime_enable': 'Разрешить',
     'speech_prime_settings_body':
         'Включи распознавание речи в Настройках, чтобы можно было звонить.',
@@ -12064,6 +12094,9 @@ abstract final class AppStrings {
     'location_prime_enable': '允许',
     'speech_prime_title': '语音识别',
     'speech_prime_body': '需要语音识别来翻译你在通话中说的话。',
+    'call_text_notice':
+        '你说的话会以文字形式保留 7 天，用于改进翻译。绝不保留你的声音或视频。你可以在设置中关闭。',
+    'settings_call_text_log': '将我的通话文字保留 7 天',
     'speech_prime_enable': '允许',
     'speech_prime_settings_body': '请在设置中开启语音识别才能拨打电话。',
     'notif_banner_text': '通知已关闭——你正在错过消息和来电。',
@@ -13247,6 +13280,9 @@ abstract final class AppStrings {
     'location_prime_enable': '許可',
     'speech_prime_title': '音声認識',
     'speech_prime_body': '通話中に話した内容を翻訳するために音声認識が必要です。',
+    'call_text_notice':
+        '翻訳を改善するため、話した内容のテキストを7日間保存します。音声や映像は一切保存しません。設定でオフにできます。',
+    'settings_call_text_log': '通話のテキストを7日間保存する',
     'speech_prime_enable': '許可',
     'speech_prime_settings_body': '発信するには設定で音声認識をオンにしてください。',
     'notif_banner_text': '通知がオフです — メッセージや電話を逃しています。',
@@ -14353,6 +14389,9 @@ abstract final class AppStrings {
     'location_prime_enable': '허용',
     'speech_prime_title': '음성 인식',
     'speech_prime_body': '통화 중 말하는 내용을 번역하려면 음성 인식이 필요해요.',
+    'call_text_notice':
+        '번역을 개선하기 위해 말한 내용의 텍스트를 7일간 보관해요. 목소리와 영상은 절대 보관하지 않아요. 설정에서 끌 수 있어요.',
+    'settings_call_text_log': '내 통화 텍스트를 7일간 보관',
     'speech_prime_enable': '허용',
     'speech_prime_settings_body': '전화하려면 설정에서 음성 인식을 켜주세요.',
     'notif_banner_text': '알림이 꺼져 있어요 — 메시지와 전화를 놓치고 있어요.',

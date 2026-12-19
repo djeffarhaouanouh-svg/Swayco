@@ -34,7 +34,7 @@ const {
 // Portillon vers DeepSeek : file d'attente + reprise sur 429 (voir le fichier).
 const { gatedFetch } = require('./upstream_gate');
 // Règles de /translation/fix indépendantes du modèle (« OK » seul, consigne française).
-const { isBareOk, FR_HINT } = require('./fix_rules');
+const { isBareOk, FR_HINT, phraseLogUid } = require('./fix_rules');
 // Réponses de /translation/text déjà produites, gardées en mémoire (voir le
 // fichier) : une même demande, au prompt identique, n'est payée qu'une fois.
 const { createTranslateCache } = require('./translate_cache');
@@ -2002,15 +2002,16 @@ async function repairProbe({ transcript, from, to }) {
   }
 }
 
-// ── Journal des phrases d'appel (comptes de TEST uniquement) ────────────────
+// ── Journal des phrases d'appel ─────────────────────────────────────────────
 // Pour juger la précision d'une traduction quand les deux personnes ne parlent
 // pas la même langue : on garde, phrase par phrase, ce que le micro a compris,
-// la phrase réparée et la traduction. UNIQUEMENT pour les comptes listés dans
-// `call_debug_users` (migration 0076) ; tout autre compte n'écrit rien. Les
-// lignes de plus de 7 jours sont supprimées. Table ou liste absente = rien.
+// la phrase réparée et la traduction. Depuis le 2026-12-19 : pour toute personne
+// que l'app a PRÉVENUE (`log: true`) et qui ne l'a pas coupé ; sinon seulement
+// les comptes de test de `call_debug_users` (migration 0076). La règle est dans
+// fix_rules.js (phraseLogUid). Promis dans la politique de confidentialité :
+// 7 jours, et effacé avec le compte ([purgeCallLog], toutes les heures).
 const CALL_LOG_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let _callDebugUsers = { at: 0, ids: new Set() };
-let _callLogPurgeAt = 0;
 async function callDebugUserIds(sb) {
   if (Date.now() - _callDebugUsers.at < 60_000) return _callDebugUsers.ids;
   let ids = new Set();
@@ -2022,12 +2023,14 @@ async function callDebugUserIds(sb) {
   return ids;
 }
 function logCallPhrase(row) {
-  const uid = String(row.uid || '');
-  if (!CALL_LOG_UUID.test(uid)) return;
+  const { log, callerUid, bodyUid } = row.who || {};
+  if (log === false) return;
   const sb = supabase();
   if (!sb) return;
   Promise.resolve().then(async () => {
-    if (!(await callDebugUserIds(sb)).has(uid)) return;
+    const debugIds = await callDebugUserIds(sb);
+    const uid = phraseLogUid({ log, callerUid, bodyUid, debugIds });
+    if (!CALL_LOG_UUID.test(uid)) return;
     await sb.from('call_phrase_log').insert({
       user_id: uid,
       from_lang: row.from || null,
@@ -2039,12 +2042,48 @@ function logCallPhrase(row) {
       engine: row.engine || null,
       unclear: !!row.unclear,
     });
-    if (Date.now() - _callLogPurgeAt > 3600_000) {
-      _callLogPurgeAt = Date.now();
-      await sb.from('call_phrase_log').delete()
-        .lt('created_at', new Date(Date.now() - 7 * 86400_000).toISOString());
-    }
   }).catch(() => {});
+}
+
+/**
+ * Efface les phrases de plus de 7 jours et celles des comptes supprimés.
+ *
+ * Sur une minuterie, et non plus au passage d'une nouvelle phrase : sans appel,
+ * rien ne s'effaçait. La table n'a pas de clé vers `profiles`, d'où le second
+ * tri ; une lecture ratée n'efface rien.
+ */
+async function purgeCallLog() {
+  const sb = supabase();
+  if (!sb) return;
+  const { error: oldErr } = await sb.from('call_phrase_log').delete()
+    .lt('created_at', new Date(Date.now() - 7 * 86400_000).toISOString());
+  if (oldErr) throw oldErr;
+  const uids = new Set();
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from('call_phrase_log').select('user_id')
+      .order('id').range(from, from + 999);
+    if (error) throw error;
+    for (const r of data) uids.add(r.user_id);
+    if (data.length < 1000) break;
+  }
+  const ids = [...uids];
+  for (let i = 0; i < ids.length; i += 100) {
+    const part = ids.slice(i, i + 100);
+    const { data, error } = await sb.from('profiles').select('id').in('id', part);
+    if (error) throw error;
+    const alive = new Set(data.map((p) => p.id));
+    const gone = part.filter((id) => !alive.has(id));
+    if (gone.length) {
+      const { error: e } = await sb.from('call_phrase_log').delete().in('user_id', gone);
+      if (e) throw e;
+    }
+  }
+}
+if (supabase()) {
+  const runPurge = () => purgeCallLog()
+    .catch((e) => console.error('[call-log] purge', e?.message || e));
+  setTimeout(runPurge, 30_000).unref?.();
+  setInterval(runPurge, 3600_000).unref?.();
 }
 
 /**
@@ -2091,8 +2130,12 @@ app.post('/translation/fix', _limText, async (req, res) => {
   const authorGender = g(ctx.authorGender);
   const peerGender = g(ctx.peerGender);
 
-  // Journal des phrases : seulement si `uid` est un compte de test (voir plus haut).
-  const logUid = typeof req.body?.uid === 'string' ? req.body.uid.trim() : '';
+  // Journal des phrases : qui, et avec quelle permission (voir plus haut).
+  const logWho = {
+    log: req.body?.log,
+    callerUid: req.callerUid || '',
+    bodyUid: typeof req.body?.uid === 'string' ? req.body.uid.trim() : '',
+  };
 
   const fromName = fixLanguageName(from);
   const toName = to && to !== from ? fixLanguageName(to) : '';
@@ -2217,7 +2260,7 @@ app.post('/translation/fix', _limText, async (req, res) => {
         if (rr.out) { send({ out: rr.out }); outSentences.push(rr.out); any = true; fixed = rr.fixed; }
       }
       logCallPhrase({
-        uid: logUid, from, to, heard: text, repaired: fixed,
+        who: logWho, from, to, heard: text, repaired: fixed,
         translated: outSentences.join(' '), route, engine, unclear: !any,
       });
       // Token counts ride along so the on-screen panel can show the cache hit
@@ -2249,11 +2292,11 @@ app.post('/translation/fix', _limText, async (req, res) => {
       }));
     }
     if (!r.out) {
-      logCallPhrase({ uid: logUid, from, to, heard: text, route, engine, unclear: true });
+      logCallPhrase({ who: logWho, from, to, heard: text, route, engine, unclear: true });
       return res.json({ text: '', engine, route, unclear: true });
     }
     logCallPhrase({
-      uid: logUid, from, to, heard: text, repaired: r.fixed,
+      who: logWho, from, to, heard: text, repaired: r.fixed,
       translated: r.out, route, engine, unclear: false,
     });
     // `fixed` is the repaired SOURCE sentence. It is never spoken — it is

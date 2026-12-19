@@ -12,6 +12,7 @@ import 'analytics.dart';
 import 'peer_local_time.dart';
 import 'call_alert.dart';
 import 'call_audio.dart';
+import 'call_text_log.dart';
 import 'app_strings.dart';
 import 'device_id.dart';
 import 'last_interaction.dart';
@@ -189,6 +190,9 @@ abstract final class CallLauncher {
       final spokenLang =
           await chooseCallLanguage(context, account: me.sourceLang);
       if (spokenLang == null || !context.mounted) return false;
+      // Une seule fois, avant que ça sonne : le texte des phrases est gardé.
+      await CallTextLog.showNoticeIfNeeded(context);
+      if (!context.mounted) return false;
 
       final room = roomNameFor(myId, peerDeviceId);
       outgoingPeer = peerDeviceId;
